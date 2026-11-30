@@ -11,6 +11,7 @@ export default copilot({
   models: {
     "anthropic/claude-haiku-5.5": [],
     "anthropic/claude-sonnet-5.5": [],
+    "anthropic/claude-opus-5.5": [],
     "deepseek/deepseek-v4.1-flash": [],
     "google/gemini-4-neon": [],
     "mistralai/mistral-large-4-0": [],
