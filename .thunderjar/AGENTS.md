@@ -1,3 +1,5 @@
+@HUMANS.md
+
 <!--
 🤖
 This file was created with AI
@@ -20,7 +22,7 @@ Use these when writing a new test case, unless the user asks for something else.
 - baseImage: node20
 - promptSet: none
 - harnessModel, for a first run: claude-code / claude-haiku-5-5
-- harnessModel, to compare harnesses: claude-code / claude-haiku-5-5, codex / openai/gpt-6-luna, copilot / anthropic/claude-haiku-5.5, opencode / openrouter/anthropic/claude-haiku-5.5
+- harnessModel, to compare harnesses: claude-code / claude-haiku-5-5, copilot / anthropic/claude-haiku-5.5, opencode / openrouter/anthropic/claude-haiku-5.5
 - iterations, for a first run: 1
 - iterations, to compare: 5
 
