@@ -22,7 +22,7 @@
 import { declareHarness, type HarnessDeclaration, type HarnessModels, type ModelTokenCosts, type SkillsInvokedCollector, type TokenCosts, type ToolCall, type ToolCallsCollector } from "../../../api/declarations.ts";
 import { toolCallOf, type ToolShape } from "../../../api/toolCalls.ts";
 import { writeModel, writeRunScript } from "../../../api/files.ts";
-import { COMMAND_PATHS, type CommandContext, type CommandPaths, type CommandProvider, envAssignments, envRef, type HelperOptions, type WireApi } from "../../../api/harnessOptions.ts";
+import { COMMAND_PATHS, type CommandContext, type CommandPaths, type CommandProvider, envAssignments, envRef, type HelperOptions, type WireApi, withoutV1 } from "../../../api/harnessOptions.ts";
 import { jsonLines, tokenCount } from "../../../api/jsonLines.ts";
 
 type Event = { type?: unknown; agentId?: unknown; data?: Record<string, unknown> };
@@ -141,10 +141,11 @@ export type CopilotOptions = HelperOptions;
  * is only set when it isn't `chat`, Copilot's default. Run `copilot help providers` for the details.
  */
 const providerEnv = (provider: CommandProvider, modelId: string) => ({
-  COPILOT_PROVIDER_BASE_URL: provider.baseUrl,
+  ...(provider.wireApi === "anthropic" && { COPILOT_PROVIDER_TYPE: "anthropic" }),
+  COPILOT_PROVIDER_BASE_URL: provider.wireApi === "anthropic" ? withoutV1(provider.baseUrl) : provider.baseUrl,
   COPILOT_PROVIDER_API_KEY: envRef(provider.apiKeyEnv),
   COPILOT_PROVIDER_MODEL_ID: modelId.split("/").pop() ?? modelId,
-  ...(provider.wireApi !== "chat" && { COPILOT_PROVIDER_WIRE_API: provider.wireApi }),
+  ...(provider.wireApi === "responses" && { COPILOT_PROVIDER_WIRE_API: provider.wireApi }),
 });
 
 /**
@@ -202,7 +203,7 @@ export function copilot({ version, models = COPILOT_MODELS, provider, command = 
         "RUN copilot --version",
         "USER root",
         writeModel(ctx.modelId),
-        writeRunScript(withUsage(command({ modelId: ctx.modelId, model: ctx.model, version: ctx.version, paths: COMMAND_PATHS, provider: provider && { ...provider, wireApi: wireApiFor(ctx.modelId, ctx.model.wireApi) } }), COMMAND_PATHS)),
+        writeRunScript(withUsage(command({ modelId: ctx.modelId, model: ctx.model, version: ctx.version, paths: COMMAND_PATHS, provider: provider && { ...provider, wireApi: provider.api === "anthropic" ? "anthropic" : wireApiFor(ctx.modelId, ctx.model.wireApi) } }), COMMAND_PATHS)),
         "USER node",
       ].join("\n"),
     collectReply: copilotReply,

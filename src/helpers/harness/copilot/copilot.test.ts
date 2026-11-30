@@ -3,7 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import { collectCopilotSkillsInvoked, collectCopilotToolCalls, copilot, copilotReply, copilotSkillsInvoked, copilotTokenCosts, copilotToolCalls } from "./copilot.ts";
 import { declaredBy } from "../../../api/declarations.ts";
-import { OPENROUTER } from "../../../api/harnessOptions.ts";
+import { ANTHROPIC, OPENROUTER } from "../../../api/harnessOptions.ts";
 
 const RESULT = await Bun.file(`${import.meta.dir}/copilot.result.jsonl`).text();
 // Copilot 1.0.105 in src/gauntlet/nested-skills, on Claude Haiku 4.5, told to have a sub-agent
@@ -128,6 +128,15 @@ USER node`,
       );
       expect(runScript(openRouter, "openai/gpt-6.1-sol", { wireApi: "chat" })).toBe(
         `rm -f /tmp/copilot-usage.json; COPILOT_PROVIDER_BASE_URL=https://openrouter.ai/api/v1 COPILOT_PROVIDER_API_KEY="$OPENROUTER_API_KEY" COPILOT_PROVIDER_MODEL_ID=gpt-6.1-sol copilot -p "$(cat /thunderjar/prompt.txt)" --model "$(cat /thunderjar/model.txt)" --allow-all-tools --no-color --output-format json --usage-output-file /tmp/copilot-usage.json > /thunderjar/result.json; code=$?; [ -f /tmp/copilot-usage.json ] && printf '{"type":"thunderjar.usage","data":%s}\\n' "$(tr -d '\\n' < /tmp/copilot-usage.json)" >> /thunderjar/result.json; exit $code`,
+      );
+    });
+
+    test("passes Anthropic as an anthropic-type provider, at its address without /v1, on Anthropic's own API", () => {
+      const anthropic = copilot({ version: "1.0.105", provider: ANTHROPIC, models: { "claude-sonnet-5-5": [] } });
+
+      expect(anthropic.requiredEnv).toEqual(["ANTHROPIC_API_KEY"]);
+      expect(runScript(anthropic, "claude-sonnet-5-5")).toBe(
+        `rm -f /tmp/copilot-usage.json; COPILOT_PROVIDER_TYPE=anthropic COPILOT_PROVIDER_BASE_URL=https://api.anthropic.com COPILOT_PROVIDER_API_KEY="$ANTHROPIC_API_KEY" COPILOT_PROVIDER_MODEL_ID=claude-sonnet-5-5 copilot -p "$(cat /thunderjar/prompt.txt)" --model "$(cat /thunderjar/model.txt)" --allow-all-tools --no-color --output-format json --usage-output-file /tmp/copilot-usage.json > /thunderjar/result.json; code=$?; [ -f /tmp/copilot-usage.json ] && printf '{"type":"thunderjar.usage","data":%s}\\n' "$(tr -d '\\n' < /tmp/copilot-usage.json)" >> /thunderjar/result.json; exit $code`,
       );
     });
 

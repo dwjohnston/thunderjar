@@ -3,7 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import { CLAUDE_CODE_COMMAND, CLAUDE_CODE_EFFORTS, claudeCode, claudeCodeReply, claudeCodeSkillsInvoked, claudeCodeTokenCosts, claudeCodeToolCalls, collectClaudeCodeSkillsInvoked, collectClaudeCodeToolCalls } from "./claudeCode.ts";
 import { declaredBy } from "../../../api/declarations.ts";
-import { OPENROUTER } from "../../../api/harnessOptions.ts";
+import { ANTHROPIC, OPENROUTER } from "../../../api/harnessOptions.ts";
 
 const REAL = await Bun.file(`${import.meta.dir}/claudeCode.deepseek.result.json`).text();
 
@@ -199,6 +199,15 @@ USER node`,
 
       expect(runScript(openRouter, "anthropic/claude-opus-5.5")).toBe(
         `ANTHROPIC_BASE_URL=https://openrouter.ai/api ANTHROPIC_AUTH_TOKEN="$OPENROUTER_API_KEY" ANTHROPIC_API_KEY='' claude -p "$(cat /thunderjar/prompt.txt)" --model "$(cat /thunderjar/model.txt)" --output-format json --dangerously-skip-permissions > /thunderjar/result.json`,
+      );
+    });
+
+    test("passes Anthropic's key as ANTHROPIC_API_KEY, as Anthropic's API won't take it as a bearer token", () => {
+      const anthropic = claudeCode({ version: "2.1.311", provider: ANTHROPIC, models: { "claude-opus-5-5": [] } });
+
+      expect(anthropic.requiredEnv).toEqual(["ANTHROPIC_API_KEY"]);
+      expect(runScript(anthropic, "claude-opus-5-5")).toBe(
+        `ANTHROPIC_BASE_URL=https://api.anthropic.com ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY" claude -p "$(cat /thunderjar/prompt.txt)" --model "$(cat /thunderjar/model.txt)" --output-format json --dangerously-skip-permissions > /thunderjar/result.json`,
       );
     });
 

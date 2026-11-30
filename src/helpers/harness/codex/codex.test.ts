@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { CODEX_REASONING_EFFORTS, codex, codexReply, codexSkillsInvoked, codexTokenCosts, codexToolCalls, collectCodexSkillsInvoked, collectCodexToolCalls } from "./codex.ts";
 import { declaredBy } from "../../../api/declarations.ts";
-import { OPENROUTER } from "../../../api/harnessOptions.ts";
+import { ANTHROPIC, OPENROUTER } from "../../../api/harnessOptions.ts";
 
 const RESULT = await Bun.file(`${import.meta.dir}/codex.result.jsonl`).text();
 // Codex 0.166.0 asked about a.ts in src/gauntlet/nested-skills, its model a scripted Responses API
@@ -118,6 +118,10 @@ USER node`,
     expect(runScript(openRouter, "openai/gpt-6-luna", { reasoningEffort: "medium" })).toBe(
       `codex exec -c model_provider=openrouter -c 'model_providers.openrouter={name="OpenRouter",base_url="https://openrouter.ai/api/v1",env_key="OPENROUTER_API_KEY",wire_api="responses"}' -c model_reasoning_effort=medium --model "$(cat /thunderjar/model.txt)" --json --dangerously-bypass-approvals-and-sandbox "$(cat /thunderjar/prompt.txt)" > /thunderjar/result.json`,
     );
+  });
+
+  test("refuses Anthropic, which doesn't speak the Responses API, Codex's only one", () => {
+    expect(() => codex({ version: "0.166.0", provider: ANTHROPIC, models: { "claude-sonnet-5-5": [] } })).toThrow("Responses API");
   });
 
   test("names a custom provider's entry after its host, without a name", () => {

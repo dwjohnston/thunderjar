@@ -25,6 +25,7 @@ export {
   envRef,
   providerId,
   shellQuote,
+  ANTHROPIC,
   OPENROUTER,
   type CommandContext,
   type CommandPaths,

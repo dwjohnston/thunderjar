@@ -11,7 +11,7 @@
 import { declareHarness, type HarnessDeclaration, type HarnessModels, type ModelTokenCosts, type SkillsInvokedCollector, type TokenCosts, type ToolCall, type ToolCallsCollector } from "../../../api/declarations.ts";
 import { toolCallOf, type ToolShape } from "../../../api/toolCalls.ts";
 import { writeModel, writeRunScript } from "../../../api/files.ts";
-import { COMMAND_PATHS, type CommandContext, type CommandProvider, envAssignments, envRef, type HelperOptions } from "../../../api/harnessOptions.ts";
+import { COMMAND_PATHS, type CommandContext, type CommandProvider, envAssignments, envRef, type EnvRef, type HelperOptions } from "../../../api/harnessOptions.ts";
 
 type ModelUsage = {
   inputTokens?: unknown;
@@ -222,14 +222,14 @@ export const CLAUDE_CODE_COMMAND = ({ model, paths, provider }: CommandContext):
 const anthropicBaseUrl = (baseUrl: string) => baseUrl.replace(/\/v1\/?$/, "");
 
 /**
- * The variables that point Claude Code at `provider`: its address, and its key as the auth token.
- * `ANTHROPIC_API_KEY` is emptied, so Claude Code doesn't use it in the token's place.
+ * The variables that point Claude Code at `provider`: its address, and its key. Anthropic's own API
+ * takes the key as `ANTHROPIC_API_KEY`. Any other provider gets it as the auth token, with
+ * `ANTHROPIC_API_KEY` emptied, so Claude Code doesn't use it in the token's place.
  */
-const providerEnv = (provider: CommandProvider) => ({
-  ANTHROPIC_BASE_URL: provider.baseUrl,
-  ANTHROPIC_AUTH_TOKEN: envRef(provider.apiKeyEnv),
-  ANTHROPIC_API_KEY: "",
-});
+const providerEnv = (provider: CommandProvider): Record<string, string | EnvRef> =>
+  provider.api === "anthropic"
+    ? { ANTHROPIC_BASE_URL: provider.baseUrl, ANTHROPIC_API_KEY: envRef(provider.apiKeyEnv) }
+    : { ANTHROPIC_BASE_URL: provider.baseUrl, ANTHROPIC_AUTH_TOKEN: envRef(provider.apiKeyEnv), ANTHROPIC_API_KEY: "" };
 
 /**
  * A complete harness declaration for Claude Code `version`. Its fragment installs Claude Code as
@@ -262,7 +262,7 @@ const providerEnv = (provider: CommandProvider) => ({
  * ```
  */
 export function claudeCode({ version, models = CLAUDE_CODE_MODELS, command = CLAUDE_CODE_COMMAND, provider, requiredEnv }: ClaudeCodeOptions): HarnessDeclaration<undefined, undefined> {
-  const commandProvider: CommandProvider | undefined = provider && { baseUrl: anthropicBaseUrl(provider.baseUrl), apiKeyEnv: provider.apiKeyEnv, wireApi: "anthropic" };
+  const commandProvider: CommandProvider | undefined = provider && { baseUrl: anthropicBaseUrl(provider.baseUrl), apiKeyEnv: provider.apiKeyEnv, ...(provider.api && { api: provider.api }), wireApi: "anthropic" };
   return declareHarness({
     version,
     models,
