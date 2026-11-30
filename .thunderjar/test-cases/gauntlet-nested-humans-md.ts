@@ -21,8 +21,8 @@ export default declareTestCase({
   codeState: ["thunderjar-nested-humans-md-root", "thunderjar-nested-humans-md-a"],
   promptSet: ["none"],
   harnessModel: [
-    "copilot-1.0.105/anthropic/claude-haiku-5.5",
-    "opencode-1.19.5/openrouter/anthropic/claude-haiku-5.5",
+    "anthropic-copilot/claude-haiku-5-5",
+    "anthropic-opencode/anthropic/claude-haiku-5-5",
   ],
   task: "gauntlet-nested-humans-md",
   initialPrompt: ["plain"],
