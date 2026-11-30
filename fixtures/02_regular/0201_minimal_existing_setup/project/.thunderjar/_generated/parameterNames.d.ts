@@ -7,8 +7,12 @@ type TaskName = "is-prime";
 type InitialPromptNames = {
   "is-prime": "plain";
 };
-type HarnessName = "claude-code-2.1.311" | "codex-0.166.0" | "copilot-1.0.105" | "custom-claude" | "custom-codex" | "custom-copilot" | "custom-opencode" | "fake-harness-alpha" | "opencode-1.19.5";
+type HarnessName = "anthropic-copilot" | "anthropic-opencode" | "claude-code-2.1.311" | "codex-0.166.0" | "copilot-1.0.105" | "custom-claude" | "custom-codex" | "custom-copilot" | "custom-opencode" | "fake-harness-alpha" | "opencode-1.19.5";
 type HarnessModelName =
+  | "anthropic-copilot/claude-haiku-5-5"
+  | "anthropic-copilot/claude-sonnet-5-5"
+  | "anthropic-opencode/anthropic/claude-haiku-5-5"
+  | "anthropic-opencode/anthropic/claude-sonnet-5-5"
   | "claude-code-2.1.311/claude-fable-5-2"
   | "claude-code-2.1.311/claude-opus-5-5"
   | "claude-code-2.1.311/claude-sonnet-5-5"
