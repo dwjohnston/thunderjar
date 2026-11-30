@@ -36,6 +36,46 @@ Together with the code branch, these make up the run's **end state**, the term `
 
 Each harness declaration, rather than the CLI, should say where its transcripts and home are, since harnesses already read transcripts for `collectToolCalls`.
 
+## What's in a harness home
+
+From one preserved run per harness, in execution `01m8ne0k0prjw3558aeq2ktzgb`. The transcript is a small part of each.
+
+**Claude Code** (`~/.claude`, 260K)
+
+- Transcript: `projects/<cwd>/<session>.jsonl`.
+- Other session files: `sessions/`, `session-env/`, `shell-snapshots/`.
+- Config and policy: `remote-settings.json`, `policy-limits.json` and their signature and stamp files, `plugins/store/`, `backups/.claude.json.backup.*`.
+- Memory: `projects/-workspace/memory/`, the agent's own memory folder, which may be worth keeping.
+
+**Copilot** (`~/.copilot`, 460K)
+
+- Transcript: `session-state/<session>/events.jsonl`.
+- The rest of each session's folder: `checkpoints/`, `rewind-file-snapshots/`, `files/`, `research/`, `workspace.yaml`.
+- Database: `session-store.db` with its `-wal` and `-shm` files. It probably holds the session index; not checked.
+- Config and logs: `config.json`, `installed-plugins/`, `logs/process-*.log`, lock files.
+
+**Codex** (`~/.codex`, 109M)
+
+- Transcript: `sessions/YYYY/MM/DD/rollout-*.jsonl` (224K).
+- SQLite databases: `state_5`, `logs_2`, `thread_history_1`, `memories_1`, `queue_1`, `goals_1`.
+- Config and skills: `config.toml`, `installation_id`, `skills/.system/` (the built-in skills).
+- Clutter: `.tmp/` is 105M of the 109M, a git clone of Codex's plugins repository, not run data.
+
+**OpenCode** (`~/.local/share/opencode`, 556K)
+
+- Transcript: inside `opencode.db`, so it has to be exported; there's no file to copy.
+- Snapshots: `snapshot/<hash>/`, the git snapshots OpenCode takes of the workspace.
+- Logs: `log/opencode.log`, plus `repos/`.
+
+What the useful parts come to:
+
+- Transcripts are worth having.
+- Logs, such as Copilot's process log and `opencode.log`, help when the harness itself misbehaves, apart from what the agent did. They may deserve their own flag, `--harness-logs`.
+- Harness-side snapshots of the workspace, such as Copilot's checkpoints and OpenCode's `snapshot/`, mostly repeat the code branch.
+- Config and caches matter mostly for debugging how the harness was set up. They're also where credentials would be, so check them for secrets before sharing.
+
+So the harness home is for debugging, and should stay a raw dump. If it is copied, leave out Codex's `.tmp/`, or every run copies about 100M.
+
 Still to decide:
 
 - Whether these flags come with the branch or replace it.
