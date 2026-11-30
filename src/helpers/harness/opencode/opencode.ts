@@ -241,7 +241,7 @@ function runConfig(modelId: string, model: OpenCodeModelConfig, provider: Comman
   if (!provider && Object.keys(model).length === 0) return undefined;
   const [providerId, modelName] = modelId.split(/\/(.*)/s) as [string, string | undefined];
   const setup = provider && {
-    npm: "@ai-sdk/openai-compatible",
+    npm: provider.api === "anthropic" ? "@ai-sdk/anthropic" : "@ai-sdk/openai-compatible",
     name: provider.name ?? providerId,
     options: { baseURL: provider.baseUrl, apiKey: `{env:${provider.apiKeyEnv}}` },
   };

@@ -1,7 +1,7 @@
 // The OpenCode readers, against an `opencode run --format json` result: JSON lines, one event each.
 import { describe, expect, test } from "bun:test";
 import { declaredBy } from "../../../api/declarations.ts";
-import { OPENROUTER } from "../../../api/harnessOptions.ts";
+import { ANTHROPIC, OPENROUTER } from "../../../api/harnessOptions.ts";
 import { collectOpenCodeSkillsInvoked, collectOpenCodeToolCalls, opencode, opencodeReply, opencodeSkillsInvoked, opencodeTokenCosts, opencodeToolCalls } from "./opencode.ts";
 
 const RESULT = await Bun.file(`${import.meta.dir}/opencode.result.jsonl`).text();
@@ -171,6 +171,15 @@ USER node`,
       expect(openRouter.requiredEnv).toEqual(["OPENROUTER_API_KEY"]);
       expect(runScript(openRouter, "openrouter/openai/gpt-5.5", { "options.reasoningEffort": "low" })).toBe(
         `OPENCODE_PERMISSION='{"external_directory":"allow"}' OPENCODE_CONFIG_CONTENT='{"provider":{"openrouter":{"npm":"@ai-sdk/openai-compatible","name":"OpenRouter","options":{"baseURL":"https://openrouter.ai/api/v1","apiKey":"{env:OPENROUTER_API_KEY}"},"models":{"openai/gpt-5.5":{"options":{"reasoningEffort":"low"}}}}}}' opencode run --model "$(cat /thunderjar/model.txt)" --format json "$(cat /thunderjar/prompt.txt)" > /thunderjar/result.json`,
+      );
+    });
+
+    test("sets up Anthropic with OpenCode's Anthropic package, on Anthropic's own API", () => {
+      const anthropic = opencode({ version: "1.19.5", provider: ANTHROPIC, models: { "anthropic/claude-sonnet-5-5": [] } });
+
+      expect(anthropic.requiredEnv).toEqual(["ANTHROPIC_API_KEY"]);
+      expect(runScript(anthropic, "anthropic/claude-sonnet-5-5")).toBe(
+        `OPENCODE_PERMISSION='{"external_directory":"allow"}' OPENCODE_CONFIG_CONTENT='{"provider":{"anthropic":{"npm":"@ai-sdk/anthropic","name":"Anthropic","options":{"baseURL":"https://api.anthropic.com/v1","apiKey":"{env:ANTHROPIC_API_KEY}"},"models":{"claude-sonnet-5-5":{}}}}}' opencode run --model "$(cat /thunderjar/model.txt)" --format json "$(cat /thunderjar/prompt.txt)" > /thunderjar/result.json`,
       );
     });
 

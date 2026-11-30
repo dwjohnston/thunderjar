@@ -170,6 +170,7 @@ export const CODEX_COMMAND = ({ model, paths, provider }: CommandContext): strin
  * ```
  */
 export function codex({ version, models = CODEX_MODELS, provider, command = CODEX_COMMAND, requiredEnv }: CodexOptions): HarnessDeclaration<undefined, undefined> {
+  if (provider?.api === "anthropic") throw new Error(`Codex can't use ${provider.name ?? "this provider"}: Codex speaks only the Responses API, and it speaks Anthropic's.`);
   const commandProvider: CommandProvider | undefined = provider && { ...provider, wireApi: "responses" };
   return declareHarness({
     version,
