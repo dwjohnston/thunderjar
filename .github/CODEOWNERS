@@ -20,3 +20,5 @@ HUMANS.md                         @dwjohnston
 
 # Protect these rules too
 /.github/CODEOWNERS               @dwjohnston
+/sessionFixtures                  @dwjohnston
+
