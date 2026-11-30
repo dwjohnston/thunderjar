@@ -18,8 +18,8 @@ The saved transcripts of each run are in `/workspace/persistence/transcripts/<ex
 - **Claude Code:** the session file from `~/.claude/projects/`. It's a byte-for-byte copy of the saved transcript.
 - **Copilot:** Copilot's session event log.
 - **OpenCode:** the session as `opencode export` writes it.
-- **Codex:** Codex's saved session log (`session_meta`, `response_item`, …).
+- **Codex:** Codex's saved session log (`session_meta`, `response_item`, …), from `home/.codex/sessions/`. `4-1` is a byte-for-byte copy of its run's rollout file.
 
 Only Copilot's fixture is in a format the readers parse. The Codex and OpenCode readers parse the JSON the harness prints while it runs, so they find nothing in these fixtures. Their `*.humans.test.ts` files record that.
 
-The non-Claude fixtures aren't byte copies of any saved file. Their runs are identified by session ID, which appears in that run's `thunderjar/result.json`.
+The Copilot, OpenCode and Codex `4-3` fixtures haven't been checked against their runs' saved files: those runs were preserved without their session logs. Their runs are identified by session ID, which appears in each run's `thunderjar/result.json`.
