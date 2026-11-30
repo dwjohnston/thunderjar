@@ -20,12 +20,24 @@ The `tj-meta-preserve-transcript` skill could become part of `checkout`:
 thunderjar checkout <run id> --transcripts --transcripts-dir=/foo/bar
 ```
 
-A transcript here means the session logs the harness itself wrote during the run, for example Claude Code's `~/.claude/projects/*/<session>.jsonl`, or for OpenCode, which keeps sessions in a database, the output of `opencode export`. It doesn't mean the harness's whole home directory or thunderjar's own `/thunderjar` files.
+## Names for what a run leaves behind
 
-Each harness declaration, rather than the CLI, should say where its transcripts are, since harnesses already read them for `collectToolCalls`.
+| What it is | Name | Flag |
+|---|---|---|
+| The harness's whole config and data directories, e.g. `~/.claude`, `~/.copilot`, `~/.codex`, `~/.local/share/opencode` | **harness home** | `--harness-home` |
+| The session logs the harness wrote, e.g. `~/.claude/projects/*/<session>.jsonl`, or for OpenCode, which keeps sessions in a database, the output of `opencode export` | **transcripts** | `--transcripts` |
+| `/thunderjar/*` (the prompt, result, stderr and run script) plus thunderjar's own record of the run | **run files** | `--run-files` |
+
+- **Harness home** names the place, not what's in it, since it's a mix of configs, caches and sessions.
+- **Transcripts** keeps the narrow meaning the code already uses, as in `readTranscript`.
+- **Run files** come from thunderjar, not the harness. They aren't called artifacts, because task files use "Artifacts" for what a task delivers.
+
+Together with the code branch, these make up the run's **end state**, the term `checkout` already uses for the code. `--all` would take everything.
+
+Each harness declaration, rather than the CLI, should say where its transcripts and home are, since harnesses already read transcripts for `collectToolCalls`.
 
 Still to decide:
 
-- Whether `--transcripts` comes with the branch or replaces it.
+- Whether these flags come with the branch or replace it.
 - Whether it takes a whole execution as well as one run.
-- The folder layout, and whether to also offer the harness's whole home directory.
+- The folder layout, and whether one `--dir` serves all three.
