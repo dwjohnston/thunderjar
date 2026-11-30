@@ -1,8 +1,8 @@
 // The Codex readers, against a `codex exec --json` result: JSON lines, one event each.
 import { describe, expect, test } from "bun:test";
 import { CODEX_REASONING_EFFORTS, codex, codexReply, codexSkillsInvoked, codexTokenCosts, codexToolCalls, collectCodexSkillsInvoked, collectCodexToolCalls } from "./codex.ts";
-import { declaredBy } from "./declarations.ts";
-import { OPENROUTER } from "./harnessOptions.ts";
+import { declaredBy } from "../../../api/declarations.ts";
+import { OPENROUTER } from "../../../api/harnessOptions.ts";
 
 const RESULT = await Bun.file(`${import.meta.dir}/codex.result.jsonl`).text();
 // Codex 0.166.0 asked about a.ts in src/gauntlet/nested-skills, its model a scripted Responses API

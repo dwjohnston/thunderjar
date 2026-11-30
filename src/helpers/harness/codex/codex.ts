@@ -17,10 +17,10 @@
 //
 // Codex has no skill tool: its prompt lists each skill's SKILL.md, and the agent reads the one it
 // wants with a shell command, which Codex's own telemetry counts as an implicit invocation.
-import { declareHarness, type HarnessDeclaration, type HarnessModels, type SkillsInvokedCollector, type TokenCosts, type ToolCall, type ToolCallsCollector, type ToolKind } from "./declarations.ts";
-import { writeModel, writeRunScript } from "./files.ts";
-import { COMMAND_PATHS, type CommandContext, type CommandProvider, type HelperOptions, providerId, shellQuote } from "./harnessOptions.ts";
-import { jsonLines, tokenCount } from "./jsonLines.ts";
+import { declareHarness, type HarnessDeclaration, type HarnessModels, type SkillsInvokedCollector, type TokenCosts, type ToolCall, type ToolCallsCollector, type ToolKind } from "../../../api/declarations.ts";
+import { writeModel, writeRunScript } from "../../../api/files.ts";
+import { COMMAND_PATHS, type CommandContext, type CommandProvider, type HelperOptions, providerId, shellQuote } from "../../../api/harnessOptions.ts";
+import { jsonLines, tokenCount } from "../../../api/jsonLines.ts";
 
 type Item = { id?: unknown; type?: unknown; item_type?: unknown; text?: unknown; command?: unknown; changes?: unknown; server?: unknown; tool?: unknown };
 type Event = { type?: unknown; item?: Item; usage?: Record<string, unknown> };

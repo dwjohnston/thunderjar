@@ -2,8 +2,8 @@
 // with the usage line the run script appended.
 import { describe, expect, test } from "bun:test";
 import { collectCopilotSkillsInvoked, collectCopilotToolCalls, copilot, copilotReply, copilotSkillsInvoked, copilotTokenCosts, copilotToolCalls } from "./copilot.ts";
-import { declaredBy } from "./declarations.ts";
-import { OPENROUTER } from "./harnessOptions.ts";
+import { declaredBy } from "../../../api/declarations.ts";
+import { OPENROUTER } from "../../../api/harnessOptions.ts";
 
 const RESULT = await Bun.file(`${import.meta.dir}/copilot.result.jsonl`).text();
 // Copilot 1.0.105 in src/gauntlet/nested-skills, on Claude Haiku 4.5, told to have a sub-agent
