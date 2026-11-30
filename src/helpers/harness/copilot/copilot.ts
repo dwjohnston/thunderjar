@@ -19,11 +19,11 @@
 // Copilot's JSON lines leave out its token events, so the run script also has it write its usage
 // statistics to a file, and appends them to the result file as one more line:
 // {"type":"thunderjar.usage","data":<the usage file>}.
-import { declareHarness, type HarnessDeclaration, type HarnessModels, type ModelTokenCosts, type SkillsInvokedCollector, type TokenCosts, type ToolCall, type ToolCallsCollector } from "./declarations.ts";
-import { toolCallOf, type ToolShape } from "./toolCalls.ts";
-import { writeModel, writeRunScript } from "./files.ts";
-import { COMMAND_PATHS, type CommandContext, type CommandPaths, type CommandProvider, envAssignments, envRef, type HelperOptions, type WireApi } from "./harnessOptions.ts";
-import { jsonLines, tokenCount } from "./jsonLines.ts";
+import { declareHarness, type HarnessDeclaration, type HarnessModels, type ModelTokenCosts, type SkillsInvokedCollector, type TokenCosts, type ToolCall, type ToolCallsCollector } from "../../../api/declarations.ts";
+import { toolCallOf, type ToolShape } from "../../../api/toolCalls.ts";
+import { writeModel, writeRunScript } from "../../../api/files.ts";
+import { COMMAND_PATHS, type CommandContext, type CommandPaths, type CommandProvider, envAssignments, envRef, type HelperOptions, type WireApi } from "../../../api/harnessOptions.ts";
+import { jsonLines, tokenCount } from "../../../api/jsonLines.ts";
 
 type Event = { type?: unknown; agentId?: unknown; data?: Record<string, unknown> };
 

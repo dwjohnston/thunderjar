@@ -23,6 +23,7 @@
     "src/instruments",
     "src/execution/scoreOf.ts",
     "src/api",
+    "src/helpers",
     "!src/**/*.test.ts",
     "!src/**/*.result.json",
     "!src/**/*.result.jsonl"

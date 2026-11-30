@@ -9,8 +9,8 @@ import {
   declareMeasurement,
   declarePromptSet,
 } from "./declarations.ts";
-import { claudeCode } from "./claudeCode.ts";
-import { codex } from "./codex.ts";
+import { claudeCode } from "../helpers/harness/claudeCode/claudeCode.ts";
+import { codex } from "../helpers/harness/codex/codex.ts";
 import { writeModel, writeRunScript } from "./files.ts";
 import { OPENROUTER } from "./harnessOptions.ts";
 

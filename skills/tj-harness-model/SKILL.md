@@ -119,7 +119,7 @@ What each part must do:
 6. Switch to a non-root user, e.g. `USER node`.
 7. List the keys it needs in `requiredEnv`.
 
-To measure the agent's reply and token costs, add `collectReply` and `collectTokenCosts`, which read `result.json`. For the `skillInvoked` instrument, add `collectSkillsInvoked`, which reads the skills the agent invoked in the measurement container. For `toolCalled` and `fileRead`, add `collectToolCalls`, which reads its tool calls the same way. See `src/api/copilot.ts` in the thunderjar package for a full one.
+To measure the agent's reply and token costs, add `collectReply` and `collectTokenCosts`, which read `result.json`. For the `skillInvoked` instrument, add `collectSkillsInvoked`, which reads the skills the agent invoked in the measurement container. For `toolCalled` and `fileRead`, add `collectToolCalls`, which reads its tool calls the same way. See `src/helpers/harness/copilot/copilot.ts` in the thunderjar package for a full one.
 
 ## A new version
 
