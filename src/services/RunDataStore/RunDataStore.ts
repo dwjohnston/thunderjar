@@ -4,7 +4,7 @@
 //   sqliteStore    a local SQLite file, by `bun:sqlite`; by default `.thunderjar/.data/runs.sqlite`,
 //                  which `init` gitignores, or `runs.sqlite` in `--data-dir`
 //   postgresStore  a shared Postgres database, by `Bun.sql`, so CI and developers see the same runs;
-//                  its tables are created by `db setup` (`setupPostgres`), never on first use
+//                  its tables are created and updated by `db migrate` (migrations.ts), never on first use
 //
 // Both have the same two tables (Postgres's prefixed `thunderjar_`):
 //
@@ -21,6 +21,7 @@ import type { Reply, Resolved, TokenCosts } from "../../api/declarations.ts";
 import type { Overrides } from "../../config/overrides.ts";
 import type { Axis } from "../../config/permutations.ts";
 import { moduleLogger } from "../../log/logger.ts";
+import { LATEST_VERSION, MIGRATIONS_TABLE, migratePostgres } from "./migrations.ts";
 
 const log = moduleLogger("store");
 
@@ -358,45 +359,18 @@ export function sqliteStore(path: string): RunDataStore {
   };
 }
 
-/** `name` as a quoted SQL identifier. */
-const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`;
-
-/** The statements that create the store's tables in `schema`, if they're missing. */
-const postgresTables = (schema: string) => [
-  `CREATE TABLE IF NOT EXISTS ${quoted(schema)}.thunderjar_executions (execution_id TEXT PRIMARY KEY, record JSONB NOT NULL)`,
-  `CREATE TABLE IF NOT EXISTS ${quoted(schema)}.thunderjar_container_runs (
-    execution_id TEXT NOT NULL,
-    permutation INTEGER NOT NULL,
-    iteration INTEGER NOT NULL,
-    record JSONB NOT NULL,
-    PRIMARY KEY (execution_id, permutation, iteration)
-  )`,
-];
-
 /**
- * Creates `schema`, if it's missing, and the store's two tables in it: what `db setup` does, with
- * a URL that may create them. Safe to run again.
+ * Creates `schema`, if it's missing, and brings its tables up to date: what `db migrate` does, with
+ * a URL that may. Safe to run again.
  */
 export async function setupPostgres(url: string, schema: string): Promise<void> {
-  const sql = new SQL(url, { max: 1 });
-  try {
-    await sql.begin(async (tx) => {
-      // CREATE SCHEMA needs the right to create schemas even when it exists, which its owner may lack.
-      const [existing] = await tx`SELECT pg_get_userbyid(nspowner) AS owner, current_user AS me FROM pg_namespace WHERE nspname = ${schema}`;
-      if (existing === undefined) await tx.unsafe(`CREATE SCHEMA ${quoted(schema)}`);
-      // As the schema's owner, so the tables are its, and its default privileges grant access to them.
-      else if (existing.owner !== existing.me) await tx.unsafe(`SET LOCAL ROLE ${quoted(existing.owner)}`);
-      for (const statement of postgresTables(schema)) await tx.unsafe(statement);
-    });
-  } finally {
-    await sql.close();
-  }
+  await migratePostgres(url, schema);
 }
 
 export type PostgresStoreOptions = {
   /** The schema holding the store's tables. */
   schema?: string;
-  /** The variable holding the URL `db setup` creates the tables with, named when they're missing. */
+  /** The variable holding the URL `db migrate` updates the tables with, named when they're out of date. */
   adminUrlEnv?: string;
   /** How long to wait before each retry of a query that failed. */
   retryDelaysMs?: readonly number[];
@@ -405,8 +379,8 @@ export type PostgresStoreOptions = {
 /**
  * The Postgres store at `url`, named `label` in errors, e.g. `Postgres at $THUNDERJAR_DB_URL`, so
  * the URL and its password are never printed. Its tables, prefixed `thunderjar_` to share a
- * database, are in `schema`: it never creates them, `setupPostgres` does, so its URL needs no
- * right to create tables. Throws a RunDataStoreError if the database can't be reached,
+ * database, are in `schema`: it never creates or changes them, `db migrate` does, so its URL needs
+ * no right to. It checks that its database has had every migration this thunderjar knows. Throws a RunDataStoreError if the database can't be reached,
  * after trying again once for each of `retryDelaysMs`.
  */
 export function postgresStore(url: string, label: string, { schema, adminUrlEnv = "THUNDERJAR_DB_URL_ADMIN", retryDelaysMs = [500, 2000] }: PostgresStoreOptions = {}): RunDataStore {
@@ -415,11 +389,15 @@ export function postgresStore(url: string, label: string, { schema, adminUrlEnv 
   // Without a schema, the tables of the connection's search_path.
   const executions = schema === undefined ? "thunderjar_executions" : `${schema}.thunderjar_executions`;
   const containerRuns = schema === undefined ? "thunderjar_container_runs" : `${schema}.thunderjar_container_runs`;
-  // Only `db setup` creates them, with a URL that may.
-  const missingTables = new RunDataStoreError(
-    label,
-    `Thunderjar's tables aren't in the ${schema ?? "search_path"} schema.\nRun \`thunderjar db setup\` with ${adminUrlEnv} set, to create them.`,
-  );
+  const migrationsTable = schema === undefined ? MIGRATIONS_TABLE : `${schema}.${MIGRATIONS_TABLE}`;
+  // Only `db migrate` creates or changes them, with a URL that may.
+  const outOfDate = (version: number) =>
+    new RunDataStoreError(
+      label,
+      version === 0
+        ? `Thunderjar's tables in the ${schema ?? "search_path"} schema aren't set up, or were set up before migrations.\nRun \`thunderjar db migrate\` with ${adminUrlEnv} set, to set them up.`
+        : `Thunderjar's tables in the ${schema ?? "search_path"} schema are at version ${version}; this thunderjar needs version ${LATEST_VERSION}.\nRun \`thunderjar db migrate\` with ${adminUrlEnv} set, to update them.`,
+    );
   let ready: Promise<void> | undefined;
 
   /**
@@ -432,14 +410,18 @@ export function postgresStore(url: string, label: string, { schema, adminUrlEnv 
     for (let attempt = 0; ; attempt++) {
       try {
         ready ??= (async () => {
-          const [{ found }] = await sql`SELECT to_regclass(${executions}) IS NOT NULL AND to_regclass(${containerRuns}) IS NOT NULL AS found`;
-          if (!found) throw missingTables;
+          // Databases set up before migrations existed have the tables, but not the record of them.
+          const [{ recorded }] = await sql`SELECT to_regclass(${migrationsTable}) IS NOT NULL AS recorded`;
+          const version = recorded ? ((await sql`SELECT coalesce(max(id), 0)::int AS version FROM ${sql(migrationsTable)}`)[0].version as number) : 0;
+          if (version < LATEST_VERSION) throw outOfDate(version);
+          // Migrated by a newer thunderjar: they only add, so this one can still read and write.
+          if (version > LATEST_VERSION) log.warn({ store: label, version, latest: LATEST_VERSION }, "run data store is newer than this thunderjar");
         })();
         await ready;
         return await query();
       } catch (error) {
         ready = undefined;
-        if (error === missingTables) throw error;
+        if (error instanceof RunDataStoreError) throw error;
         const message = error instanceof Error ? error.message : String(error);
         const delay = retryDelaysMs[attempt];
         if (delay === undefined) throw new RunDataStoreError(label, message);

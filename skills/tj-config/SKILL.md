@@ -75,12 +75,13 @@ runDataStore: postgresStore({ urlEnv: "THUNDERJAR_DB_URL", schema: "evals", admi
 
 - `urlEnv` names the variable holding the connection URL, e.g. `postgres://user:pass@host:5432/postgres`.
   - That URL needs only SELECT, INSERT and UPDATE on the two tables.
-- The two tables, `thunderjar_executions` and `thunderjar_container_runs`, are in `schema`, by default `thunderjar`. The database can hold other schemas and tables.
-- `thunderjar db setup` creates the schema and the tables, with the URL in `adminUrlEnv`, by default `THUNDERJAR_DB_URL_ADMIN`. Running it again is harmless.
-  - Other commands never create them. Without them, they and `doctor` stop, saying to run `db setup`.
+- The tables, `thunderjar_executions` and `thunderjar_container_runs`, are in `schema`, by default `thunderjar`, with `thunderjar_migrations`, which records the schema's version. The database can hold other schemas and tables.
+- `thunderjar db migrate` creates the schema and the tables, or brings them up to date, with the URL in `adminUrlEnv`, by default `THUNDERJAR_DB_URL_ADMIN`. Running it again is harmless. `db setup` is another name for it.
+  - Other commands never create or change them. If they're missing or out of date, they and `doctor` stop, saying to run `db migrate`.
+  - After upgrading thunderjar, run `db migrate` again.
 - Errors name the store as `Postgres at $THUNDERJAR_DB_URL`, never by its URL.
 
-✅ **Do** have the user run `thunderjar db setup` once, with an admin URL, e.g. the database owner's, before the first `run`.
+✅ **Do** have the user run `thunderjar db migrate` with an admin URL, e.g. the database owner's, before the first `run` and after each upgrade.
 
 ❌ **Don't** set the admin URL on machines that only run experiments, e.g. CI.
 
