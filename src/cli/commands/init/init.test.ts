@@ -4,9 +4,12 @@ import { $, Glob } from "bun";
 import { copyScenarioProject, TMP_DIR, thunderjar } from "../../../testing/cli.ts";
 import { REPO_ROOT, scenario } from "../../../testing/scenario.ts";
 
-/** Every file under `.thunderjar/` in `dir`, sorted. */
+/** What running thunderjar in a project leaves there, ignored by its .gitignore: never part of a fixture. */
+const RUN_OUTPUT = ["logs/", ".data/", "node_modules/"];
+
+/** Every file under `.thunderjar/` in `dir`, sorted, but those in RUN_OUTPUT. */
 const filesIn = (dir: string) =>
-  [...new Glob("**/*").scanSync({ cwd: `${dir}/.thunderjar`, dot: true })].toSorted();
+  [...new Glob("**/*").scanSync({ cwd: `${dir}/.thunderjar`, dot: true })].filter((path) => !RUN_OUTPUT.some((folder) => path.startsWith(folder))).toSorted();
 
 const read = (dir: string, path: string) => Bun.file(`${dir}/.thunderjar/${path}`).text();
 
