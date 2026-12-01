@@ -18,7 +18,7 @@ import { type Instrument, show } from "../instrument.ts";
 /** Programs that show the agent a file's content, or search it, when given its path. */
 const READERS = new Set(["cat", "head", "tail", "less", "more", "sed", "awk", "grep", "egrep", "fgrep", "rg", "ag", "nl", "bat", "batcat", "tac", "jq", "diff", "cut", "sort", "uniq", "xxd", "od", "strings"]);
 
-/** Shells, which `-c` hands a command to: Codex runs each of its commands as `bash -lc "…"`. */
+/** Shells, which `-c` hands a command to: e.g. `bash -lc "…"`. */
 const SHELLS = new Set(["sh", "bash", "zsh", "dash"]);
 
 const basename = (word: string) => word.slice(word.lastIndexOf("/") + 1);

@@ -48,7 +48,6 @@ async function installCommand({ harness, user, command }: InstallOptions) {
     const path = configPath(id, scope, paths());
     await install(id, path, command);
     print(`${id}: capture hooks in ${path}`);
-    if (id === "codex") print("  Codex runs a hook only once you trust it: open `/hooks` in Codex and trust the thunderjar capture hooks.");
   }
   const executable = command.split(" ")[0]!;
   if (command === DEFAULT_COMMAND && !Bun.which(executable)) {
@@ -73,7 +72,7 @@ function hookCommand(hook: (typeof HOOKS)[number]): Command {
 
 export function createCaptureCommand(): Command {
   const capture = new Command("capture").description(
-    "Record every coding-agent session in this repository as git refs under refs/thunderjar/capture/, for Claude Code, Codex, Copilot CLI and OpenCode: each prompt's starting code, and each turn's result. With THUNDERJAR_CAPTURE_STORE=branch, the default in Claude Code cloud sessions (CLAUDE_CODE_REMOTE=true), each session is a branch instead, thunderjar/capture/<session>, one commit per record, for remotes that take only branches.",
+    "Record every coding-agent session in this repository as git refs under refs/thunderjar/capture/, for Claude Code, Copilot CLI and OpenCode: each prompt's starting code, and each turn's result. With THUNDERJAR_CAPTURE_STORE=branch, the default in Claude Code cloud sessions (CLAUDE_CODE_REMOTE=true), each session is a branch instead, thunderjar/capture/<session>, one commit per record, for remotes that take only branches.",
   );
   capture
     .command("install")

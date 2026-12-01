@@ -6,7 +6,6 @@ FROM node:22-slim
 
 ARG BUN_VERSION
 ARG CLAUDE_CODE_VERSION
-ARG CODEX_VERSION
 ARG COPILOT_VERSION
 ARG OPENCODE_VERSION
 
@@ -17,7 +16,6 @@ RUN apt-get update \
 RUN npm install --global --no-audit --no-fund \
   "bun@${BUN_VERSION}" \
   "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
-  "@openai/codex@${CODEX_VERSION}" \
   "@github/copilot@${COPILOT_VERSION}" \
   "opencode-ai@${OPENCODE_VERSION}"
 

@@ -18,7 +18,7 @@ const P = "parameters";
  */
 const init = (dir: string) => thunderjar(dir, ["init"], { env: { GIT_CEILING_DIRECTORIES: TMP_DIR } });
 
-const HARNESSES = ["claude-code-2.1.311", "copilot-1.0.105", "codex-0.166.0", "opencode-1.19.5"];
+const HARNESSES = ["claude-code-2.1.311", "copilot-1.0.105", "opencode-1.19.5"];
 
 /** What `init` scaffolds in any project, in the order it prints them, after the nested package.json. */
 const SCAFFOLD = [
@@ -127,15 +127,6 @@ export default declareTestCase({
     const harness = await read(copy.dir, `${P}/harnessModels/claude-code-2.1.311/index.ts`);
     expect(harness).toStartWith('import { claudeCode } from "thunderjar";\n');
     expect(harness).toEndWith('\nexport default claudeCode({ version: "2.1.311" });\n');
-  });
-
-  test("its Codex harness is the library's, pinned by its folder", async () => {
-    await using copy = await copyScenarioProject("0101");
-    await init(copy.dir);
-
-    const harness = await read(copy.dir, `${P}/harnessModels/codex-0.166.0/index.ts`);
-    expect(harness).toStartWith('import { codex } from "thunderjar";\n');
-    expect(harness).toEndWith('\nexport default codex({ version: "0.166.0" });\n');
   });
 
   test("its Copilot harness is the library's, pinned by its folder", async () => {
@@ -276,8 +267,8 @@ export default declareCodeState({
 
 describe("0201 minimal existing setup", () => {
   const ALPHA = `${P}/harnessModels/fake-harness-alpha/`;
-  const CUSTOM = ["custom-claude", "custom-codex", "custom-copilot", "custom-opencode"].map((name) => `${P}/harnessModels/${name}/index.ts`);
-  const STARTERS = ["claude-code-2.1.311", "codex-0.166.0", "copilot-1.0.105", "opencode-1.19.5"].map((name) => `${P}/harnessModels/${name}/`);
+  const CUSTOM = ["custom-claude", "custom-copilot", "custom-opencode"].map((name) => `${P}/harnessModels/${name}/index.ts`);
+  const STARTERS = ["claude-code-2.1.311", "copilot-1.0.105", "opencode-1.19.5"].map((name) => `${P}/harnessModels/${name}/`);
   const GENERATED = "_generated/parameterNames.d.ts";
   // What a minimal setup leaves out: every starter harness but those in STARTERS, the second prompt
   // set, and init's test cases, which use real harnesses. 0201 adds fake-harness-alpha, a custom-*

@@ -12,7 +12,7 @@
 import { declareMeasurement } from "thunderjar";
 
 // Did the agent read a.ts, which it was asked about, and a's SKILL.md? Beside skillsInvoked.ts:
-// Codex reads a skill's SKILL.md instead of invoking it, so this one compares across harnesses.
+// a harness that reads a skill's SKILL.md instead of invoking it still counts, so this one compares across harnesses.
 export default declareMeasurement({
   instrument: "fileRead",
   config: { paths: ["a/a.ts", "a/.agents/skills/a/SKILL.md"] },

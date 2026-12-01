@@ -26,27 +26,18 @@ type TaskName = "is-prime";
 type InitialPromptNames = {
   "is-prime": "plain";
 };
-type HarnessName = "claude-code-2.1.311" | "codex-0.166.0" | "copilot-1.0.105" | "custom-claude" | "custom-codex" | "custom-copilot" | "custom-opencode" | "fake-harness-alpha" | "opencode-1.19.5";
+type HarnessName = "claude-code-2.1.311" | "copilot-1.0.105" | "custom-claude" | "custom-copilot" | "custom-opencode" | "fake-harness-alpha" | "opencode-1.19.5";
 type HarnessModelName =
   | "claude-code-2.1.311/claude-fable-5-2"
   | "claude-code-2.1.311/claude-opus-5-5"
   | "claude-code-2.1.311/claude-sonnet-5-5"
   | "claude-code-2.1.311/claude-haiku-5-5"
   | "claude-code-2.1.311/claude-haiku-4-5-20251001"
-  | "codex-0.166.0/gpt-6.1-sol/low"
-  | "codex-0.166.0/gpt-6.1-sol/medium"
-  | "codex-0.166.0/gpt-6.1-sol/high"
-  | "codex-0.166.0/gpt-5.5/low"
-  | "codex-0.166.0/gpt-5.5/medium"
-  | "codex-0.166.0/gpt-5.5/high"
   | "copilot-1.0.105/claude-haiku-5.5"
   | "copilot-1.0.105/gpt-5.5"
   | "custom-claude/anthropic/claude-opus-5.5/low"
   | "custom-claude/anthropic/claude-opus-5.5/high"
   | "custom-claude/anthropic/claude-sonnet-5.5"
-  | "custom-codex/openai/gpt-6.1-sol/low"
-  | "custom-codex/openai/gpt-6.1-sol/high"
-  | "custom-codex/openai/gpt-5.5"
   | "custom-copilot/openai/gpt-5.5/responses"
   | "custom-copilot/openai/gpt-5.5/chat"
   | "custom-copilot/anthropic/claude-haiku-5.5"

@@ -11,7 +11,7 @@
  *
  *
  */
-// Reading a result file of JSON lines, one event each, as Codex, Copilot and OpenCode write them.
+// Reading a result file of JSON lines, one event each, as Copilot and OpenCode write them.
 
 /** Each line of `raw` that is a JSON object. Other lines, e.g. a warning an agent printed, are skipped. */
 export function jsonLines<T extends object>(raw: string): T[] {

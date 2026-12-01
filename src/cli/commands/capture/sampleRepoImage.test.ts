@@ -48,7 +48,7 @@ describe("the sample repo image's hash", () => {
   });
 
   test("changes with a harness version", async () => {
-    expect(await hash({ ...BUILD_ARGS, CODEX_VERSION: "0.0.1" })).not.toBe(await hash());
+    expect(await hash({ ...BUILD_ARGS, OPENCODE_VERSION: "0.0.1" })).not.toBe(await hash());
   });
 
   test("names the tag", () => {
@@ -60,7 +60,6 @@ test("the build args pin each harness at its starter version", () => {
   expect(BUILD_ARGS).toEqual({
     BUN_VERSION: expect.stringMatching(/^\d+\.\d+\.\d+$/),
     CLAUDE_CODE_VERSION: "2.1.311",
-    CODEX_VERSION: "0.166.0",
     COPILOT_VERSION: "1.0.105",
     OPENCODE_VERSION: "1.19.5",
   });

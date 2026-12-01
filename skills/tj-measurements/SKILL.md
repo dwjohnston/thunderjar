@@ -52,7 +52,7 @@ Thunderjar comes with these instruments
 
 `fileRead` counts read tools, and shell commands such as `cat`, `head` or `grep` given the file. A file read some other way, e.g. by a script, counts as not read.
 
-**Why:** `false` means no read Thunderjar recognises, so compare it across harnesses with care. Codex reads every file with shell commands.
+**Why:** `false` means no read Thunderjar recognises, so compare it across harnesses with care. A harness without a read tool reads every file with shell commands.
 
 `shell` runs in the agent's container after it finishes, in the folder it started in. Its value is the exit code and stdout.
 

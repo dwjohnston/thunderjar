@@ -20,10 +20,6 @@ const PAYLOADS = {
     prompt: { session_id: "c1", transcript_path: "/t.jsonl", cwd: "/r", permission_mode: "auto", hook_event_name: "UserPromptSubmit", prompt: "hi" },
     stop: { session_id: "c1", transcript_path: "/t.jsonl", cwd: "/r", permission_mode: "auto", hook_event_name: "Stop", effort: { level: "max" }, last_assistant_message: "Done." },
   },
-  codex: {
-    prompt: { session_id: "x1", turn_id: "t1", transcript_path: "/c.jsonl", cwd: "/r", hook_event_name: "UserPromptSubmit", model: "gpt-5.5", permission_mode: "default", prompt: "hi" },
-    stop: { session_id: "x1", turn_id: "t1", transcript_path: "/c.jsonl", cwd: "/r", hook_event_name: "Stop", model: "gpt-5.5", permission_mode: "default", last_assistant_message: "Done." },
-  },
   copilot: {
     prompt: { session_id: "p1", cwd: "/r", hook_event_name: "UserPromptSubmit", prompt: "hi" },
     stop: { session_id: "p1", cwd: "/r", hook_event_name: "Stop", transcript_path: "/p.jsonl" },
@@ -52,20 +48,6 @@ describe("adapters", () => {
     expect(ADAPTERS["claude-code"].toEvent(PAYLOADS["claude-code"].stop, CLAUDE_ENV)).toMatchObject({ effort: "max", lastAssistantMessage: "Done." });
   });
 
-  test("codex: the model and turn ID", () => {
-    expect(ADAPTERS.codex.toEvent(PAYLOADS.codex.prompt, {})).toEqual({
-      harness: "codex",
-      sessionId: "x1",
-      cwd: "/r",
-      prompt: "hi",
-      transcriptPath: "/c.jsonl",
-      permissionMode: "default",
-      model: "gpt-5.5",
-      turnId: "t1",
-    });
-    expect(ADAPTERS.codex.toEvent(PAYLOADS.codex.stop, {})).toMatchObject({ lastAssistantMessage: "Done.", turnId: "t1" });
-  });
-
   test("copilot: no model, and the transcript path from Stop", () => {
     expect(ADAPTERS.copilot.toEvent(PAYLOADS.copilot.prompt, {})).toEqual({ harness: "copilot", sessionId: "p1", cwd: "/r", prompt: "hi" });
     expect(ADAPTERS.copilot.toEvent(PAYLOADS.copilot.stop, {})).toEqual({ harness: "copilot", sessionId: "p1", cwd: "/r", transcriptPath: "/p.jsonl" });
@@ -82,7 +64,7 @@ describe("adapters", () => {
   });
 
   test("a payload without a session ID is refused", () => {
-    expect(() => ADAPTERS.codex.toEvent({ cwd: "/r" }, {})).toThrow("no session_id");
+    expect(() => ADAPTERS.opencode.toEvent({ cwd: "/r" }, {})).toThrow("no session_id");
   });
 
   test("claude-code runs only under Claude Code", () => {

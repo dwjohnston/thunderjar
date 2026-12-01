@@ -21,7 +21,7 @@ The kinds of breaking changes to expect are:
 
 ## To do before beta
 
-- Easy setup helper functions for the four supported harnesses (Claude, Codex, Copilot, OpenCode) exist
+- Easy setup helper functions for the three supported harnesses (Claude, Copilot, OpenCode) exist
 - Easy meausuring instruments exist 
 - All documentation created
 - Some minimal amount of useful browser UX exists 

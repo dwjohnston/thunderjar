@@ -1,6 +1,6 @@
 ---
 name: tj-oneshot
-description: Run a prompt once in a captured coding-agent subprocess, in a fresh worktree, then open a pull request if it changed code, or reply with its answer if it didn't. Only invoked by the user, e.g. `/tj-oneshot add an is prime function`, `/tj-oneshot --harness codex fix issue #42`.
+description: Run a prompt once in a captured coding-agent subprocess, in a fresh worktree, then open a pull request if it changed code, or reply with its answer if it didn't. Only invoked by the user, e.g. `/tj-oneshot add an is prime function`, `/tj-oneshot --harness copilot fix issue #42`.
 disable-model-invocation: true
 ---
 
@@ -27,7 +27,7 @@ You are the orchestrator. You don't do the task yourself.
 ```text
 /tj-oneshot add an is prime function
 /tj-oneshot what does x.js do?
-/tj-oneshot --harness codex fix issue #42
+/tj-oneshot --harness copilot fix issue #42
 ```
 
 ✅ **Do this**
@@ -42,7 +42,7 @@ You are the orchestrator. You don't do the task yourself.
 
 ## 1. Pre-checks
 
-1. Choose the harness: `claude-code`, `codex`, `copilot` or `opencode`.
+1. Choose the harness: `claude-code`, `copilot` or `opencode`.
    - The default is the harness you are running under.
    - `--harness <id>` at the start of the argument overrides it. Strip it from the prompt.
 2. Check that capture hooks for that harness are installed. Look for a `capture` command in every file of its row:
@@ -50,7 +50,6 @@ You are the orchestrator. You don't do the task yourself.
    | Harness | Project config | User config |
    |---|---|---|
    | `claude-code` | `.claude/settings.json`, `.claude/settings.local.json` | `~/.claude/settings.json` |
-   | `codex` | `.codex/hooks.json` | `$CODEX_HOME/hooks.json`, default `~/.codex` |
    | `copilot` | `.github/hooks/thunderjar-capture.json` | `$COPILOT_HOME/hooks/thunderjar-capture.json`, default `~/.copilot` |
    | `opencode` | `.opencode/plugins/thunderjar-capture.ts` | `$XDG_CONFIG_HOME/opencode/plugins/thunderjar-capture.ts`, default `~/.config` |
 
@@ -127,7 +126,6 @@ Run it in the worktree, with `THUNDERJAR_CAPTURE=1`, and the prompt from [Subpro
 | Harness | Command |
 |---|---|
 | `claude-code` | `claude -p "<prompt>"` |
-| `codex` | `codex exec "<prompt>"` |
 | `copilot` | `copilot -p "<prompt>" --allow-all-tools` |
 | `opencode` | `opencode run "<prompt>"` |
 
@@ -229,4 +227,4 @@ The capture's start record stores this whole prompt, so a replay doesn't need th
 
 - Capturing your own session too is harmless: its start record exists before the spawn, so the before/after comparison ignores it.
 - The capture store is left at its default: `branch` in Claude Code cloud, otherwise `refs`. `capture list` and `capture show` read both.
-- Codex, Copilot and OpenCode capture haven't been run end to end yet. The first one-shot with each is effectively its test, so check the capture closely.
+- Copilot and OpenCode capture haven't been run end to end yet. The first one-shot with each is effectively its test, so check the capture closely.

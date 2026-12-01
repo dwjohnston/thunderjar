@@ -63,10 +63,9 @@ Thunderjar is a coding harness eval framework.
 | ----------- | -------------------- |
 | Claude Code | `ANTHROPIC_API_KEY`  |
 | Copilot     | `OPENROUTER_API_KEY` |
-| Codex       | `OPENROUTER_API_KEY` |
 | Opencode    | `OPENROUTER_API_KEY` |
 
-Whenever instructions relate to creating hooks, creating skills, modifications that are harness specfic, then build support for these four harnesses. 
+Whenever instructions relate to creating hooks, creating skills, modifications that are harness specfic, then build support for these harnesses. 
 
 ## API Keys 
 

@@ -7,7 +7,6 @@
 export const STARTER_FOLDERS = {
   claudeCode: "claude-code-2.1.311",
   copilot: "copilot-1.0.105",
-  codex: "codex-0.166.0",
   opencode: "opencode-1.19.5",
 } as const;
 
@@ -32,15 +31,6 @@ const copilot = `import { copilot } from "thunderjar";
 export default copilot({ version: "1.0.105" });
 `;
 
-const codex = `import { codex } from "thunderjar";
-
-// OpenAI's Codex CLI, without its sandbox or approvals: the container is the sandbox. It needs
-// OPENAI_API_KEY. A test case may name any of OpenAI's models it declares, with a reasoning
-// effort, after the folder, e.g. "codex-0.166.0/gpt-5.5/medium". To name others, pass \`models\`.
-// To run it on OpenRouter, pass \`provider: OPENROUTER\` too, with OpenRouter's model IDs.
-export default codex({ version: "0.166.0" });
-`;
-
 const opencode = `import { opencode } from "thunderjar";
 
 // OpenCode, on OpenCode Zen. OPENCODE_API_KEY is an OpenCode Zen key. A test case may name any
@@ -53,6 +43,5 @@ export default opencode({ version: "1.19.5" });
 export const STARTER_HARNESSES: Record<string, string> = {
   [STARTER_FOLDERS.claudeCode]: claudeCode,
   [STARTER_FOLDERS.copilot]: copilot,
-  [STARTER_FOLDERS.codex]: codex,
   [STARTER_FOLDERS.opencode]: opencode,
 };

@@ -12,7 +12,7 @@
 import { declareMeasurement } from "thunderjar";
 
 // How the agent got around: shell commands, and dedicated read and search tools, by kind, so the
-// four harnesses compare. Codex makes only shell calls.
+// harnesses compare.
 export default declareMeasurement({
   instrument: "toolCalled",
   config: { tools: ["shell", "read", "search"] },

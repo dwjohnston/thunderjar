@@ -46,13 +46,13 @@ type HarnessModelName = \`\${HarnessName}/\${string}\`;
       codeStates: [],
       promptSets: [],
       tasks: {},
-      harnesses: { "codex-0.166.0": ["openai/gpt-5.5", "openai/gpt-6.1-sol/low"], "fake-harness-beta": undefined },
+      harnesses: { "opencode-1.19.5": ["openai/gpt-5.5", "openai/gpt-6.1-sol/low"], "fake-harness-beta": undefined },
     });
 
     expect(declarations(text)).toContain(
       `type HarnessModelName =
-  | "codex-0.166.0/openai/gpt-5.5"
-  | "codex-0.166.0/openai/gpt-6.1-sol/low"
+  | "opencode-1.19.5/openai/gpt-5.5"
+  | "opencode-1.19.5/openai/gpt-6.1-sol/low"
   | \`fake-harness-beta/\${string}\`;
 `,
     );

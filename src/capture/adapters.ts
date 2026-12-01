@@ -10,11 +10,11 @@
 
 // One adapter per harness, each turning the JSON its hook passes on stdin into a `CaptureEvent`.
 //
-// All four payloads are snake_case: Claude Code's and Codex's natively, Copilot CLI's when its hooks
-// are named in PascalCase, and OpenCode's because the plugin `capture install` writes builds it so.
+// All three payloads are snake_case: Claude Code's natively, Copilot CLI's when its hooks are named
+// in PascalCase, and OpenCode's because the plugin `capture install` writes builds it so.
 import type { Env } from "./files.ts";
 
-export const HARNESSES = ["claude-code", "codex", "copilot", "opencode"] as const;
+export const HARNESSES = ["claude-code", "copilot", "opencode"] as const;
 export type HarnessId = (typeof HARNESSES)[number];
 
 export function isHarness(value: string): value is HarnessId {
@@ -69,7 +69,7 @@ function common(harness: HarnessId, payload: Payload): CaptureEvent {
   };
 }
 
-/** The version `<command> --version` prints, e.g. `0.169.0` from `codex-cli 0.169.0`, or null. */
+/** The version `<command> --version` prints, e.g. `1.0.105` from `GitHub Copilot CLI 1.0.105`, or null. */
 function cliVersion(command: string): string | null {
   try {
     const result = Bun.spawnSync([command, "--version"], { stdout: "pipe", stderr: "ignore" });
@@ -94,11 +94,6 @@ export const ADAPTERS: Record<HarnessId, Adapter> = {
         effort: text((payload.effort as { level?: unknown } | undefined)?.level) ?? text(env.CLAUDE_EFFORT),
       }),
     version: () => null,
-  },
-  codex: {
-    runningUnder: () => true,
-    toEvent: (payload) => omitUndefined({ ...common("codex", payload), model: text(payload.model), turnId: text(payload.turn_id) }),
-    version: () => cliVersion("codex"),
   },
   copilot: {
     runningUnder: () => true,

@@ -244,7 +244,7 @@ export type HarnessDeclaration<C = unknown, R = unknown> = Applies<C, HarnessApp
    * The models the agent runs, by their real IDs, each with its settings, one setting per entry. A
    * fixed setting, e.g. `{ reasoningEffort: "low" }`, adds nothing to the pair's name. A variant
    * setting, `{ reasoningEffort: { values: ["low", "high"] } }`, adds one required part, e.g.
-   * `codex-0.166.0/openai/gpt-6.1-sol/high`. Several make their cross product, parts in array
+   * `opencode-1.19.5/openrouter/openai/gpt-6.1-sol/high`. Several make their cross product, parts in array
    * order. A test case may only name these. `ctx.model` is the settings, each variant's value chosen.
    */
   models: HarnessModels;
@@ -335,9 +335,9 @@ export type SkillsInvoked = { outcome: "collected"; skills: string[] } | { outco
  * - `read`: read a file, or list a folder, e.g. Claude Code's `Read`, Copilot's `view`.
  * - `edit`: create, change or delete a file, e.g. `Edit`, `Write`, a patch.
  * - `search`: find files, or text in them, e.g. `Grep`, `Glob`.
- * - `shell`: run a shell command, e.g. `Bash`, Codex's `command_execution`.
+ * - `shell`: run a shell command, e.g. Claude Code's `Bash`.
  * - `web`: fetch a page, or search the web.
- * - `skill`: invoke a skill with a skill tool. Codex has none: it reads a skill's SKILL.md with a shell command.
+ * - `skill`: invoke a skill with a skill tool.
  * - `subagent`: start a sub-agent, e.g. `Task`.
  * - `other`: anything else, e.g. a to-do list, an MCP tool. Its `tool` says which.
  */
@@ -345,7 +345,7 @@ export type ToolKind = "read" | "edit" | "search" | "shell" | "web" | "skill" | 
 
 /** One tool call an agent made, as its harness's `collectToolCalls` read it. */
 export type ToolCall = {
-  /** The harness's own name for the tool, e.g. Claude Code's `Read`, Copilot's `view`, Codex's `command_execution`. */
+  /** The harness's own name for the tool, e.g. Claude Code's `Read`, Copilot's `view`. */
   tool: string;
   kind: ToolKind;
   /** The files or folders its input names, as given, absolute or relative to `workdir`: a `read`'s file, an `edit`'s files, a `search`'s path. */

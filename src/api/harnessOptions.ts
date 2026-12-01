@@ -31,7 +31,7 @@ export type Provider = {
 /** OpenRouter, by its OpenAI-compatible address. Each helper adapts it to the API its agent speaks. */
 export const OPENROUTER = { name: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", apiKeyEnv: "OPENROUTER_API_KEY" } as const satisfies Provider;
 
-/** Anthropic, on its own Messages API. Codex can't use it: Codex speaks only the Responses API. */
+/** Anthropic, on its own Messages API. */
 export const ANTHROPIC = { name: "Anthropic", baseUrl: "https://api.anthropic.com/v1", apiKeyEnv: "ANTHROPIC_API_KEY", api: "anthropic" } as const satisfies Provider;
 
 /** A provider's address without its trailing `/v1`, as agents that add it themselves take it. */

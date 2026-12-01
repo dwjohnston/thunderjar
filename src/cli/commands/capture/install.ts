@@ -9,8 +9,8 @@
  */
 
 // `capture install` and `capture uninstall`: the hook config each harness reads, written into the
-// repository or, with --user, the user's home. Claude Code's and Codex's are merged into JSON files
-// that hold other settings too; Copilot CLI's and OpenCode's are files of their own.
+// repository or, with --user, the user's home. Claude Code's is merged into a JSON file that
+// holds other settings too; Copilot CLI's and OpenCode's are files of their own.
 import type { HarnessId } from "../../../capture/adapters.ts";
 import { opencodePlugin } from "./opencodePlugin.ts";
 
@@ -42,8 +42,6 @@ export function configPath(harness: HarnessId, scope: Scope, { root, home, env }
   switch (harness) {
     case "claude-code":
       return scope === "project" ? `${base}/.claude/settings.local.json` : `${home}/.claude/settings.json`;
-    case "codex":
-      return scope === "project" ? `${base}/.codex/hooks.json` : `${env.CODEX_HOME || `${home}/.codex`}/hooks.json`;
     case "copilot":
       return scope === "project" ? `${base}/.github/hooks/thunderjar-capture.json` : `${env.COPILOT_HOME || `${home}/.copilot`}/hooks/thunderjar-capture.json`;
     case "opencode":
@@ -56,7 +54,7 @@ export function configPath(harness: HarnessId, scope: Scope, { root, home, env }
 type Json = Record<string, unknown>;
 type HookGroup = { matcher?: string; hooks?: { type?: string; command?: unknown }[] };
 
-/** Adds the capture hooks to Claude Code's or Codex's settings, unless they're there already. */
+/** Adds the capture hooks to Claude Code's settings, unless they're there already. */
 export function addHooks(settings: Json, harness: HarnessId, command: string): Json {
   const hooks = (settings.hooks ??= {}) as Record<string, HookGroup[]>;
   for (const { event, hook, timeout } of EVENTS) {
@@ -67,7 +65,7 @@ export function addHooks(settings: Json, harness: HarnessId, command: string): J
   return settings;
 }
 
-/** Takes the capture hooks out of Claude Code's or Codex's settings, and whatever is left empty by that. */
+/** Takes the capture hooks out of Claude Code's settings, and whatever is left empty by that. */
 export function removeHooks(settings: Json, harness: HarnessId): Json {
   const hooks = settings.hooks as Record<string, HookGroup[]> | undefined;
   if (!hooks) return settings;
@@ -107,7 +105,6 @@ async function readJson(path: string): Promise<Json> {
 export async function install(harness: HarnessId, path: string, command: string): Promise<void> {
   switch (harness) {
     case "claude-code":
-    case "codex":
       await Bun.write(path, json(addHooks(await readJson(path), harness, command)), { createPath: true });
       return;
     case "copilot":
