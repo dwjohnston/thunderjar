@@ -70,6 +70,12 @@ if (command === "capture" && isHook(hook)) {
     const value = Number(env.variables[name]);
     return env.variables[name] !== undefined && Number.isInteger(value) && value >= least ? value : fallback;
   };
+  // Tracing is on only with a key: spans go to Honeycomb's dataset `thunderjar`.
+  const { createTracerService, createNoopTracerService, honeycombSender, randomId } = await import("../services/Tracer/Tracer.ts");
+  const honeycombKey = env.variables.HONEYCOMB_API_KEY;
+  const tracer = honeycombKey
+    ? createTracerService({ clock, serviceName: "thunderjar", newId: randomId, send: honeycombSender(honeycombKey, env.variables.HONEYCOMB_API_ENDPOINT) })
+    : createNoopTracerService();
   const runSettings = {
     concurrency: setting("THUNDERJAR_CONCURRENCY", 1, undefined),
     uploadBacklogCap: setting("THUNDERJAR_UPLOAD_BACKLOG_CAP", 0, 4),
@@ -88,6 +94,7 @@ if (command === "capture" && isHook(hook)) {
     fs: createFsService(),
     state,
     displayer,
+    tracer,
     runSettings,
   }).parseAsync();
 }

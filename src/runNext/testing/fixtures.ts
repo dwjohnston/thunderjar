@@ -21,6 +21,7 @@ import { FakeFs } from "../../services/Fs/FakeFs.ts";
 import { FakeIo } from "../../services/Io/FakeIo.ts";
 import { FakeRandom } from "../../services/Random/FakeRandom.ts";
 import { FakeRunDataStore } from "../../services/RunDataStore/FakeRunDataStore.ts";
+import { FakeTracer } from "../../services/Tracer/FakeTracer.ts";
 import type { Dependencies, Manifest, ResolvedPermutation, RunSettings, TestCaseConfig } from "../types.ts";
 
 /** A SHA-256-shaped hash that starts with `seed`, so its abbreviation is readable in a test. */
@@ -95,6 +96,7 @@ export type Fakes = Dependencies & {
   runtimeDocker: FakeDockerService;
   runStore: FakeRunDataStore;
   io: FakeIo;
+  tracer: FakeTracer;
 };
 
 /** Every dependency, as a fake. The host's and the runtime's Docker are two daemons that see one registry. */
@@ -114,6 +116,7 @@ export function fakes(settings: Partial<RunSettings> = {}): Fakes {
     runStoreLocation: async () => "/project/.thunderjar/.data/runs.sqlite",
     state: new FakeApplicationState<Manifest>(),
     displayer: new FakeDisplayer(),
+    tracer: new FakeTracer(clock),
     stdout: io.stdout,
     stderr: io.stderr,
     onStop: (handler) => io.onStop(handler),

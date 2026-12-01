@@ -33,7 +33,7 @@ const log = moduleLogger("runNext");
 export async function ensureImages(
   manifest: Manifest,
   config: TestCaseConfig,
-  deps: Pick<Dependencies, "hostDocker" | "runtimeDocker" | "state" | "clock">,
+  deps: Pick<Dependencies, "hostDocker" | "runtimeDocker" | "state" | "clock" | "tracer">,
 ): Promise<void> {
   const { hostDocker, runtimeDocker, state } = deps;
   // One per image: permutations that build the same image share it.
@@ -43,10 +43,12 @@ export async function ensureImages(
   for (const image of images) set(image, "checking");
 
   // What the runtime already has, asked once for each repository.
-  const [built, pulled] = await Promise.all([
-    runtimeDocker.imagesIn(prerunRepository(manifest.imagePrefix)),
-    manifest.imageStore === null ? new Set<string>() : runtimeDocker.imagesIn(manifest.imageStore),
-  ]);
+  const [built, pulled] = await deps.tracer.span("inspect images", { attributes: { "thunderjar.images": images.length } }, () =>
+    Promise.all([
+      runtimeDocker.imagesIn(prerunRepository(manifest.imagePrefix)),
+      manifest.imageStore === null ? new Set<string>() : runtimeDocker.imagesIn(manifest.imageStore),
+    ]),
+  );
   const dockerfileOf = new Map(config.permutations.map(({ permutation }) => [permutation.imageHash, permutation]));
 
   const ensure = async (image: PlannedPermutation) => {
@@ -56,7 +58,7 @@ export async function ensureImages(
       set(image, "building");
       const permutation = dockerfileOf.get(image.imageHash);
       if (permutation === undefined) throw new Error(`No Dockerfile for ${prerunImage}: the manifest isn't this config's.`);
-      await timed(deps, "build", () => buildPrerunImage(config.root, { permutation, image: prerunImage }, {}, config.build, runtimeDocker));
+      await timed(deps, "build", () => buildPrerunImage(config.root, { permutation, image: prerunImage }, {}, config.build, runtimeDocker), prerunImage);
     };
     try {
       if (reference === undefined) {
@@ -65,12 +67,12 @@ export async function ensureImages(
         log.info({ reference }, "prerun image already in the runtime");
       } else if (await hostDocker.inRegistry(reference)) {
         set(image, "pulling");
-        await timed(deps, "pullPrerun", () => runtimeDocker.pull(reference));
+        await timed(deps, "pullPrerun", () => runtimeDocker.pull(reference), prerunImage);
       } else {
         await build();
         set(image, "pushing");
         // Pushing it tags it as `reference` in the runtime, which is what its containers start from.
-        await timed(deps, "pushPrerun", () => runtimeDocker.push(prerunImage, reference));
+        await timed(deps, "pushPrerun", () => runtimeDocker.push(prerunImage, reference), prerunImage);
       }
       set(image, "ready");
     } catch (error) {
@@ -78,5 +80,8 @@ export async function ensureImages(
       throw error;
     }
   };
-  await inParallel(images.map((image) => () => ensure(image)), manifest.buildConcurrency);
+  await inParallel(
+    images.map((image) => () => deps.tracer.span("prerun image", { key: image.prerunImage, attributes: { "thunderjar.prerun_image": image.prerunImage } }, () => ensure(image))),
+    manifest.buildConcurrency,
+  );
 }

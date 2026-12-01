@@ -24,6 +24,7 @@ import type { Dependencies, RunMode, RunRecord, TestCaseConfig } from "../types.
  */
 export async function runTestCase(config: TestCaseConfig, deps: Dependencies, mode: RunMode = "full"): Promise<RunRecord[] | undefined> {
   const manifest = plan(config, { concurrency: config.concurrency, executionId: deps.random.ulid() });
+  deps.tracer.annotate(deps.tracer.root, { "thunderjar.execution_id": manifest.executionId, "thunderjar.runs": manifest.runs.length, "thunderjar.mode": mode });
   deps.state.update(updateRun((run) => ({ ...run, manifest, ...(mode !== "full" && { mode }) })));
   if (mode === "dry-run") return; // the displayer shows it
   await runHook("beforeExecution", manifest, config);

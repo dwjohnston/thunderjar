@@ -24,6 +24,7 @@ import type { Fs } from "../services/Fs/Fs.ts";
 import type { Io, Output } from "../services/Io/Io.ts";
 import type { Random } from "../services/Random/Random.ts";
 import type { ContainerRunRecord, RunDataStore } from "../services/RunDataStore/RunDataStore.ts";
+import type { Tracer } from "../services/Tracer/Tracer.ts";
 
 export type { OutputFormat };
 
@@ -95,6 +96,8 @@ export type Dependencies = {
   runStoreLocation: () => Promise<string>;
   state: ApplicationStateService<Manifest>;
   displayer: Displayer;
+  /** Spans of what the execution does: see src/services/Tracer/Tracer.ts. */
+  tracer: Tracer;
   stdout: Output;
   stderr: Output;
   /** Ctrl-C, or the process being asked to stop. */
