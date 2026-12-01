@@ -35,7 +35,7 @@ export interface UploadQueue {
  * and each run's `uploading` then `uploaded`, to the state. A run that crashed or timed out keeps
  * that status: its image is pushed all the same. A push that fails is a failure, with why on its run.
  */
-export function createUploadQueue(docker: Pick<DockerService, "push">, deps: Pick<Dependencies, "state" | "clock">, concurrency = 1): UploadQueue {
+export function createUploadQueue(docker: Pick<DockerService, "push">, deps: Pick<Dependencies, "state" | "clock" | "tracer">, concurrency = 1): UploadQueue {
   const { state } = deps;
   const waiting: CommittedImage[] = [];
   const failed: UploadFailure[] = [];

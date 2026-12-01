@@ -9,6 +9,7 @@ import type { Fs } from "../services/Fs/Fs.ts";
 import type { Io } from "../services/Io/Io.ts";
 import type { Random } from "../services/Random/Random.ts";
 import type { RunDataStore } from "../services/RunDataStore/RunDataStore.ts";
+import type { Tracer } from "../services/Tracer/Tracer.ts";
 
 export type Services = {
   clock: Clock;
@@ -34,6 +35,8 @@ export type Services = {
   /** The run state `run` writes to and `displayer` shows. */
   state: ApplicationStateService<Manifest>;
   displayer: Displayer;
+  /** Sends spans to Honeycomb when HONEYCOMB_API_KEY is set, and nothing otherwise. */
+  tracer: Tracer;
   /** Concurrency, upload and warm-up settings for `run`, read from the environment variables. */
   runSettings: RunSettings;
 };

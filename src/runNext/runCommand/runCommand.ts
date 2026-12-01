@@ -81,14 +81,21 @@ export async function runCommand(testCaseName: string, options: RunOptions, deps
 
   displayer.setMode(output);
   displayer.start();
+  const { tracer } = deps;
+  // The root span: every span of the execution goes under it. Ended here, so it's flushed in `finally`.
+  let rootEnded: () => void = () => {};
+  const rootSpan = tracer.span("run", { key: tracer.root, attributes: { "thunderjar.test_case": testCaseName } }, () => new Promise<void>((resolve) => (rootEnded = resolve)));
   try {
-    config = await resolveTestCase(testCaseName, { overrides, concurrency: options.concurrency, imagePrefix: options.imagePrefix }, live);
-    if (options.timings) state.update(updateRun((run) => ({ ...run, showTimings: true })));
-    if (mode !== "dry-run") {
-      await preflight(config, live);
-      const recordedIn = await deps.runStoreLocation();
-      state.update(updateRun((run) => ({ ...run, recordedIn })));
-    }
+    config = await tracer.span("setup", {}, async () => {
+      const resolved = await resolveTestCase(testCaseName, { overrides, concurrency: options.concurrency, imagePrefix: options.imagePrefix }, live);
+      if (options.timings) state.update(updateRun((run) => ({ ...run, showTimings: true })));
+      if (mode !== "dry-run") {
+        await preflight(resolved, live);
+        const recordedIn = await deps.runStoreLocation();
+        state.update(updateRun((run) => ({ ...run, recordedIn })));
+      }
+      return resolved;
+    });
     running = runTestCase(config, live, mode);
     // Awaited below, unless it's interrupted first: then nothing waits for it.
     running.catch(() => {});
@@ -105,6 +112,10 @@ export async function runCommand(testCaseName: string, options: RunOptions, deps
   } finally {
     unlisten();
     stopDisplayer();
+    tracer.annotate(tracer.root, { "thunderjar.error": state.get().run.error, "thunderjar.status": state.get().run.execution?.status });
+    rootEnded();
+    await rootSpan;
+    await tracer.flush();
   }
 }
 

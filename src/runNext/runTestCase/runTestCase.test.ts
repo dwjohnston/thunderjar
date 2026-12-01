@@ -56,4 +56,31 @@ describe(runTestCase, () => {
 
     expect(await deps.runStore.listExecutions()).toEqual([]);
   });
+
+  test("traces each container run under its own span, and each image under its own, beneath the root span", async () => {
+    const deps = fakes();
+
+    await deps.tracer.span("run", { key: deps.tracer.root }, () => runTestCase(config({ permutationCount: 2, concurrency: 2 }), deps));
+
+    const spans = (await deps.tracer.spans()).map(({ name, parent }) => ({ name, parent }));
+    expect(spans).toContainEqual({ name: "inspect images", parent: "run" });
+    expect(spans.filter(({ name }) => name === "prerun image")).toEqual([{ name: "prerun image", parent: "run" }, { name: "prerun image", parent: "run" }]);
+    expect(spans.filter(({ name }) => name === "build")).toEqual([{ name: "build", parent: "prerun image" }, { name: "build", parent: "prerun image" }]);
+    expect(spans.filter(({ name }) => name === "container run")).toEqual([{ name: "container run", parent: "run" }, { name: "container run", parent: "run" }]);
+    for (const phase of ["agent", "collect", "commit", "record container run"]) {
+      expect(spans.filter(({ name }) => name === phase)).toEqual([{ name: phase, parent: "container run" }, { name: phase, parent: "container run" }]);
+    }
+    expect(spans).toContainEqual({ name: "record execution", parent: "run" });
+  });
+
+  test("names the execution and each container run on their spans", async () => {
+    const deps = fakes();
+    deps.random.setUlids("01exec");
+
+    await deps.tracer.span("run", { key: deps.tracer.root }, () => runTestCase(config(), deps));
+
+    const spans = await deps.tracer.spans();
+    expect(spans.find(({ name }) => name === "run")?.attributes).toMatchObject({ "thunderjar.execution_id": "01exec" });
+    expect(spans.find(({ name }) => name === "container run")?.attributes).toMatchObject({ "thunderjar.run_id": "01exec-oooooooo-i1", "thunderjar.outcome": "completed" });
+  });
 });

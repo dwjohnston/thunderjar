@@ -93,10 +93,25 @@ function containerRunRecord(
 export async function runPermutation(
   run: PlannedRun,
   context: RunContext,
-  deps: Pick<Dependencies, "runtimeDocker" | "runStore" | "env" | "clock" | "state">,
+  deps: Pick<Dependencies, "runtimeDocker" | "runStore" | "env" | "clock" | "state" | "tracer">,
   uploads: UploadQueue,
 ): Promise<RunRecord> {
-  const { runtimeDocker: docker, runStore, clock, state, env } = deps;
+  const attributes = { "thunderjar.run_id": run.runId, "thunderjar.permutation": run.permutation, "thunderjar.iteration": run.iteration };
+  return deps.tracer.span("container run", { key: run.runId, attributes }, async () => {
+    const record = await runContainer(run, context, deps, uploads);
+    deps.tracer.annotate(run.runId, { "thunderjar.outcome": record.outcome, "thunderjar.error": record.error });
+    return record;
+  });
+}
+
+async function runContainer(
+  run: PlannedRun,
+  context: RunContext,
+  deps: Pick<Dependencies, "runtimeDocker" | "runStore" | "env" | "clock" | "state" | "tracer">,
+  uploads: UploadQueue,
+): Promise<RunRecord> {
+  const { runtimeDocker: docker, clock, state, env, tracer } = deps;
+  const runStore = { recordContainerRun: (record: ContainerRunRecord) => tracer.span("record container run", { parent: run.runId }, () => deps.runStore.recordContainerRun(record)) };
   const { manifest, config } = context;
   const set = (progress: Partial<RunProgress>) => state.update(updateRun((s) => patchRun(s, run.runId, progress)));
   const at = { executionId: manifest.executionId, runId: run.runId, permutation: run.permutation, iteration: run.iteration };
@@ -128,6 +143,7 @@ export async function runPermutation(
         timeoutSeconds: planned.timeoutSeconds,
         startMarker: START_MARKER,
       }),
+      run.runId,
     );
     if (stop.outcome === "notStarted") {
       const execution: Execution = {
@@ -151,15 +167,16 @@ export async function runPermutation(
         (await docker.readFile(run.container, RESULT_PATH)) ?? null,
         (await docker.readFile(run.container, STDERR_PATH)) ?? null,
       ] as const,
+      run.runId,
     );
     set({ status: "committing", startedAt: execution.startedAt, finishedAt: execution.finishedAt });
-    await timed(deps, "commit", () => docker.commit(run.container, run.postrunImage, prerunImage, planned.testCaseEnv));
+    await timed(deps, "commit", () => docker.commit(run.container, run.postrunImage, prerunImage, planned.testCaseEnv), run.runId);
     // Before the postrun image is pushed: in the files it would push, for the values of the variables the agent was given by name.
     const secretNames = searchableSecrets([...planned.env, ...planned.secretEnv], env.variables);
     const secrets =
       secretNames.length === 0
         ? undefined
-        : await timed(deps, "secretSearch", () => searchForSecrets(run.postrunImage, `${run.container}-secrets`, secretNames, docker, env.variables));
+        : await timed(deps, "secretSearch", () => searchForSecrets(run.postrunImage, `${run.container}-secrets`, secretNames, docker, env.variables), run.runId);
     record = containerRunRecord(run, context, planned, resolved, execution, { harnessResult, stderr }, secrets);
     await runStore.recordContainerRun(record);
     outcome = outcomeOf(execution);
@@ -188,7 +205,7 @@ export async function runPermutation(
       // In a throwaway container from the postrun image, so the image is exactly what the agent left.
       const open = async (usesContainer: boolean) =>
         usesContainer ? openMeasurementContext(run.postrunImage, `${run.container}-measure-${++opened}`, recorded, docker, secretEnv) : recordedContext(recorded);
-      const measures = await timed(deps, "measure", () => measureContainerRun(config.measurements, open, () => new Date(clock.now())));
+      const measures = await timed(deps, "measure", () => measureContainerRun(config.measurements, open, () => new Date(clock.now())), run.runId);
       record = { ...record, result: measures };
       await runStore.recordContainerRun(record);
       log.info({ ...at, containers: opened, result: measures }, "measured");

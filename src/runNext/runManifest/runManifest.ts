@@ -64,7 +64,7 @@ export async function runManifest(manifest: Manifest, config: TestCaseConfig, de
     ...(hasOverrides(manifest.overrides) && { overrides: manifest.overrides }),
   });
   const record = async (execution: ExecutionRecord) => {
-    await runStore.recordExecution(execution);
+    await deps.tracer.span("record execution", { attributes: { "thunderjar.status": execution.status } }, () => runStore.recordExecution(execution));
     state.update(updateRun((run) => ({ ...run, execution })));
   };
 
