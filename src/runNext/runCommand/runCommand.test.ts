@@ -101,38 +101,9 @@ describe(runCommand, () => {
     expect(deps.interrupts.listening).toBe(false);
   });
 
-  test("the 1st Ctrl+C while its agent runs abandons the run, and exits 130", async () => {
+  test("Ctrl+C removes the execution's containers, and exits 130 without waiting", async () => {
     const deps = inScenario();
     deps.runtimeDocker.onRun("-1-1", () => {
-      deps.interrupts.press();
-      return hangs();
-    });
-
-    const { exitCode, records } = await runCommand("example", {}, deps);
-
-    expect(exitCode).toBe(130);
-    expect(records?.map(({ outcome }) => outcome)).toEqual(["abandoned"]);
-    expect(deps.state.get().run).toMatchObject({ stopping: "windDown", error: "Interrupted (SIGINT)", execution: { status: "failed" } });
-  });
-
-  test("a wind down that finishes on its own still exits 130", async () => {
-    const deps = inScenario();
-    const open = deps.runtimeDocker.openShellSession.bind(deps.runtimeDocker);
-    deps.runtimeDocker.openShellSession = async (...args: Parameters<typeof deps.runtimeDocker.openShellSession>) => {
-      deps.interrupts.press();
-      return open(...args);
-    };
-
-    const { exitCode, records } = await runCommand("example", {}, deps);
-
-    expect(exitCode).toBe(130);
-    expect(records?.map(({ outcome, error }) => [outcome, error])).toEqual([["completed", undefined]]);
-  });
-
-  test("the 2nd Ctrl+C removes the execution's containers, and exits 130 without waiting", async () => {
-    const deps = inScenario();
-    deps.runtimeDocker.onRun("-1-1", () => {
-      deps.interrupts.press();
       deps.interrupts.press();
       return hangs();
     });
@@ -141,7 +112,7 @@ describe(runCommand, () => {
 
     expect(exitCode).toBe(130);
     expect(deps.runtimeDocker.calls.some((call) => call.startsWith("removeContainersNamed thunderjar-run-"))).toBe(true);
-    expect(deps.state.get().run.stopping).toBe("forceQuit");
+    expect(deps.state.get().run).toMatchObject({ stopping: true, error: "Interrupted (SIGINT)" });
     expect(deps.io.stderr.text()).toContain("Interrupted (SIGINT): stopping execution");
   });
 
@@ -155,7 +126,7 @@ describe(runCommand, () => {
     const { exitCode } = await runCommand("example", {}, deps);
 
     expect(exitCode).toBe(143);
-    expect(deps.state.get().run).toMatchObject({ stopping: "forceQuit", error: "Interrupted (SIGTERM)" });
+    expect(deps.state.get().run).toMatchObject({ stopping: true, error: "Interrupted (SIGTERM)" });
     expect(deps.interrupts.listening).toBe(false);
   });
 

@@ -90,14 +90,14 @@ describe(createScheduler, () => {
     expect(started).toEqual(["1.1"]);
   });
 
-  test("once windDown aborts, nothing more starts, and the runs never started come back abandoned", async () => {
+  test("once stop aborts, nothing more starts, and the runs never started come back abandoned", async () => {
     const clock = new FakeClock();
     const { started, task, finish } = manualTask();
-    const windDown = new AbortController();
-    const running = createScheduler({ clock, isBackedUp: () => false, settings: SETTINGS, windDown: windDown.signal }).run(manifestOf(3, 1, 1), task);
+    const stop = new AbortController();
+    const running = createScheduler({ clock, isBackedUp: () => false, settings: SETTINGS, stop: stop.signal }).run(manifestOf(3, 1, 1), task);
     await clock.advance(0);
 
-    windDown.abort();
+    stop.abort();
     finish("1.1");
 
     expect((await running).map(({ outcome }) => outcome)).toEqual(["completed", "abandoned", "abandoned"]);
@@ -106,15 +106,15 @@ describe(createScheduler, () => {
 
   test("a run never started is given to abandon, in order", async () => {
     const clock = new FakeClock();
-    const windDown = new AbortController();
-    windDown.abort();
+    const stop = new AbortController();
+    stop.abort();
     const abandoned: string[] = [];
     const abandon = async (run: PlannedRun): Promise<RunRecord> => {
       abandoned.push(`${run.permutation}.${run.iteration}`);
       return { runId: run.runId, outcome: "abandoned", startedAt: 0, finishedAt: 0, error: "recorded" };
     };
 
-    const records = await createScheduler({ clock, isBackedUp: () => false, settings: SETTINGS, windDown: windDown.signal }).run(manifestOf(2, 1, 1), async () => {
+    const records = await createScheduler({ clock, isBackedUp: () => false, settings: SETTINGS, stop: stop.signal }).run(manifestOf(2, 1, 1), async () => {
       throw new Error("never started");
     }, abandon);
 
@@ -122,14 +122,14 @@ describe(createScheduler, () => {
     expect(records.map(({ error }) => error)).toEqual(["recorded", "recorded"]);
   });
 
-  test("a worker waiting on the upload backlog wakes when windDown aborts", async () => {
+  test("a worker waiting on the upload backlog wakes when stop aborts", async () => {
     const clock = new FakeClock();
     const { started, task } = manualTask();
-    const windDown = new AbortController();
-    const running = createScheduler({ clock, isBackedUp: () => true, settings: SETTINGS, windDown: windDown.signal }).run(manifestOf(1, 1, 1), task);
+    const stop = new AbortController();
+    const running = createScheduler({ clock, isBackedUp: () => true, settings: SETTINGS, stop: stop.signal }).run(manifestOf(1, 1, 1), task);
     await clock.advance(0);
 
-    windDown.abort();
+    stop.abort();
 
     expect((await running).map(({ outcome }) => outcome)).toEqual(["abandoned"]);
     expect(started).toEqual([]);

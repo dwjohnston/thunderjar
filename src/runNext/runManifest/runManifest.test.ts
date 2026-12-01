@@ -122,7 +122,7 @@ describe(runManifest, () => {
   });
 
   describe("Ctrl+C", () => {
-    test("1st, while waiting for a slot: it never starts, and is recorded abandoned", async () => {
+    test("while waiting for a slot: it never starts, and is recorded abandoned", async () => {
       const deps = fakes();
       deps.runtimeDocker.onRun("-1-1", () => {
         deps.interrupts.press();
@@ -142,7 +142,7 @@ describe(runManifest, () => {
       expect(await deps.runStore.listExecutions()).toMatchObject([{ status: "failed" }]);
     });
 
-    test("1st, while its agent runs: its container is removed, with no commit and no image", async () => {
+    test("while its agent runs: its container is removed, with no commit and no image", async () => {
       const deps = fakes();
       deps.runtimeDocker.onRun("-1-1", () => {
         deps.interrupts.press();
@@ -158,22 +158,9 @@ describe(runManifest, () => {
       expect(deps.state.get().run.runs["01exec-oooooooo-i1"]?.status).toBe("abandoned");
     });
 
-    test("1st, while measuring: it finishes, and its measures are saved", async () => {
-      const deps = fakes();
-      onMeasuring(deps, () => deps.interrupts.press());
-      const { resolved, manifest } = planned({ measurements: [PASSES] });
-
-      const [record] = await runManifest(manifest, resolved, deps);
-
-      expect(record).toMatchObject({ outcome: "completed" });
-      expect(record?.error).toBeUndefined();
-      expect(Object.keys((await deps.runStore.containerRunsOf("01exec"))[0]?.result ?? {})).toEqual(["passes"]);
-    });
-
-    test("2nd, while measuring: its measurement containers are killed, and its measures aren't saved", async () => {
+    test("while measuring: its measurement containers are killed, and its measures aren't saved", async () => {
       const deps = fakes();
       onMeasuring(deps, () => {
-        deps.interrupts.press();
         deps.interrupts.press();
       });
       const { resolved, manifest } = planned({ measurements: [PASSES] });
@@ -185,21 +172,9 @@ describe(runManifest, () => {
       expect((await deps.runStore.containerRunsOf("01exec"))[0]?.result).toEqual({});
     });
 
-    test("1st, while in the upload queue: it's uploaded", async () => {
-      const deps = fakes();
-      deps.runtimeDocker.onPush(() => deps.interrupts.press());
-      const { resolved, manifest } = planned({ imageStore: STORE });
-
-      await runManifest(manifest, resolved, deps);
-
-      expect(deps.runtimeDocker.registry.has("ghcr.io/acme/images:postrun-e01exec-hoooooooo-i00")).toBe(true);
-      expect(deps.state.get().run.runs["01exec-oooooooo-i1"]?.status).toBe("uploaded");
-    });
-
-    test("2nd, while in the upload queue: its push is cancelled", async () => {
+    test("while in the upload queue: its push is cancelled", async () => {
       const deps = fakes();
       deps.runtimeDocker.onPush(() => {
-        deps.interrupts.press();
         deps.interrupts.press();
         return hangs();
       });
@@ -212,7 +187,7 @@ describe(runManifest, () => {
       expect(await deps.runStore.listExecutions()).toMatchObject([{ status: "failed" }]);
     });
 
-    test("SIGTERM, while its agent runs: abandoned, as for the 1st Ctrl+C", async () => {
+    test("SIGTERM, while its agent runs: abandoned, as for Ctrl+C", async () => {
       const deps = fakes();
       deps.runtimeDocker.onRun("-1-1", () => {
         deps.interrupts.terminate();

@@ -13,10 +13,10 @@ import { describe, expect, test } from "bun:test";
 import type { Interrupts } from "./Interrupts.ts";
 import { FakeInterrupts } from "./FakeInterrupts.ts";
 
-/** Counts to `to`, one a tick, stopping early once asked to wind down. */
-async function count(to: number, { windDown }: Pick<Interrupts, "windDown">, onTick: (n: number) => void): Promise<number> {
+/** Counts to `to`, one a tick, stopping early once force quit. */
+async function count(to: number, { forceQuit }: Pick<Interrupts, "forceQuit">, onTick: (n: number) => void): Promise<number> {
   let n = 0;
-  while (n < to && !windDown.aborted) {
+  while (n < to && !forceQuit.aborted) {
     n++;
     onTick(n);
     await Promise.resolve();
@@ -31,33 +31,24 @@ describe(FakeInterrupts, () => {
     const counted = await count(10, interrupts, () => {});
 
     expect(counted).toBe(10);
-    expect([interrupts.windDown.aborted, interrupts.forceQuit.aborted]).toEqual([false, false]);
+    expect(interrupts.forceQuit.aborted).toBe(false);
   });
 
-  test("press() winds down first", async () => {
+  test("press() force quits at once", async () => {
     const interrupts = new FakeInterrupts();
 
     const counted = await count(10, interrupts, (n) => n === 3 && interrupts.press());
 
     expect(counted).toBe(3);
-    expect(interrupts.forceQuit.aborted).toBe(false);
+    expect(interrupts.forceQuit.reason).toBe("SIGINT");
   });
 
-  test("a second press() force quits", () => {
-    const interrupts = new FakeInterrupts();
-
-    interrupts.press();
-    interrupts.press();
-
-    expect([interrupts.windDown.reason, interrupts.forceQuit.reason]).toEqual(["SIGINT", "SIGINT"]);
-  });
-
-  test("terminate() aborts both", () => {
+  test("terminate() force quits, with SIGTERM", () => {
     const interrupts = new FakeInterrupts();
 
     interrupts.terminate();
 
-    expect([interrupts.windDown.reason, interrupts.forceQuit.reason]).toEqual(["SIGTERM", "SIGTERM"]);
+    expect(interrupts.forceQuit.reason).toBe("SIGTERM");
   });
 
   test("listening lasts until the stop function is called", () => {

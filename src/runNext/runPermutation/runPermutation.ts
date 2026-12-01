@@ -133,8 +133,8 @@ export async function abandonRun(
  *
  * Ctrl+C:
  *
- * - `windDown` before its agent has stopped removes its container: it's `abandoned`, with no commit,
- *   no image and no measures. After, `windDown` changes nothing.
+ * - `forceQuit` before it starts, or while its agent runs, removes its container: it's `abandoned`,
+ *   with no commit, no image and no measures.
  * - `forceQuit` while it's measuring removes its measurement containers. Its measures aren't saved:
  *   it stays `completed`, with why in `error`.
  */
@@ -160,7 +160,7 @@ async function runContainer(
 ): Promise<RunRecord> {
   const { runtimeDocker: docker, clock, state, env, tracer } = deps;
   const runStore = { recordContainerRun: (record: ContainerRunRecord) => tracer.span("record container run", { parent: run.runId }, () => deps.runStore.recordContainerRun(record)) };
-  const { windDown, forceQuit } = deps.interrupts;
+  const { forceQuit } = deps.interrupts;
   const { manifest, config } = context;
   const set = (progress: Partial<RunProgress>) => state.update(updateRun((s) => patchRun(s, run.runId, progress)));
   const at = { executionId: manifest.executionId, runId: run.runId, permutation: run.permutation, iteration: run.iteration };
@@ -176,18 +176,14 @@ async function runContainer(
     ...(record !== undefined && { containerRun: record }),
     ...(error !== undefined && { error }),
   });
-  // Once its agent has stopped, `windDown` leaves it to be committed. Until then, it removes its container, which ends `docker.run`.
+  // Until its agent has stopped, `forceQuit` removes its container, which ends `docker.run`. While it's measuring, its measurement containers.
   let pastAgent = false;
-  const onWindDown = () => {
-    if (!pastAgent) void docker.removeContainer(run.container).catch(() => {});
-  };
-  // Only while it's measuring, `forceQuit` removes its measurement containers.
   let measuring = false;
   const onForceQuit = () => {
+    if (!pastAgent) void docker.removeContainer(run.container).catch(() => {});
     if (measuring) void docker.removeContainersNamed(`${run.container}-measure-`).catch(() => {});
   };
-  if (windDown.aborted) return abandonRun(run, context, deps, "beforeStart");
-  windDown.addEventListener("abort", onWindDown);
+  if (forceQuit.aborted) return abandonRun(run, context, deps, "beforeStart");
   forceQuit.addEventListener("abort", onForceQuit);
   try {
     const { planned, resolved } = permutationOf(run, context);
@@ -205,7 +201,7 @@ async function runContainer(
       }),
       run.runId,
     );
-    if (windDown.aborted) return await abandonRun(run, context, deps, "running", spawnedAt);
+    if (forceQuit.aborted) return await abandonRun(run, context, deps, "running", spawnedAt);
     pastAgent = true;
     if (stop.outcome === "notStarted") {
       const execution: Execution = {
@@ -298,7 +294,6 @@ async function runContainer(
     set({ status: "crashed", finishedAt: clock.now(), error: message(error) });
     return result(message(error));
   } finally {
-    windDown.removeEventListener("abort", onWindDown);
     forceQuit.removeEventListener("abort", onForceQuit);
     await docker.removeContainer(run.container).catch(() => {});
   }

@@ -127,11 +127,10 @@ describe(fitTo, () => {
     expect(fitTo("\x1b[32mgreen\x1b[39m\n", 5)).toBe("\x1b[32mgreen\x1b[39m\n");
   });
 
-  test("while it winds down, says how many uploads are left, and that Ctrl+C again force quits", () => {
-    const state: RunState<Manifest> = { ...planned, uploadBacklog: 2, stopping: "windDown" };
+  test("while it stops, says it's force quitting", () => {
+    const state: RunState<Manifest> = { ...planned, stopping: true };
 
-    expect(renderRun(state, NOW)).toContain("Stopping: 2 uploads left. Ctrl+C again to force quit.");
-    expect(renderRun({ ...state, stopping: "forceQuit" }, NOW)).toContain("Force quitting.");
+    expect(renderRun(state, NOW)).toContain("Force quitting.");
   });
 
   test("an abandoned run says so, and how it was abandoned", () => {

@@ -20,34 +20,32 @@ describe(createInterrupts, () => {
 
     io.interrupt();
 
-    expect(interrupts.windDown.aborted).toBe(false);
+    expect(interrupts.forceQuit.aborted).toBe(false);
   });
 
-  test("the first SIGINT winds down, the second force quits", () => {
+  test("the first SIGINT force quits", () => {
     const io = new FakeIo();
     const interrupts = createInterrupts(io);
     interrupts.listen();
 
     io.interrupt();
-    expect([interrupts.windDown.aborted, interrupts.forceQuit.aborted]).toEqual([true, false]);
 
-    io.interrupt();
-    expect([interrupts.windDown.aborted, interrupts.forceQuit.aborted]).toEqual([true, true]);
+    expect(interrupts.forceQuit.reason).toBe("SIGINT");
     expect(interruptedExitCode(interrupts)).toBe(130);
   });
 
-  test("SIGTERM aborts both at once", () => {
+  test("SIGTERM force quits, with 143", () => {
     const io = new FakeIo();
     const interrupts = createInterrupts(io);
     interrupts.listen();
 
     io.terminate();
 
-    expect([interrupts.windDown.reason, interrupts.forceQuit.reason]).toEqual(["SIGTERM", "SIGTERM"]);
+    expect(interrupts.forceQuit.reason).toBe("SIGTERM");
     expect(interruptedExitCode(interrupts)).toBe(143);
   });
 
-  test("SIGTERM after a SIGINT force quits, with 143", () => {
+  test("keeps the first signal's reason", () => {
     const io = new FakeIo();
     const interrupts = createInterrupts(io);
     interrupts.listen();
@@ -55,8 +53,8 @@ describe(createInterrupts, () => {
     io.interrupt();
     io.terminate();
 
-    expect([interrupts.windDown.reason, interrupts.forceQuit.reason]).toEqual(["SIGINT", "SIGTERM"]);
-    expect(interruptedExitCode(interrupts)).toBe(143);
+    expect(interrupts.forceQuit.reason).toBe("SIGINT");
+    expect(interruptedExitCode(interrupts)).toBe(130);
   });
 
   test("its stop function stops it listening", () => {
@@ -67,6 +65,6 @@ describe(createInterrupts, () => {
     stop();
     io.interrupt();
 
-    expect(interrupts.windDown.aborted).toBe(false);
+    expect(interrupts.forceQuit.aborted).toBe(false);
   });
 });

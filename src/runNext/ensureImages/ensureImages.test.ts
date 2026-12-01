@@ -122,7 +122,7 @@ describe(ensureImages, () => {
     expect(deps.state.get().run.timings).toEqual({ build: { count: 1, totalMs: 0, maxMs: 0 } });
   });
 
-  test("after the 1st Ctrl+C, a build in progress finishes, and none starts", async () => {
+  test("after Ctrl+C, a build in progress finishes, and none starts", async () => {
     const deps = fakes();
     const { resolved, manifest } = planned({ permutationCount: 2 });
     const build = deps.runtimeDocker.build.bind(deps.runtimeDocker);

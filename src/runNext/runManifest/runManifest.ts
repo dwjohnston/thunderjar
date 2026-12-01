@@ -28,19 +28,19 @@ const log = moduleLogger("runNext");
  * as `complete`, or `failed` if any run didn't complete, anything failed under one, an image
  * couldn't be uploaded, or it was interrupted. Throws a RunDataStoreError if the execution can't be recorded.
  *
- * After `windDown`, no run starts: those that never did are recorded as abandoned. It still waits
- * for the uploads, until `forceQuit`.
+ * After `forceQuit`, no run starts: those that never did are recorded as abandoned, and it stops
+ * waiting for the uploads.
  *
  * `config` is here for what a run needs and the manifest leaves out: its harness's functions and
  * the task's measurements.
  */
 export async function runManifest(manifest: Manifest, config: TestCaseConfig, deps: Dependencies): Promise<RunRecord[]> {
   const { clock, state, runStore, runtimeDocker } = deps;
-  const { windDown, forceQuit } = deps.interrupts;
+  const { forceQuit } = deps.interrupts;
   const uploads = createUploadQueue(runtimeDocker, deps, deps.settings.uploadConcurrency, { forceQuit });
   const scheduler = createScheduler({
     clock,
-    windDown, // no new runs after the first Ctrl+C
+    stop: forceQuit, // no new runs after Ctrl+C
     isBackedUp: () => uploads.backlog() > deps.settings.uploadBacklogCap,
     settings: { cacheWarmupMs: deps.settings.cacheWarmupMs, backpressurePollMs: 1_000 },
   });
@@ -84,7 +84,7 @@ export async function runManifest(manifest: Manifest, config: TestCaseConfig, de
       (run) => runPermutation(run, context, deps, uploads),
       (run) => abandonRun(run, context, deps, "beforeStart"),
     );
-    await uploads.drain(); // resolves early on the second Ctrl+C
+    await uploads.drain(); // resolves early on Ctrl+C
   } catch (error) {
     failure = error;
     throw error;
@@ -99,7 +99,7 @@ export async function runManifest(manifest: Manifest, config: TestCaseConfig, de
     await logDiskUsage("after");
     const clean =
       failure === undefined &&
-      !windDown.aborted &&
+      !forceQuit.aborted &&
       records.length === manifest.runs.length &&
       records.every(({ outcome, error }) => outcome === "completed" && error === undefined) &&
       uploads.failures().length === 0;

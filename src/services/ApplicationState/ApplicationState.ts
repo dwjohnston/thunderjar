@@ -49,11 +49,8 @@ export type RunState<M = unknown> = {
   readonly timings?: Readonly<Record<string, PhaseTotal>>;
   /** Whether the displayer shows `timings`. */
   readonly showTimings?: boolean;
-  /**
-   * Set by Ctrl+C. `windDown`: what has started finishes, nothing new starts. `forceQuit`: everything
-   * is being stopped. How many uploads are left is `uploadBacklog`.
-   */
-  readonly stopping?: "windDown" | "forceQuit";
+  /** Set by Ctrl+C, or SIGTERM: everything is being stopped. */
+  readonly stopping?: boolean;
   /** What the user should know besides: a line each. */
   readonly notes?: readonly string[];
   /** Why it stopped, if it stopped on an error. */

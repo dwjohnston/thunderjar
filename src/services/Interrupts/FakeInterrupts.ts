@@ -14,16 +14,15 @@ import { type Interrupts, InterruptSwitch } from "./Interrupts.ts";
 
 export class FakeInterrupts implements Interrupts {
   private readonly signals = new InterruptSwitch();
-  readonly windDown = this.signals.windDown;
   readonly forceQuit = this.signals.forceQuit;
   private listeners = 0;
 
-  /** Ctrl+C: aborts the next signal. */
+  /** Ctrl+C: aborts `forceQuit`. */
   press(): void {
     this.signals.receive("SIGINT");
   }
 
-  /** SIGTERM: aborts both. */
+  /** SIGTERM: aborts `forceQuit`. */
   terminate(): void {
     this.signals.receive("SIGTERM");
   }

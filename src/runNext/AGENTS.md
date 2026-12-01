@@ -51,19 +51,21 @@ Never build a service here or in the command: add it to `Services` and build it 
 
 ## Ctrl+C
 
-`deps.interrupts` (src/services/Interrupts/) gives two abort signals. Each level reacts to them itself.
+`deps.interrupts` (src/services/Interrupts/) gives one abort signal, `forceQuit`: Ctrl+C, or SIGTERM, quits at once. Each level reacts to it itself.
 
-| Where the run is | 1st Ctrl+C (`windDown`) | 2nd Ctrl+C, or SIGTERM (`forceQuit`) |
-| --- | --- | --- |
-| Image not yet built or pulled | `skipped` | |
-| Waiting for a slot | Never starts: `abandoned` | |
-| Agent running, not yet committed | Container removed: `abandoned`, no commit, no image | |
-| Committed, measuring | Finishes, result saved | Measurement containers killed, result lost |
-| Committed, in the upload queue | Uploaded | Push cancelled |
+| Where the run is | Ctrl+C, or SIGTERM |
+| --- | --- |
+| Image not yet built or pulled | `skipped` |
+| Waiting for a slot | Never starts: `abandoned` |
+| Agent running, not yet committed | Container removed: `abandoned`, no commit, no image |
+| Committed, measuring | Measurement containers killed, result lost |
+| Committed, in the upload queue | Push cancelled |
+
+There is no graceful wind down: the terminal sends Ctrl+C to the `docker` children too, as they share thunderjar's process group, so they'd stop anyway.
 
 - `runCommand` calls `interrupts.listen()`, and its stop function in `finally`.
   - Not `main`: a SIGINT listener replaces the default exit, so every other command would stop exiting on Ctrl+C.
-- An interrupted `run` exits 130, or 143 for SIGTERM, even if its wind down finished on its own.
+- An interrupted `run` exits 130, or 143 for SIGTERM.
 
 Lower levels never print. They write to the run state, and the displayer draws it with `renderRun` (src/services/Displayer/renderRun/renderRun.ts), or prints it as JSON with `--json`.
 

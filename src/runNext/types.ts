@@ -101,7 +101,7 @@ export type Dependencies = {
   tracer: Tracer;
   stdout: Output;
   stderr: Output;
-  /** The 1st Ctrl+C winds down, the 2nd, or SIGTERM, force quits. Level 1 listens while it runs. */
+  /** Ctrl+C, or SIGTERM, force quits. Level 1 listens while it runs. */
   interrupts: Interrupts;
 };
 

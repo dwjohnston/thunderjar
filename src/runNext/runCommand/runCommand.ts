@@ -39,29 +39,22 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
  * didn't complete, or the execution failed. An error is left in the state, for `--json`, and
  * thrown: the command says what went wrong.
  *
- * While it runs, it listens for Ctrl+C. Interrupted, it returns 130, or 143 for SIGTERM, even if
- * what it wound down finished on its own.
+ * While it runs, it listens for Ctrl+C. Interrupted, it returns 130, or 143 for SIGTERM.
  *
- * - The 1st Ctrl+C (`windDown`): nothing new starts, what has started finishes. A dry run has
- *   nothing to wind down, so returns at once.
- * - The 2nd, or SIGTERM (`forceQuit`): the execution's containers are removed, `afterExecution`
- *   runs, and it returns without waiting for the rest.
+ * Ctrl+C, or SIGTERM (`forceQuit`), quits at once: the execution's containers are removed,
+ * `afterExecution` runs, and it returns without waiting for the rest. A dry run returns at once.
  */
 export async function runCommand(testCaseName: string, options: RunOptions, deps: Dependencies): Promise<RunResult> {
   const { overrides, mode, output } = splitOptions(options);
   const { displayer, state, interrupts } = deps;
-  const { windDown, forceQuit } = interrupts;
+  const { forceQuit } = interrupts;
   let config: TestCaseConfig | undefined;
 
-  /** Resolves with the exit code once there's nothing more to wait for: a dry run wound down, or a force quit done. */
+  /** Resolves with the exit code once a force quit is done: at once for a dry run. */
   const interrupted = Promise.withResolvers<number>();
   const signalOf = (signal: AbortSignal) => (signal.reason === "SIGTERM" ? "SIGTERM" : "SIGINT");
-  const onWindDown = () => {
-    state.update(updateRun((run) => ({ ...run, stopping: "windDown", error: run.error ?? `Interrupted (${signalOf(windDown)})` })));
-    if (mode === "dry-run") interrupted.resolve(interruptedExitCode(interrupts));
-  };
   const onForceQuit = async () => {
-    state.update(updateRun((run) => ({ ...run, stopping: "forceQuit" })));
+    state.update(updateRun((run) => ({ ...run, stopping: true, error: run.error ?? `Interrupted (${signalOf(forceQuit)})` })));
     const manifest = state.get().run.manifest;
     if (manifest === undefined || config === undefined || mode === "dry-run") return interrupted.resolve(interruptedExitCode(interrupts));
     deps.stderr.write(`Interrupted (${signalOf(forceQuit)}): stopping execution ${manifest.executionId}'s containers.\n`);
@@ -76,7 +69,6 @@ export async function runCommand(testCaseName: string, options: RunOptions, deps
     interrupted.resolve(interruptedExitCode(interrupts));
   };
   const forceQuitting = () => void onForceQuit();
-  windDown.addEventListener("abort", onWindDown, { once: true });
   forceQuit.addEventListener("abort", forceQuitting, { once: true });
   const unlisten = interrupts.listen();
 
@@ -104,19 +96,15 @@ export async function runCommand(testCaseName: string, options: RunOptions, deps
     if ("exitCode" in outcome) return { exitCode: outcome.exitCode };
     // It ended as it was force quit: its containers may still be being removed.
     if (forceQuit.aborted) return { exitCode: await interrupted.promise, records: outcome.records };
-    if (windDown.aborted) return { exitCode: interruptedExitCode(interrupts), records: outcome.records };
     const { execution, error } = state.get().run;
     return { exitCode: execution?.status === "failed" || error !== undefined ? 1 : 0, records: outcome.records, ...(error !== undefined && { error }) };
   } catch (error) {
     if (forceQuit.aborted) return { exitCode: await interrupted.promise };
     const why = error instanceof ConfigError ? error.problems.join("\n") : message(error);
-    // Wound down, it still says why it failed, but exits as interrupted.
-    if (windDown.aborted) return { exitCode: interruptedExitCode(interrupts), error: why };
     state.update(updateRun((run) => ({ ...run, error: run.error ?? why })));
     throw error;
   } finally {
     unlisten();
-    windDown.removeEventListener("abort", onWindDown);
     forceQuit.removeEventListener("abort", forceQuitting);
     displayer.stop(); // interactive: final frame; json: write the result to stdout
     tracer.annotate(tracer.root, { "thunderjar.error": state.get().run.error, "thunderjar.status": state.get().run.execution?.status });

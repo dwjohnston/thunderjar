@@ -215,9 +215,7 @@ export function renderRun(state: RunState<Manifest>, now: number, { paint = plai
     });
   }
   if (state.uploadBacklog > 0) lines.push("", `Upload backlog: ${state.uploadBacklog}`);
-  if (state.stopping === "windDown" && state.execution?.finishedAt === undefined) {
-    lines.push("", paint.yellow(`Stopping: ${plural(state.uploadBacklog, "upload")} left. Ctrl+C again to force quit.`));
-  } else if (state.stopping === "forceQuit" && state.execution?.finishedAt === undefined) {
+  if (state.stopping === true && state.execution?.finishedAt === undefined) {
     lines.push("", paint.yellow("Force quitting."));
   }
 

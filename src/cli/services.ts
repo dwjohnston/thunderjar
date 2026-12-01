@@ -38,7 +38,7 @@ export type Services = {
   displayer: Displayer;
   /** Sends spans to Honeycomb when HONEYCOMB_API_KEY is set, and nothing otherwise. */
   tracer: Tracer;
-  /** Ctrl+C as two abort signals. Only a command that winds down listens: see Interrupts.listen. */
+  /** Ctrl+C as an abort signal. Only a command that cleans up as it quits listens: see Interrupts.listen. */
   interrupts: Interrupts;
   /** Concurrency, upload and warm-up settings for `run`, read from the environment variables. */
   runSettings: RunSettings;
