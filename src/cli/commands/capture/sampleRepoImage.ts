@@ -34,7 +34,6 @@ const versionOf = (folder: string) => folder.slice(folder.lastIndexOf("-") + 1);
 export const BUILD_ARGS: Record<string, string> = {
   BUN_VERSION: pkg.dependencies.bun,
   CLAUDE_CODE_VERSION: versionOf(STARTER_FOLDERS.claudeCode),
-  CODEX_VERSION: versionOf(STARTER_FOLDERS.codex),
   COPILOT_VERSION: versionOf(STARTER_FOLDERS.copilot),
   OPENCODE_VERSION: versionOf(STARTER_FOLDERS.opencode),
 };

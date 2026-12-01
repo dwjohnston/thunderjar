@@ -18,7 +18,7 @@
 //
 // Skipped by `bun test`; run with `bun run test:docker`, which CI runs too. The image must exist:
 // `bun run di:build:sample-repo` builds it, and the tests fail, saying so, when it's missing or stale.
-// Step 4 spends a fraction of a cent per harness. Claude Code uses ANTHROPIC_API_KEY; Codex,
+// Step 4 spends a fraction of a cent per harness. Claude Code uses ANTHROPIC_API_KEY;
 // Copilot and OpenCode use OpenRouter, with OPENROUTER_API_KEY. A harness without its key skips it.
 // slow-tests.yml runs it on `/slow-tests` and on release PRs. Locally:
 //
@@ -59,16 +59,6 @@ type Harness = {
 /** The model Copilot and OpenCode run on, by its OpenRouter ID. */
 const OPENROUTER_MODEL = "anthropic/claude-haiku-5.5";
 
-/** Codex on OpenRouter: a model provider set on the command line, reading OPENROUTER_API_KEY. */
-const CODEX_OPENROUTER = [
-  "-c model_provider=openrouter",
-  "-c model_providers.openrouter.name=OpenRouter",
-  "-c model_providers.openrouter.base_url=https://openrouter.ai/api/v1",
-  "-c model_providers.openrouter.env_key=OPENROUTER_API_KEY",
-  "-c model_providers.openrouter.wire_api=responses",
-  "-m openai/gpt-5.5",
-].join(" ");
-
 const HARNESSES: Harness[] = [
   {
     id: "claude-code",
@@ -81,19 +71,6 @@ const HARNESSES: Harness[] = [
     turns: () => [
       `claude -p --model claude-haiku-5-5 --output-format json "say hi"`,
       (out) => `claude -p --model claude-haiku-5-5 --resume ${JSON.parse(out).session_id} "now say bye"`,
-    ],
-  },
-  {
-    id: "codex",
-    binary: "codex",
-    config: ".codex/hooks.json",
-    installed: ["thunderjar capture prompt --harness codex", "thunderjar capture stop --harness codex"],
-    hookEnv: {},
-    key: "OPENROUTER_API_KEY",
-    jobEnv: (key) => ({ OPENROUTER_API_KEY: key }),
-    turns: () => [
-      `codex exec ${CODEX_OPENROUTER} --dangerously-bypass-hook-trust "say hi"`,
-      () => `codex exec resume --last ${CODEX_OPENROUTER} --dangerously-bypass-hook-trust "now say bye"`,
     ],
   },
   {
@@ -138,11 +115,6 @@ function payloads(harness: HarnessId, session: string) {
       return {
         prompt: { ...base, transcript_path: "/tmp/t.jsonl", permission_mode: "auto", hook_event_name: "UserPromptSubmit", prompt: "hi" },
         stop: { ...base, transcript_path: "/tmp/t.jsonl", permission_mode: "auto", hook_event_name: "Stop", last_assistant_message: "Done." },
-      };
-    case "codex":
-      return {
-        prompt: { ...base, turn_id: "t1", hook_event_name: "UserPromptSubmit", model: "gpt-5.5", permission_mode: "default", prompt: "hi" },
-        stop: { ...base, turn_id: "t1", hook_event_name: "Stop", model: "gpt-5.5", permission_mode: "default", last_assistant_message: "Done." },
       };
     case "copilot":
       return {

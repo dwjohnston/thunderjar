@@ -1,6 +1,6 @@
 ---
 name: tj-harness-model
-description: Add a Thunderjar harness, i.e. a coding agent at a pinned version (Claude Code, Codex, Copilot, OpenCode), and name the models a test case runs it with. Use when the user wants to try another agent, another version of one, or another model, e.g. "add Codex", "try Claude Code 2.2", "run it on GPT-6".
+description: Add a Thunderjar harness, i.e. a coding agent at a pinned version (Claude Code, Copilot, OpenCode), and name the models a test case runs it with. Use when the user wants to try another agent, another version of one, or another model, e.g. "add Copilot", "try Claude Code 2.2", "run it on GPT-6".
 ---
 
 <!--
@@ -30,19 +30,19 @@ It declares the models it runs, by the IDs its agent takes, in `models`. A test 
 e.g.
 
 ```ts
-// harnessModels/codex-0.166.0/index.ts
+// harnessModels/copilot-1.0.105/index.ts
 models: {
-  "openai/gpt-5.5": [],
-  "openai/gpt-6-luna": [{ reasoningEffort: { values: ["low", "medium", "high"] } }],
+  "anthropic/claude-haiku-5.5": [],
+  "openai/gpt-5.5": [{ wireApi: { values: ["responses", "chat"] } }],
 },
 
 // a test case
-harnessModel: ["claude-code-2.1.311/claude-haiku-5-5", "codex-0.166.0/openai/gpt-6-luna/medium"],
+harnessModel: ["claude-code-2.1.311/claude-haiku-5-5", "copilot-1.0.105/openai/gpt-5.5/responses"],
 ```
 
 - A fixed setting, e.g. `{ reasoningEffort: "low" }`, adds nothing to the name.
 - A variant setting adds one required part. Several make their cross product, parts in array order.
-- The fragment reads `ctx.modelId`, the model ID alone, and `ctx.model`, the settings with each variant's value, e.g. `ctx.model.reasoningEffort`.
+- The fragment reads `ctx.modelId`, the model ID alone, and `ctx.model`, the settings with each variant's value, e.g. `ctx.model.wireApi`.
 - Run `thunderjar generate` after changing `models`, so test cases type-check against them.
 
 ✅ **Do** pass a variant to the agent, e.g. `-c model_reasoning_effort=${ctx.model.reasoningEffort}`.
@@ -52,25 +52,24 @@ harnessModel: ["claude-code-2.1.311/claude-haiku-5-5", "codex-0.166.0/openai/gpt
 **Why:** each variant is its own permutation. One that changes nothing reruns the same agent under another name.
 
 
-## Claude Code, Codex, Copilot or OpenCode
+## Claude Code, Copilot or OpenCode
 
 Use the agent's helper: one call, with its install, run script, reply, token costs, and the skills it invoked and tools it called, built in.
 
 ```ts
-// harnessModels/codex-0.166.0/index.ts
-import { codex, OPENROUTER } from "thunderjar";
+// harnessModels/copilot-1.0.105/index.ts
+import { copilot, OPENROUTER } from "thunderjar";
 
-export default codex({
-  version: "0.166.0",
+export default copilot({
+  version: "1.0.105",
   provider: OPENROUTER,
-  models: { "openai/gpt-6-luna": [{ reasoningEffort: { values: ["low", "medium", "high"] } }] },
+  models: { "openai/gpt-5.5": [{ wireApi: { values: ["responses", "chat"] } }] },
 });
 ```
 
 | Helper | Default provider and key | Model settings it passes |
 |---|---|---|
 | `claudeCode` | Anthropic, `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` | `effort`, as `--effort` |
-| `codex` | OpenAI, `OPENAI_API_KEY` | `reasoningEffort`, as `model_reasoning_effort` |
 | `copilot` | GitHub Copilot, `COPILOT_GITHUB_TOKEN` | `wireApi`, `responses` or `chat` |
 | `opencode` | OpenCode Zen, `OPENCODE_API_KEY` | `options` and `limit`, OpenCode's own per-model config |
 

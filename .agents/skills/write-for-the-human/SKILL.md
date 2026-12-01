@@ -60,7 +60,7 @@ Write:
   - Code states
     - `thunderjar-start`: repo pinned at `d384541`.
     - `thunderjar-main`: repo at a later commit, with dependencies installed.
-  - Harnesses: Claude Code, Codex, Copilot, OpenCode.
+  - Harnesses: Claude Code, Copilot, OpenCode.
   - Prompt set: `none`.
 ```
 
@@ -72,7 +72,7 @@ Write:
       - repo pinned at `d384541`.
     - `thunderjar-main`:
       - repo at a later commit, with dependencies installed.
-  - Harnesses: Claude Code, Codex, Copilot, OpenCode.
+  - Harnesses: Claude Code, Copilot, OpenCode.
   - Prompt set: `none`.
 ```
 

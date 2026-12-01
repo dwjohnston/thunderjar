@@ -23,7 +23,6 @@ export default declareTestCase({
     "claude-code-2.1.326/claude-sonnet-5-5",
     "copilot-1.0.105/anthropic/claude-sonnet-5.5",
     "opencode-1.19.5/openrouter/anthropic/claude-sonnet-5.5",
-    "codex-0.166.0/openai/gpt-6-luna/medium",
   ],
   task: "gauntlet-nested-agents-md",
   initialPrompt: ["plain"],

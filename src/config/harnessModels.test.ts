@@ -25,28 +25,28 @@ describe("splitPair", () => {
   };
 
   test("takes the harness folder, then the longest declared model ID, then the variant parts", () => {
-    expect(splitPair("codex-0.166.0/openai/gpt-6.1/sol/high", models)).toEqual({
-      harness: "codex-0.166.0",
+    expect(splitPair("opencode-1.19.5/openai/gpt-6.1/sol/high", models)).toEqual({
+      harness: "opencode-1.19.5",
       modelId: "openai/gpt-6.1/sol",
       model: { reasoningEffort: "high" },
     });
   });
 
   test("names the declared models when it names none of them", () => {
-    expect(splitPair("codex-0.166.0/openai/gpt-9", models)).toEqual({
-      problem: '"codex-0.166.0/openai/gpt-9" is not a model of codex-0.166.0. Its models: openai/gpt-6.1, openai/gpt-6.1/sol',
+    expect(splitPair("opencode-1.19.5/openai/gpt-9", models)).toEqual({
+      problem: '"opencode-1.19.5/openai/gpt-9" is not a model of opencode-1.19.5. Its models: openai/gpt-6.1, openai/gpt-6.1/sol',
     });
   });
 
   test("names the model's names when a variant part is missing", () => {
-    expect(splitPair("codex-0.166.0/openai/gpt-6.1/sol", models)).toEqual({
-      problem: '"codex-0.166.0/openai/gpt-6.1/sol" names no reasoningEffort. Its names: openai/gpt-6.1/sol/low, openai/gpt-6.1/sol/high',
+    expect(splitPair("opencode-1.19.5/openai/gpt-6.1/sol", models)).toEqual({
+      problem: '"opencode-1.19.5/openai/gpt-6.1/sol" names no reasoningEffort. Its names: openai/gpt-6.1/sol/low, openai/gpt-6.1/sol/high',
     });
   });
 
   test("names the model's names when a variant part is not one of its values", () => {
-    expect(splitPair("codex-0.166.0/openai/gpt-6.1/sol/xhigh", models)).toEqual({
-      problem: '"codex-0.166.0/openai/gpt-6.1/sol/xhigh": "xhigh" is not a value of reasoningEffort for openai/gpt-6.1/sol. Its names: openai/gpt-6.1/sol/low, openai/gpt-6.1/sol/high',
+    expect(splitPair("opencode-1.19.5/openai/gpt-6.1/sol/xhigh", models)).toEqual({
+      problem: '"opencode-1.19.5/openai/gpt-6.1/sol/xhigh": "xhigh" is not a value of reasoningEffort for openai/gpt-6.1/sol. Its names: openai/gpt-6.1/sol/low, openai/gpt-6.1/sol/high',
     });
   });
 });

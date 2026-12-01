@@ -48,7 +48,7 @@ export type TurnRecord = {
     model: string | null;
     /** Every model that answered in the session so far, from Claude Code's transcript; else `model`. */
     models: string[];
-    /** The harness's own ID for the turn, e.g. Codex's `turn_id`. */
+    /** The harness's own ID for the turn, or null: no harness capture supports gives one. */
     turnId: string | null;
   };
   repository: {

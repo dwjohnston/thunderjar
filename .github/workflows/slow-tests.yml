@@ -15,7 +15,7 @@ name: Slow tests
 #             one. The outcome is posted back as a PR comment.
 # - dogfood:  .thunderjar/'s compare-models with the local Docker daemon, as `bun run dogfood:local`.
 # - capture:  src/cli/commands/capture/capture.docker.test.ts with step 4, a real two-turn job in
-#             each harness: Claude Code on Anthropic, Codex, Copilot CLI and OpenCode on OpenRouter.
+#             each harness: Claude Code on Anthropic, Copilot CLI and OpenCode on OpenRouter.
 # - report:   `/slow-tests` only. A PR comment with each job's outcome, since a run started by a
 #             comment doesn't show as a check on the PR.
 #
@@ -24,7 +24,7 @@ name: Slow tests
 #   THUNDERJAR_DB_URL  Supabase Postgres URL (the pooler one: the direct one is IPv6 only)
 #   ANTHROPIC_API_KEY  for Claude Code: in fly, dogfood and capture
 #   OPENROUTER_API_KEY for Copilot and OpenCode in fly, only in test cases with those harnesses
-#   OPENROUTER_TOKEN   for Codex, Copilot CLI and OpenCode in capture
+#   OPENROUTER_TOKEN   for Copilot CLI and OpenCode in capture
 # Repository variables:
 #   FLY_APP                       CI's Fly app, e.g. thunderjar-runtime-ci: not the one used for
 #                                 development. The Fly client keeps one machine in it, creating it
