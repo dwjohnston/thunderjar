@@ -7,8 +7,12 @@ type TaskName = "is-prime";
 type InitialPromptNames = {
   "is-prime": "awkward" | "plain" | "terse";
 };
-type HarnessName = "fake-echo" | "fake-harness-alpha" | "fake-harness-beta";
+type HarnessName = "anthropic-copilot" | "anthropic-opencode" | "fake-echo" | "fake-harness-alpha" | "fake-harness-beta";
 type HarnessModelName =
+  | "anthropic-copilot/claude-haiku-5-5"
+  | "anthropic-copilot/claude-sonnet-5-5"
+  | "anthropic-opencode/anthropic/claude-haiku-5-5"
+  | "anthropic-opencode/anthropic/claude-sonnet-5-5"
   | "fake-echo/fake-model-small-001"
   | "fake-echo/fake-model-large-001"
   | "fake-harness-alpha/fake-model-small-001"
