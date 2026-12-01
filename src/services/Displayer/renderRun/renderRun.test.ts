@@ -126,4 +126,21 @@ describe(fitTo, () => {
   test("doesn't count colour codes", () => {
     expect(fitTo("\x1b[32mgreen\x1b[39m\n", 5)).toBe("\x1b[32mgreen\x1b[39m\n");
   });
+
+  test("while it stops, says it's force quitting", () => {
+    const state: RunState<Manifest> = { ...planned, stopping: true };
+
+    expect(renderRun(state, NOW)).toContain("Force quitting.");
+  });
+
+  test("an abandoned run says so, and how it was abandoned", () => {
+    let state = patchRun(planned, first, { status: "abandoned", record: record({ abandoned: "running", exitCode: null }) });
+    state = patchRun(state, second, { status: "abandoned", record: record({ abandoned: "beforeStart", exitCode: null }) });
+
+    const frame = renderRun(state, NOW);
+
+    expect(frame).toMatch(/1\.1 .* abandoned\n/);
+    expect(frame).toContain("abandoned before it started");
+  });
 });
+
