@@ -24,10 +24,18 @@ export type Provider = {
   apiKeyEnv: string;
   /** Its display name, for an agent that shows one, e.g. `"OpenRouter"`. By default, from its host. */
   name?: string;
+  /** The API it speaks: `"anthropic"` for Anthropic's Messages API. By default, OpenAI-compatible. */
+  api?: "anthropic";
 };
 
 /** OpenRouter, by its OpenAI-compatible address. Each helper adapts it to the API its agent speaks. */
 export const OPENROUTER = { name: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", apiKeyEnv: "OPENROUTER_API_KEY" } as const satisfies Provider;
+
+/** Anthropic, on its own Messages API. Codex can't use it: Codex speaks only the Responses API. */
+export const ANTHROPIC = { name: "Anthropic", baseUrl: "https://api.anthropic.com/v1", apiKeyEnv: "ANTHROPIC_API_KEY", api: "anthropic" } as const satisfies Provider;
+
+/** A provider's address without its trailing `/v1`, as agents that add it themselves take it. */
+export const withoutV1 = (baseUrl: string) => baseUrl.replace(/\/v1\/?$/, "");
 
 /** The API an agent speaks to its provider: Anthropic's Messages, OpenAI's Responses, or Chat Completions. */
 export type WireApi = "anthropic" | "responses" | "chat";
