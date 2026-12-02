@@ -53,15 +53,16 @@ Each parameter has a `applyParameter` function. This function resolves to plain 
 
 
 ```ts
-// promptSets/commit-aaabbb/index.ts
-export default declarePromptSet({
-  applyParameter: () => `RUN git clone --quiet https://github.com/acme/prompts.git /tmp/prompts \\
-  && git -C /tmp/prompts checkout --quiet --detach aaabbb \\
-  && find /workspace -type f \\( -name AGENTS.md -o -name CLAUDE.md -o -name SKILL.md \\) -delete \\
-  && cd /tmp/prompts \\
-  && cp AGENTS.md CLAUDE.md /workspace/ \\
-  && find . -type f -name SKILL.md -exec cp --parents {} /workspace/ \\; \\
-  && cd /workspace && git add -A && git commit --quiet -m "Thunderjar: apply promptSet"`,
+// codeStates/commit-a1b2c3/index.ts
+export default codeStateGitCheckout({ repo: "https://github.com/acme/widgets.git", commit: "a1b2c3" });
+
+// harnessModels/claude-code-2.1.311/index.ts
+export default claudeCode({ version: "2.1.311" });
+
+// tasks/is-prime/initial-prompts/plain.ts
+export default declareInitialPrompt({
+  applyParameter: () => writePrompt("Create isPrime.ts, exporting isPrime(n: number): boolean, and implement it."),
+  timeoutSeconds: 600,
 });
 ```
 
