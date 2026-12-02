@@ -22,6 +22,14 @@ This will create and populate a `.thunderjar` folder.
 The folder comes preconfigured with an example test case. 
 
 
+It also comes with three harnesses, in `.thunderjar/parameters/harnessModels/`:
+
+| Folder | Harness | Key it needs |
+|---|---|---|
+| `claude-code-2.1.311` | Claude Code | `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` |
+| `copilot-1.0.105` | GitHub Copilot CLI | `COPILOT_GITHUB_TOKEN` |
+| `opencode-1.19.5` | OpenCode, on OpenCode Zen | `OPENCODE_API_KEY` |
+
 ## Skills
 
 Thunderjar comes with skills that teach your coding agent to set up experiments. Install them with [skills](https://github.com/vercel-labs/skills):
@@ -32,13 +40,5 @@ npx skills add dwjohnston/thunderjar --skill \
   tj-codestate tj-promptset tj-harness-model tj-measurements
 ```
 
-| Skill | Use it to |
-| --- | --- |
-| tj-general | Understand how an experiment's image is built |
-| tj-config | Set where images are pushed, where run data lives and where containers run |
-| tj-test-case | Create a test case |
-| tj-base-image | Add a base image |
-| tj-codestate | Add a code state, the code an agent starts in |
-| tj-promptset | Add a promptset, the instructions put over the code state |
-| tj-harness-model | Add a harness, or the models it runs with |
-| tj-measurements | Add or change how a task is scored |
+## Captures
+
