@@ -12,6 +12,9 @@ import { type RunTotals, runTotals } from "../../format.ts";
 import { dataDirOption, openStore } from "../../dataDir.ts";
 import app from "./app/index.html";
 import { print } from "../../output.ts";
+import { loadProjectConfig } from "../../../config/projectConfig.ts";
+import { viewerSchema } from "../../../services/RunDataStore/migrations.ts";
+import type { SupabaseConfig, ViewConfig } from "./app/dataSource.ts";
 
 export const DEFAULT_PORT = 4300;
 
@@ -50,6 +53,7 @@ export function startViewServer(store: RunDataStore, port: number, measurementsO
     development: false,
     routes: {
       "/": app,
+      "/view-config.json": Response.json({ source: "api" } satisfies ViewConfig),
       "/api/executions": () =>
         json(async () => {
           const executions = await store.listExecutions();
@@ -73,11 +77,48 @@ export function startViewServer(store: RunDataStore, port: number, measurementsO
 }
 
 /**
+ * Serves only the viewer's page on `port`, 0 for any free one: the browser reads the data from
+ * Supabase itself, as `config` says, never from this server.
+ */
+export function startSupabaseViewServer(config: SupabaseConfig, port: number) {
+  return Bun.serve({
+    port,
+    development: false,
+    routes: {
+      "/": app,
+      "/view-config.json": Response.json({ source: "supabase", ...config } satisfies ViewConfig),
+    },
+    fetch: () => new Response("Not found.", { status: 404 }),
+  });
+}
+
+/** The Supabase project the page reads, from SUPABASE_URL and SUPABASE_ANON_KEY, and the project's postgresStore's viewer schema. */
+async function supabaseConfig(root: string): Promise<SupabaseConfig> {
+  const { runDataStore } = await loadProjectConfig(root);
+  if (runDataStore.kind !== "postgres") throw new ConfigError("view --supabase reads a postgresStore's viewer schema, but the run data store is a SQLite file.");
+  const url = Bun.env.SUPABASE_URL;
+  const anonKey = Bun.env.SUPABASE_ANON_KEY;
+  if (!url || !anonKey) {
+    throw new ConfigError("view --supabase needs SUPABASE_URL and SUPABASE_ANON_KEY: the project's URL and its anon (publishable) key, from its API settings in Supabase.");
+  }
+  return { url, anonKey, schema: viewerSchema(runDataStore.schema) };
+}
+
+/**
  * Serves the viewer on `port`. Like `show`, it needs the project's `.thunderjar/` folder, in `cwd`
  * or above it, for the measurements that aggregate an execution's measures, even with `dataDir`.
  */
-async function view(cwd: string, port: number, dataDir?: string): Promise<void> {
+async function view(cwd: string, port: number, dataDir?: string, supabase = false): Promise<void> {
   const root = await findThunderjarRoot(cwd);
+  if (supabase) {
+    const config = await supabaseConfig(root);
+    process.chdir(import.meta.dir); // as below
+    const server = startSupabaseViewServer(config, port);
+    const paint = painter();
+    print(`${paint.dim("Viewing")} ${paint.cyan(`the ${config.schema} schema at ${config.url}`)}`);
+    print(`${paint.dim("Open")} ${paint.bold(paint.cyan(String(server.url)))}`);
+    return;
+  }
   const { store, where } = await openStore(cwd, dataDir, root);
   // Built into dist/, Bun finds the app's files relative to the working directory rather than to
   // the bundle, on every request. So serve from the bundle's folder. The store's path is absolute.
@@ -92,14 +133,20 @@ export function createViewCommand(): Command {
   return new Command("view")
     .description("Start a local web page for browsing the executions and container runs in the run data store. Runs until stopped.")
     .addOption(dataDirOption())
+    .addOption(
+      new Option(
+        "--supabase",
+        "serve only the page, which reads the postgresStore's read-only viewer schema from Supabase as the anon role, with SUPABASE_URL and SUPABASE_ANON_KEY",
+      ).conflicts("dataDir"),
+    )
     .addOption(new Option("--port <port>", "the port to serve on, 0 for any free one").default(DEFAULT_PORT).argParser((value) => {
       const port = Number(value);
       if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error(`Invalid port: ${value}`);
       return port;
     }))
     .action(
-      reportingConfigErrors(async (options: { dataDir?: string; port: number }) => {
-        await view(process.cwd(), options.port, options.dataDir);
+      reportingConfigErrors(async (options: { dataDir?: string; port: number; supabase?: boolean }) => {
+        await view(process.cwd(), options.port, options.dataDir, options.supabase);
       }),
     );
 }

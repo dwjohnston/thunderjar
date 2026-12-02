@@ -41,7 +41,7 @@ describe.skipIf(!POSTGRES_URL)(migratePostgres, () => {
 
   afterEach(async () => {
     await query(async (sql) => {
-      for (const schema of schemas.splice(0)) await sql.unsafe(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+      for (const schema of schemas.splice(0)) await sql.unsafe(`DROP SCHEMA IF EXISTS ${schema}, ${schema}_viewer CASCADE`);
     });
   });
 

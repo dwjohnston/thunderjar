@@ -18,6 +18,7 @@
 // without running its agent again: an execution's runs, or a test case's, of every past execution
 // of it. The new measures become the run's `result`; those it had are kept beside them, in
 // `earlierResults`.
+import { saveSummary } from "../../../execution/saveSummary.ts";
 import { Command } from "commander";
 import type { HarnessDeclaration } from "../../../api/declarations.ts";
 import { PARAMETERS } from "../../../config/folders.ts";
@@ -103,6 +104,7 @@ async function remeasure(cwd: string, target: string, { dataDir, imagePrefix, js
       await store.recordContainerRun(withNewResult(run, result));
       remeasured.push(at);
     }
+    await saveSummary(store, execution, measurements);
   }
   if (failed.length > 0) process.exitCode = 1;
   const skips = skipped.length === 0 ? "" : `, skipped ${skipped.length} (${reasons(skipped)})`;

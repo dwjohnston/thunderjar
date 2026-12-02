@@ -13,6 +13,7 @@
 import { hasOverrides } from "../../config/overrides.ts";
 import { matrixShape } from "../../config/permutations.ts";
 import { executionContainerPrefix } from "../../execution/images.ts";
+import { saveSummary } from "../../execution/saveSummary.ts";
 import { moduleLogger } from "../../log/logger.ts";
 import { patchRun, updateRun } from "../../services/ApplicationState/ApplicationState.ts";
 import type { ExecutionRecord, ExecutionStatus } from "../../services/RunDataStore/RunDataStore.ts";
@@ -104,7 +105,9 @@ export async function runManifest(manifest: Manifest, config: TestCaseConfig, de
       records.every(({ outcome, error }) => outcome === "completed" && error === undefined) &&
       uploads.failures().length === 0;
     const status: ExecutionStatus = clean ? "complete" : "failed";
-    await record(executionRecord(status, new Date(clock.now()).toISOString()));
+    const finished = executionRecord(status, new Date(clock.now()).toISOString());
+    await record(finished);
+    await deps.tracer.span("save summary", {}, () => saveSummary(runStore, finished, config.measurements));
     log.info({ executionId: manifest.executionId, status }, "execution finished");
   }
   return records;

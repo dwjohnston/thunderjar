@@ -74,8 +74,8 @@ runDataStore: postgresStore({ urlEnv: "THUNDERJAR_DB_URL", schema: "evals", admi
 ```
 
 - `urlEnv` names the variable holding the connection URL, e.g. `postgres://user:pass@host:5432/postgres`.
-  - That URL needs only SELECT, INSERT and UPDATE on the two tables.
-- The tables, `thunderjar_executions` and `thunderjar_container_runs`, are in `schema`, by default `thunderjar`, with `thunderjar_migrations`, which records the schema's version. The database can hold other schemas and tables.
+  - That URL needs only SELECT, INSERT and UPDATE on the tables.
+- The tables, `thunderjar_executions`, `thunderjar_container_runs` and `thunderjar_execution_summaries`, are in `schema`, by default `thunderjar`, with `thunderjar_migrations`, which records the schema's version. The database can hold other schemas and tables.
 - `thunderjar db migrate` creates the schema and the tables, or brings them up to date, with the URL in `adminUrlEnv`, by default `THUNDERJAR_DB_URL_ADMIN`. Running it again is harmless. `db setup` is another name for it.
   - Other commands never create or change them. If they're missing or out of date, they and `doctor` stop, saying to run `db migrate`.
   - After upgrading thunderjar, run `db migrate` again.
@@ -92,6 +92,27 @@ runDataStore: postgresStore({ urlEnv: "THUNDERJAR_DB_URL", schema: "evals", admi
 ❌ **Don't** write the URL into the config.
 
 **Why:** the URL holds the database password, and the config is committed.
+
+#### Viewing it from Supabase, with `view --supabase`
+
+`thunderjar view --supabase` serves only the page. The browser reads the runs from Supabase's Data API, as the anon role, out of read-only views in the `<schema>_viewer` schema, e.g. `thunderjar_viewer`, which `db migrate` creates.
+
+- It needs `SUPABASE_URL` and `SUPABASE_ANON_KEY`, the project's URL and anon (publishable) key.
+- An execution's page shows the summary saved when it finished, its measures scored as the task's measurements were then. `remeasure` saves a new one. Executions run before summaries were saved have none until remeasured.
+- Nobody can read the views until the user grants them, by hand, once:
+
+  ```sql
+  GRANT USAGE ON SCHEMA thunderjar_viewer TO anon;
+  GRANT SELECT ON ALL TABLES IN SCHEMA thunderjar_viewer TO anon;
+  ```
+
+  Then add `thunderjar_viewer` to *Project Settings → Data API → Exposed schemas*.
+
+✅ **Do** leave the grant to the user, and tell them what it exposes.
+
+❌ **Don't** put the grant in a migration.
+
+**Why:** the anon key ships in the page, so anyone with the page can read every execution and container run, including prompts, replies and stderr.
 
 ### `--data-dir`
 

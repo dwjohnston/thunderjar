@@ -18,7 +18,7 @@ const freshSchema = () => {
 afterEach(async () => {
   if (!POSTGRES_URL) return;
   const admin = new SQL(POSTGRES_URL);
-  for (const schema of schemas.splice(0)) await admin.unsafe(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+  for (const schema of schemas.splice(0)) await admin.unsafe(`DROP SCHEMA IF EXISTS ${schema}, ${schema}_viewer CASCADE`);
   await admin.close();
 });
 
@@ -65,14 +65,14 @@ describe.skipIf(!POSTGRES_URL)("db migrate with a postgresStore", () => {
     const result = await thunderjar(copy.dir, ["db", "migrate"], { env: { THUNDERJAR_DB_URL_ADMIN: POSTGRES_URL! } });
 
     expect(result).toEqual({
-      stdout: `Applied 1: executions and container runs tables\n✅ The run data store's tables in the ${schema} schema of Postgres at $THUNDERJAR_DB_URL_ADMIN are at version 1.\n`,
+      stdout: `Applied 1: executions and container runs tables\nApplied 2: execution summaries table, and read-only views in the viewer schema\n✅ The run data store's tables in the ${schema} schema of Postgres at $THUNDERJAR_DB_URL_ADMIN are at version 2.\n`,
       stderr: "",
       exitCode: 0,
     });
     const admin = new SQL(POSTGRES_URL!);
     const tables = await admin`SELECT table_name FROM information_schema.tables WHERE table_schema = ${schema} ORDER BY 1`;
     await admin.close();
-    expect(tables.map((row: { table_name: string }) => row.table_name)).toEqual(["thunderjar_container_runs", "thunderjar_executions", "thunderjar_migrations"]);
+    expect(tables.map((row: { table_name: string }) => row.table_name)).toEqual(["thunderjar_container_runs", "thunderjar_execution_summaries", "thunderjar_executions", "thunderjar_migrations"]);
   });
 
   test("run again, says the tables are up to date", async () => {
@@ -83,7 +83,7 @@ describe.skipIf(!POSTGRES_URL)("db migrate with a postgresStore", () => {
     await thunderjar(copy.dir, ["db", "migrate"], { env });
 
     expect(await thunderjar(copy.dir, ["db", "migrate"], { env })).toEqual({
-      stdout: `✅ The run data store's tables in the ${schema} schema of Postgres at $THUNDERJAR_DB_URL_ADMIN are up to date, at version 1.\n`,
+      stdout: `✅ The run data store's tables in the ${schema} schema of Postgres at $THUNDERJAR_DB_URL_ADMIN are up to date, at version 2.\n`,
       stderr: "",
       exitCode: 0,
     });
@@ -97,7 +97,7 @@ describe.skipIf(!POSTGRES_URL)("db migrate with a postgresStore", () => {
     const { stdout, exitCode } = await thunderjar(copy.dir, ["db", "setup"], { env: { THUNDERJAR_DB_URL_ADMIN: POSTGRES_URL! } });
 
     expect({ stdout, exitCode }).toEqual({
-      stdout: `Applied 1: executions and container runs tables\n✅ The run data store's tables in the ${schema} schema of Postgres at $THUNDERJAR_DB_URL_ADMIN are at version 1.\n`,
+      stdout: `Applied 1: executions and container runs tables\nApplied 2: execution summaries table, and read-only views in the viewer schema\n✅ The run data store's tables in the ${schema} schema of Postgres at $THUNDERJAR_DB_URL_ADMIN are at version 2.\n`,
       exitCode: 0,
     });
   });

@@ -6,6 +6,7 @@ import {
   markedRuns,
   type RunDataStore,
   type RunDataStoreError,
+  type SavedSummary,
 } from "./RunDataStore.ts";
 
 export type FakeRunDataStoreSeed = {
@@ -21,6 +22,7 @@ const copy = <T>(value: T): T => structuredClone(value);
 export class FakeRunDataStore implements RunDataStore {
   readonly executions = new Map<string, ExecutionRecord>();
   readonly containerRuns = new Map<string, ContainerRunRecord>();
+  readonly summaries = new Map<string, SavedSummary>();
   /** Set it to make `check`, and every other call, throw it: a store that can't be reached. */
   failure: RunDataStoreError | undefined;
 
@@ -41,6 +43,11 @@ export class FakeRunDataStore implements RunDataStore {
   async recordContainerRun(record: ContainerRunRecord): Promise<void> {
     this.throwIfFailing();
     this.containerRuns.set(runKey(record.executionId, record.permutation, record.iteration), copy(record));
+  }
+
+  async recordSummary(executionId: string, saved: SavedSummary): Promise<void> {
+    this.throwIfFailing();
+    this.summaries.set(executionId, copy(saved));
   }
 
   async listExecutions(): Promise<ExecutionRecord[]> {

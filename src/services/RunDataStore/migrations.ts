@@ -13,8 +13,8 @@ export type Migration = {
   id: number;
   /** What it does, as `db migrate` prints it. */
   name: string;
-  /** Applies it to the tables in `schema`, already quoted, inside a transaction. */
-  up: (tx: Transaction, schema: string) => Promise<void>;
+  /** Applies it to the tables in `schema`, already quoted, inside a transaction. `name` is the schema's name unquoted. */
+  up: (tx: Transaction, schema: string, name: string) => Promise<void>;
 };
 
 /** `name` as a quoted SQL identifier. */
@@ -22,6 +22,37 @@ export const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`;
 
 /** The table recording which migrations a schema has had. */
 export const MIGRATIONS_TABLE = "thunderjar_migrations";
+
+/**
+ * The schema of read-only views of `schema`'s tables, for a page that reads the database straight
+ * from a browser, e.g. through Supabase's Data API. Nothing can read it until someone grants it,
+ * by hand: see the tj-config skill.
+ */
+export const viewerSchema = (schema: string) => `${schema}_viewer`;
+
+const migration2: Migration = {
+  id: 2,
+  name: "execution summaries table, and read-only views in the viewer schema",
+  up: async (tx, schema, name) => {
+    await tx.unsafe(`CREATE TABLE ${schema}.thunderjar_execution_summaries (execution_id TEXT PRIMARY KEY, summary JSONB NOT NULL, totals JSONB NOT NULL)`);
+    const viewer = quoted(viewerSchema(name));
+    const [{ exists, owner }] = await tx`SELECT to_regnamespace(${viewer}) IS NOT NULL AS exists, current_user AS owner`;
+    // Created by whoever connected, as the runner may have switched to an owner that can't create
+    // schemas; owned by that owner. Or created beforehand by someone who may.
+    if (!exists) {
+      await tx.unsafe(`RESET ROLE`);
+      await tx.unsafe(`CREATE SCHEMA ${viewer} AUTHORIZATION ${quoted(owner)}`);
+      await tx.unsafe(`SET LOCAL ROLE ${quoted(owner)}`);
+    }
+    // Views run as their owner, this schema's, so whoever may read them needs no right to the tables.
+    // Each execution with its totals, null until its summary is saved.
+    await tx.unsafe(`CREATE VIEW ${viewer}.executions AS
+      SELECT e.execution_id, e.record, s.totals
+      FROM ${schema}.thunderjar_executions e LEFT JOIN ${schema}.thunderjar_execution_summaries s USING (execution_id)`);
+    await tx.unsafe(`CREATE VIEW ${viewer}.execution_summaries AS SELECT execution_id, summary FROM ${schema}.thunderjar_execution_summaries`);
+    await tx.unsafe(`CREATE VIEW ${viewer}.container_runs AS SELECT execution_id, permutation, iteration, record FROM ${schema}.thunderjar_container_runs`);
+  },
+};
 
 export const migrations: readonly Migration[] = [
   {
@@ -39,6 +70,7 @@ export const migrations: readonly Migration[] = [
       )`);
     },
   },
+  migration2,
 ];
 
 /** The version this thunderjar needs: its last migration's id. */
@@ -75,7 +107,7 @@ export async function migratePostgres(url: string, schema: string, list: readonl
         const [{ version }] = await tx.unsafe(`SELECT coalesce(max(id), 0)::int AS version FROM ${table}`);
         const migration = list.find((m) => m.id === version + 1);
         if (migration === undefined) return { version };
-        await migration.up(tx, quoted(schema));
+        await migration.up(tx, quoted(schema), schema);
         await tx.unsafe(`INSERT INTO ${table} (id, name) VALUES ($1, $2)`, [migration.id, migration.name]);
         return { migration };
       });
