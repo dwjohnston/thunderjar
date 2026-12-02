@@ -38,7 +38,7 @@ When we run the experiment
 thunderjar run is-prime-baseline
 ```
 
-The five arrays cross to make four permutations:
+We get a cross product of all permutations to make four total permutations:
 
 | # | Base image | Code state | Prompt set | Harness / model | Task | Initial prompt |
 |---|---|---|---|---|---|---|
@@ -49,7 +49,7 @@ The five arrays cross to make four permutations:
 
 
 
-Each parameter has a `applyParameter` function. This function resolves to plain which becomes the Dockerfile layers. 
+Each parameter has a `applyParameter` function. This function resolves to plain string which becomes the Dockerfile layers. 
 
 
 ```ts
@@ -60,7 +60,7 @@ export default declareCodeState(
 
 ```
 
-`codeStateGitCheckout` is a _helper_ what it resolves to under the hood is a declaration like this: 
+`codeStateGitCheckout` is a _helper_ - what it resolves to under the hood is a declaration like this: 
 
 ```ts
 export default declareCodeState({
@@ -76,7 +76,12 @@ export default declareCodeState({
 });
 ```
 
-Each permutation creates a docker image: 
+
+
+
+For each permutation, the parameters are applied to create a _prerun_ docker image:
+
+
 
 ```dockerfile
 # Permutation 1
@@ -122,21 +127,14 @@ THUNDERJAR_EOF
 ```
 
 
-`claudeCode` and `writePrompt` are helpers: each returns the Dockerfile fragment above. So the image holds everything a run needs:
+
+Each permutation x number of iterations is run: 
 
 ```bash
 docker run thunderjar-prerun:3f2c9a10 sh /thunderjar/thunderjar-run.sh
 ```
 
-The script runs in the image's working directory, `/workspace` by default. A code state or initial prompt can set another with `WORKDIR`, e.g. to run the agent in one package of a monorepo.
-
-The layers go from least to most often changed, so permutations share every layer below the first one they differ in. Two models share the harness install. Two initial prompts share everything but the last layer.
-
-An initial prompt is a single prompt for now: an agent can't yet be given several turns.
-
-We then run all the permutations x the number of iterations. 
-
-When the task completes we save the container as a postrun docker image, for each run. 
+When the task completes we save the container as a _postrun_ docker image. 
 
 We then apply measurements against each image, and aggregate the results:
 
@@ -155,7 +153,7 @@ import { declareTestCase } from "thunderjar";
 
 export default declareTestCase({
   baseImage: ["node20"],
-  codeState: ["commit-b2c3d4"], // 👈
+  codeState: ["tag-v1.5.0"], // 👈
   promptSet: ["commit-aaabbb", "commit-bbbccc"],
   harnessModel: [
     "claude-code-2.1.311/claude-opus-5-5",
