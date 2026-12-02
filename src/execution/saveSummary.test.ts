@@ -43,7 +43,7 @@ describe(saveSummary, () => {
 
     expect(store.summaries.get(execution.executionId)).toEqual({
       summary: summariseExecution(execution, [run], []),
-      totals: { runs: 1, withTokens: 0, withCost: 0 },
+      totals: { runs: 1, clean: 1, withTokens: 0, withCost: 0 },
     });
   });
 

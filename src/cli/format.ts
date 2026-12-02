@@ -1,7 +1,7 @@
 import type { Resolved } from "../api/declarations.ts";
 import { registryHost } from "../config/projectConfig.ts";
 import type { ContainerRunRecord, ExecutionRecord, FoundSecret } from "../store/runDataStore.ts";
-import { knownCost, totalTokens } from "../execution/runFacts.ts";
+import { endedCleanly, knownCost, totalTokens } from "../execution/runFacts.ts";
 import { type Paint, plain } from "./colour.ts";
 import type { Stat } from "../api/declarations.ts";
 
@@ -14,17 +14,19 @@ export const paintStatus = (status: ExecutionRecord["status"], paint: Paint) =>
 /** A count with thousands separators, e.g. `12,480`. */
 export const thousands = (n: number) => Math.round(n).toLocaleString("en-US");
 
-export type RunTotals = { runs: number; tokens?: number; withTokens: number; costUsd?: number; withCost: number };
+/** `clean` is how many runs ended cleanly; summaries saved before it was counted lack it. */
+export type RunTotals = { runs: number; clean?: number; tokens?: number; withTokens: number; costUsd?: number; withCost: number };
 
 /**
  * Container runs' tokens and cost added up, over the runs that have them, never counting a run
  * without them as zero: `undefined` if none has them. `withTokens` and `withCost` say how many did.
  */
-export function runTotals(runs: Pick<ContainerRunRecord, "tokenCosts">[]): RunTotals {
+export function runTotals(runs: Pick<ContainerRunRecord, "tokenCosts" | "execution" | "harnessResult">[]): RunTotals {
   const tokens = runs.flatMap(({ tokenCosts }) => totalTokens(tokenCosts) ?? []);
   const costs = runs.flatMap(({ tokenCosts }) => knownCost(tokenCosts) ?? []);
   const sum = (ns: number[]) => (ns.length === 0 ? undefined : ns.reduce((a, b) => a + b, 0));
-  return { runs: runs.length, tokens: sum(tokens), withTokens: tokens.length, costUsd: sum(costs), withCost: costs.length };
+  const clean = runs.filter(({ execution, harnessResult }) => endedCleanly(execution, harnessResult)).length;
+  return { runs: runs.length, clean, tokens: sum(tokens), withTokens: tokens.length, costUsd: sum(costs), withCost: costs.length };
 }
 
 /**

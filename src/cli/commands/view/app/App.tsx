@@ -44,6 +44,13 @@ function Status({ status }: { status: ExecutionRecord["status"] }) {
   return <span className={`status-${status}`}>{status}</span>;
 }
 
+/** How many container runs ended cleanly: green if all did, orange if some, red if none. */
+function CleanRuns({ totals: { runs, clean } }: { totals: RunTotals }) {
+  if (clean === undefined || runs === 0) return <span className="muted">—</span>;
+  const tone = clean === runs ? "all" : clean === 0 ? "none" : "some";
+  return <span className={`clean-${tone}`} title="Container runs that ended cleanly">{clean}/{runs}</span>;
+}
+
 function Pending<T>({ loaded, children }: { loaded: Loaded<T>; children: (data: T) => React.ReactNode }) {
   if (loaded.state === "loading") return <p className="muted">Loading…</p>;
   if (loaded.state === "error") return <p className="error">{loaded.message}</p>;
@@ -122,6 +129,7 @@ function Executions() {
                   <th>Tokens</th>
                   <th>Cost</th>
                   <th>Status</th>
+                  <th>Clean runs</th>
                 </tr>
               </thead>
               <tbody>
@@ -147,6 +155,9 @@ function Executions() {
                     </td>
                     <td>
                       <Status status={e.status} />
+                    </td>
+                    <td>
+                      <CleanRuns totals={e.totals} />
                     </td>
                   </tr>
                 ))}
