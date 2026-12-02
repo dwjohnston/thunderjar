@@ -27,15 +27,9 @@ The folder comes preconfigured with an example test case.
 Thunderjar comes with skills that teach your coding agent to set up experiments. Install them with [skills](https://github.com/vercel-labs/skills):
 
 ```bash
-npx skills add dwjohnston/thunderjar \
-  --skill tj-general \
-  --skill tj-config \
-  --skill tj-test-case \
-  --skill tj-base-image \
-  --skill tj-codestate \
-  --skill tj-promptset \
-  --skill tj-harness-model \
-  --skill tj-measurements
+npx skills add dwjohnston/thunderjar --skill \
+  tj-general tj-config tj-test-case tj-base-image \
+  tj-codestate tj-promptset tj-harness-model tj-measurements
 ```
 
 | Skill | Use it to |
