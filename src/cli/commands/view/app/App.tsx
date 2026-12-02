@@ -6,27 +6,27 @@ import { agentEnd, dollars, duration, knownCost, minute, plural, type RunTotals,
 import type { Axis } from "../../../../config/permutations.ts";
 import type { AggregatedMetric } from "../../../../execution/aggregate.ts";
 import type { ExecutionSummary, PermutationSummary, Spread } from "../../../../execution/executionSummary.ts";
-import type { ExecutionPage, ExecutionSummary as ExecutionListItem } from "../view.ts";
+import type { ExecutionPage } from "../view.ts";
+import { useDataSource, type ViewDataSource } from "./dataSource.ts";
 
 type Loaded<T> = { state: "loading" } | { state: "loaded"; data: T } | { state: "error"; message: string };
 
-/** The JSON at `url`, refetched whenever it changes. */
-function useJson<T>(url: string): Loaded<T> {
+/** What `load` resolves to, loaded again whenever `key` changes. */
+function useLoaded<T>(load: (source: ViewDataSource) => Promise<T>, key: string): Loaded<T> {
+  const source = useDataSource();
   const [loaded, setLoaded] = useState<Loaded<T>>({ state: "loading" });
   useEffect(() => {
     let current = true;
     setLoaded({ state: "loading" });
-    fetch(url)
-      .then(async (res) => {
-        const body = await res.json();
-        if (!res.ok) throw new Error(body.error ?? res.statusText);
-        if (current) setLoaded({ state: "loaded", data: body as T });
-      })
+    load(source)
+      .then((data) => current && setLoaded({ state: "loaded", data }))
       .catch((error: Error) => current && setLoaded({ state: "error", message: error.message }));
     return () => {
       current = false;
     };
-  }, [url]);
+    // `load` is a fresh closure each render; `key` says when what it loads has changed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [source, key]);
   return loaded;
 }
 
@@ -101,7 +101,7 @@ function CostCell({ run }: { run: ContainerRunRecord }) {
 }
 
 function Executions() {
-  const loaded = useJson<ExecutionListItem[]>("/api/executions");
+  const loaded = useLoaded((source) => source.listExecutions(), "executions");
   return (
     <>
       <h1>Executions</h1>
@@ -375,7 +375,7 @@ function Permutations({ summary, containerRuns }: ExecutionPage) {
 }
 
 function Execution({ id }: { id: string }) {
-  const loaded = useJson<ExecutionPage>(`/api/executions/${encodeURIComponent(id)}`);
+  const loaded = useLoaded((source) => source.getExecution(id), id);
   return (
     <>
       <p>
