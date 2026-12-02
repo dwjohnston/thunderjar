@@ -20,7 +20,7 @@ import { declareTestCase } from "thunderjar";
 
 export default declareTestCase({
   baseImage: ["node20"],
-  codeState: ["tag-v1.4.0"],
+  codeState: ["before-is-prime"],
   promptSet: ["commit-aaabbb", "commit-bbbccc"],
   harnessModel: [
     "claude-code-2.1.311/claude-opus-5-5",
@@ -42,10 +42,10 @@ We get a cross product of all permutations to make four total permutations:
 
 | # | Base image | Code state | Prompt set | Harness / model | Task | Initial prompt |
 |---|---|---|---|---|---|---|
-| 1 | `node20` | `tag-v1.4.0` | `commit-aaabbb` | `claude-code-2.1.311/claude-opus-5-5` | `is-prime` | `plain` |
-| 2 | `node20` | `tag-v1.4.0` | `commit-aaabbb` | `claude-code-2.1.311/claude-haiku-5-5` | `is-prime` | `plain` |
-| 3 | `node20` | `tag-v1.4.0` | `commit-bbbccc` | `claude-code-2.1.311/claude-opus-5-5` | `is-prime` | `plain` |
-| 4 | `node20` | `tag-v1.4.0` | `commit-bbbccc` | `claude-code-2.1.311/claude-haiku-5-5` | `is-prime` | `plain` |
+| 1 | `node20` | `before-is-prime` | `commit-aaabbb` | `claude-code-2.1.311/claude-opus-5-5` | `is-prime` | `plain` |
+| 2 | `node20` | `before-is-prime` | `commit-aaabbb` | `claude-code-2.1.311/claude-haiku-5-5` | `is-prime` | `plain` |
+| 3 | `node20` | `before-is-prime` | `commit-bbbccc` | `claude-code-2.1.311/claude-opus-5-5` | `is-prime` | `plain` |
+| 4 | `node20` | `before-is-prime` | `commit-bbbccc` | `claude-code-2.1.311/claude-haiku-5-5` | `is-prime` | `plain` |
 
 
 
@@ -53,9 +53,9 @@ Each parameter has a `applyParameter` function. This function resolves to plain 
 
 
 ```ts
-// codeStates/tag-v1.4.0/index.ts
+// codeStates/before-is-prime/index.ts
 export default declareCodeState(
-  codeStateGitCheckout({ repo: "https://github.com/acme/widgets.git", tag: "v1.4.0" }),
+  codeStateGitCheckout({ repo: "https://github.com/acme/widgets.git", tag: "thunderjar/codestate/before-is-prime" }),
 );
 
 ```
@@ -64,7 +64,7 @@ export default declareCodeState(
 
 ```ts
 export default declareCodeState({
-  config: { repo: "https://github.com/acme/widgets.git", tag: "v1.4.0" },
+  config: { repo: "https://github.com/acme/widgets.git", tag: "thunderjar/codestate/before-is-prime" },
   // Runs on the host before the build: pins the tag to its commit, a1b2c3.
   resolve: async (config, ctx) =>
     (await ctx.exec(`git ls-remote --exit-code ${config.repo} 'refs/tags/${config.tag}' 'refs/tags/${config.tag}^{}'`))
@@ -153,7 +153,7 @@ import { declareTestCase } from "thunderjar";
 
 export default declareTestCase({
   baseImage: ["node20"],
-  codeState: ["tag-v1.5.0"], // 👈
+  codeState: ["before-is-prime-v2"], // 👈
   promptSet: ["commit-aaabbb", "commit-bbbccc"],
   harnessModel: [
     "claude-code-2.1.311/claude-opus-5-5",
