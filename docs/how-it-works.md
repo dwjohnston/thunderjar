@@ -60,6 +60,22 @@ export default declareCodeState(
 
 ```
 
+`codeStateGitCheckout` is a _helper_ what it resolves to under the hood is a declaration like this: 
+
+```ts
+export default declareCodeState({
+  config: { repo: "https://github.com/acme/widgets.git", tag: "v1.4.0" },
+  // Runs on the host before the build: pins the tag to its commit, a1b2c3.
+  resolve: async (config, ctx) =>
+    (await ctx.exec(`git ls-remote --exit-code ${config.repo} 'refs/tags/${config.tag}' 'refs/tags/${config.tag}^{}'`))
+      .split("\n").find((line) => line.endsWith("^{}"))!.split("\t")[0]!,
+  applyParameter: (config, ctx) => `RUN git clone --quiet ${config.repo} /workspace \\
+  && git -C /workspace fetch --quiet origin ${ctx.resolved} \\
+  && git -C /workspace checkout --quiet --detach ${ctx.resolved} \\
+  && git -C /workspace remote remove origin`,
+});
+```
+
 Each permutation creates a docker image: 
 
 ```dockerfile
