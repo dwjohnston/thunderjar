@@ -42,7 +42,10 @@ npx skills add dwjohnston/thunderjar --skill \
 
 ## Captures
 
-Thunderjar Captures allow you to record a task you've given an agent as a one shot prompt, and capture the exact commit the code base was at when the task started and ended. 
+More details: [Thunderjar capture](./thunderjar-capture/).
+
+
+Thunderjar Captures allow you to record a task you've given an agent as a one shot prompt, and capture the exact commit the code base was at when the task started and ended, by pushing refs to the remote. 
 
 This gives you a good starting point to create test cases. 
 
@@ -58,15 +61,12 @@ Then install the capture skills:
 
 ```bash
 npx skills add dwjohnston/thunderjar --skill \
-  tj-oneshot tj-quick-capture tj-create-from-capture
+  tj-oneshot  tj-create-from-capture
 ```
 
 | Skill | Use it to |
 | --- | --- |
 | `/tj-oneshot` | Give a prompt to a fresh, captured agent in its own worktree. It opens a pull request if the agent changed code. |
-| `/tj-quick-capture` | Record what just went wrong in the current session, e.g. `/tj-quick-capture "Agent did not invoke /x skill"` |
-| tj-create-from-capture | Turn a capture into a test case that reproduces it |
+| `/tj-create-from-capture` | Turn a capture into a test case that reproduces it |
 
-`/tj-oneshot` and `/tj-quick-capture` only run when you type them.
 
-See [Thunderjar capture](./thunderjar-capture/).

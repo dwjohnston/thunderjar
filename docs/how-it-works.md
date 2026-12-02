@@ -38,18 +38,20 @@ When we run the experiment
 thunderjar run is-prime-baseline
 ```
 
-The five arrays cross to make four permutations (`1/1/2/2/1`):
+The five arrays cross to make four permutations:
 
-| # | Base image | Code state | Prompt set | Harness / model | Task | Initial prompt | Iterations |
-|---|---|---|---|---|---|---|---|
-| 1 | `node20` | `commit-a1b2c3` | `commit-aaabbb` | `claude-code-2.1.311/claude-opus-5-5` | `is-prime` | `plain` | 5 |
-| 2 | `node20` | `commit-a1b2c3` | `commit-aaabbb` | `claude-code-2.1.311/claude-haiku-5-5` | `is-prime` | `plain` | 5 |
-| 3 | `node20` | `commit-a1b2c3` | `commit-bbbccc` | `claude-code-2.1.311/claude-opus-5-5` | `is-prime` | `plain` | 5 |
-| 4 | `node20` | `commit-a1b2c3` | `commit-bbbccc` | `claude-code-2.1.311/claude-haiku-5-5` | `is-prime` | `plain` | 5 |
+| # | Base image | Code state | Prompt set | Harness / model | Task | Initial prompt |
+|---|---|---|---|---|---|---|
+| 1 | `node20` | `commit-a1b2c3` | `commit-aaabbb` | `claude-code-2.1.311/claude-opus-5-5` | `is-prime` | `plain` |
+| 2 | `node20` | `commit-a1b2c3` | `commit-aaabbb` | `claude-code-2.1.311/claude-haiku-5-5` | `is-prime` | `plain` |
+| 3 | `node20` | `commit-a1b2c3` | `commit-bbbccc` | `claude-code-2.1.311/claude-opus-5-5` | `is-prime` | `plain` |
+| 4 | `node20` | `commit-a1b2c3` | `commit-bbbccc` | `claude-code-2.1.311/claude-haiku-5-5` | `is-prime` | `plain` |
 
 Each permutation creates a docker image: 
 
 ```dockerfile
+# Permutation 1-1 
+
 # 1. Base image
 FROM node:20-bookworm
 RUN npm install --global bun@1.3.14
