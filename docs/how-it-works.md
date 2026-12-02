@@ -20,7 +20,7 @@ import { declareTestCase } from "thunderjar";
 
 export default declareTestCase({
   baseImage: ["node20"],
-  codeState: ["commit-a1b2c3"],
+  codeState: ["tag-v1.4.0"],
   promptSet: ["commit-aaabbb", "commit-bbbccc"],
   harnessModel: [
     "claude-code-2.1.311/claude-opus-5-5",
@@ -42,10 +42,10 @@ The five arrays cross to make four permutations:
 
 | # | Base image | Code state | Prompt set | Harness / model | Task | Initial prompt |
 |---|---|---|---|---|---|---|
-| 1 | `node20` | `commit-a1b2c3` | `commit-aaabbb` | `claude-code-2.1.311/claude-opus-5-5` | `is-prime` | `plain` |
-| 2 | `node20` | `commit-a1b2c3` | `commit-aaabbb` | `claude-code-2.1.311/claude-haiku-5-5` | `is-prime` | `plain` |
-| 3 | `node20` | `commit-a1b2c3` | `commit-bbbccc` | `claude-code-2.1.311/claude-opus-5-5` | `is-prime` | `plain` |
-| 4 | `node20` | `commit-a1b2c3` | `commit-bbbccc` | `claude-code-2.1.311/claude-haiku-5-5` | `is-prime` | `plain` |
+| 1 | `node20` | `tag-v1.4.0` | `commit-aaabbb` | `claude-code-2.1.311/claude-opus-5-5` | `is-prime` | `plain` |
+| 2 | `node20` | `tag-v1.4.0` | `commit-aaabbb` | `claude-code-2.1.311/claude-haiku-5-5` | `is-prime` | `plain` |
+| 3 | `node20` | `tag-v1.4.0` | `commit-bbbccc` | `claude-code-2.1.311/claude-opus-5-5` | `is-prime` | `plain` |
+| 4 | `node20` | `tag-v1.4.0` | `commit-bbbccc` | `claude-code-2.1.311/claude-haiku-5-5` | `is-prime` | `plain` |
 
 
 
@@ -53,7 +53,7 @@ Each parameter has a `applyParameter` function. This function resolves to plain 
 
 
 ```ts
-// codeStates/commit-a1b2c3/index.ts
+// codeStates/tag-v1.4.0/index.ts
 export default codeStateGitCheckout({ repo: "https://github.com/acme/widgets.git", tag: "v1.4.0" });
 
 ```
