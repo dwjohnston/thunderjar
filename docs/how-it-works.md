@@ -47,10 +47,28 @@ The five arrays cross to make four permutations:
 | 3 | `node20` | `commit-a1b2c3` | `commit-bbbccc` | `claude-code-2.1.311/claude-opus-5-5` | `is-prime` | `plain` |
 | 4 | `node20` | `commit-a1b2c3` | `commit-bbbccc` | `claude-code-2.1.311/claude-haiku-5-5` | `is-prime` | `plain` |
 
+
+
+Each parameter has a `applyParameter` function. This function resolves to plain which becomes the Dockerfile layers. 
+
+
+```ts
+// promptSets/commit-aaabbb/index.ts
+export default declarePromptSet({
+  applyParameter: () => `RUN git clone --quiet https://github.com/acme/prompts.git /tmp/prompts \\
+  && git -C /tmp/prompts checkout --quiet --detach aaabbb \\
+  && find /workspace -type f \\( -name AGENTS.md -o -name CLAUDE.md -o -name SKILL.md \\) -delete \\
+  && cd /tmp/prompts \\
+  && cp AGENTS.md CLAUDE.md /workspace/ \\
+  && find . -type f -name SKILL.md -exec cp --parents {} /workspace/ \\; \\
+  && cd /workspace && git add -A && git commit --quiet -m "Thunderjar: apply promptSet"`,
+});
+```
+
 Each permutation creates a docker image: 
 
 ```dockerfile
-# Permutation 1-1 
+# Permutation 1
 
 # 1. Base image
 FROM node:20-bookworm
@@ -92,18 +110,6 @@ Create isPrime.ts, exporting isPrime(n: number): boolean, and implement it.
 THUNDERJAR_EOF
 ```
 
-Each layer is a parameter's `applyParameter`. The harness's writes the model and `thunderjar-run.sh`, the script that runs the agent, and the initial prompt's writes the prompt:
-
-```ts
-// harnessModels/claude-code-2.1.311/index.ts
-export default claudeCode({ version: "2.1.311" });
-
-// tasks/is-prime/initial-prompts/plain.ts
-export default declareInitialPrompt({
-  applyParameter: () => writePrompt("Create isPrime.ts, exporting isPrime(n: number): boolean, and implement it."),
-  timeoutSeconds: 600,
-});
-```
 
 `claudeCode` and `writePrompt` are helpers: each returns the Dockerfile fragment above. So the image holds everything a run needs:
 
