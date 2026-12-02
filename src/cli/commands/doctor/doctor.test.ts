@@ -10,7 +10,7 @@ const REMOTE = "docker --context cloud";
 
 // Only with THUNDERJAR_POSTGRES_URL set to a Postgres it may create schemas in.
 describe.skipIf(!Bun.env.THUNDERJAR_POSTGRES_URL)("doctor with a postgresStore", () => {
-  test("whose tables aren't set up: fails, saying to run db setup", async () => {
+  test("whose tables aren't set up: fails, saying to run db migrate", async () => {
     await using copy = await copyScenarioProject("0202");
     const schema = `tj_test_${crypto.randomUUID().replaceAll("-", "")}`;
     await usePostgres(copy.dir, schema);
@@ -20,7 +20,7 @@ describe.skipIf(!Bun.env.THUNDERJAR_POSTGRES_URL)("doctor with a postgresStore",
 
     expect({ stdout, stderr, exitCode }).toEqual({
       stdout: "Config ... ok\nRun data store, Postgres at $THUNDERJAR_DB_URL ... failed\n",
-      stderr: `Error: Thunderjar's tables aren't in the ${schema} schema.\nRun \`thunderjar db setup\` with THUNDERJAR_DB_URL_ADMIN set, to create them.\n`,
+      stderr: `Error: Thunderjar's tables in the ${schema} schema aren't set up, or were set up before migrations.\nRun \`thunderjar db migrate\` with THUNDERJAR_DB_URL_ADMIN set, to set them up.\n`,
       exitCode: 1,
     });
   });

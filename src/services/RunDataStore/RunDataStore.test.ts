@@ -255,7 +255,7 @@ describe.skipIf(!POSTGRES_URL)("postgresStore", () => {
     try {
       expect(await setupPostgres(owner.toString(), schema).then(() => "set up", (error: Error) => error.message)).toBe("set up");
       const [{ tables }] = await admin`SELECT count(*)::int AS tables FROM information_schema.tables WHERE table_schema = ${schema}`;
-      expect(tables).toBe(2);
+      expect(tables).toBe(3);
     } finally {
       await admin.unsafe(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
       await admin.unsafe(`DROP ROLE ${schema}`);
@@ -277,7 +277,7 @@ describe.skipIf(!POSTGRES_URL)("postgresStore", () => {
     expect(rows.map((row: { execution_id: string }) => row.execution_id)).toEqual([id]);
   });
 
-  test("a store whose tables aren't set up says to run db setup, and creates nothing", async () => {
+  test("a store whose tables aren't set up says to run db migrate, and creates nothing", async () => {
     const schema = `tj_test_${crypto.randomUUID().replaceAll("-", "")}`;
     schemas.push(schema);
     const admin = new SQL(POSTGRES_URL!);
@@ -286,11 +286,38 @@ describe.skipIf(!POSTGRES_URL)("postgresStore", () => {
 
     expect(await store.check().catch(errorOf)).toEqual({
       path: "test db",
-      message: `Thunderjar's tables aren't in the ${schema} schema.\nRun \`thunderjar db setup\` with TJ_ADMIN_URL set, to create them.`,
+      message: `Thunderjar's tables in the ${schema} schema aren't set up, or were set up before migrations.\nRun \`thunderjar db migrate\` with TJ_ADMIN_URL set, to set them up.`,
     });
     const [{ tables }] = await admin`SELECT count(*)::int AS tables FROM information_schema.tables WHERE table_schema = ${schema}`;
     await admin.close();
     expect(tables).toBe(0);
+  });
+
+  test("a store set up before migrations existed is brought up to date by setupPostgres, keeping its records", async () => {
+    const schema = `tj_test_${crypto.randomUUID().replaceAll("-", "")}`;
+    schemas.push(schema);
+    await setupPostgres(POSTGRES_URL!, schema);
+    const id = "01kfa1bgz0aaaaaaaaaaaaaaaa";
+    await postgresStore(POSTGRES_URL!, "test db", { schema }).recordExecution(execution(id));
+    const admin = new SQL(POSTGRES_URL!);
+    await admin.unsafe(`DROP TABLE "${schema}".thunderjar_migrations`);
+    expect(await postgresStore(POSTGRES_URL!, "test db", { schema, retryDelaysMs: [] }).check().catch(errorOf)).toMatchObject({ message: expect.stringContaining("before migrations") });
+
+    await setupPostgres(POSTGRES_URL!, schema);
+
+    await admin.close();
+    expect((await postgresStore(POSTGRES_URL!, "test db", { schema }).listExecutions()).map((e) => e.executionId)).toEqual([id]);
+  });
+
+  test("a store migrated by a newer thunderjar can still be read", async () => {
+    const schema = `tj_test_${crypto.randomUUID().replaceAll("-", "")}`;
+    schemas.push(schema);
+    await setupPostgres(POSTGRES_URL!, schema);
+    const admin = new SQL(POSTGRES_URL!);
+    await admin.unsafe(`INSERT INTO "${schema}".thunderjar_migrations (id, name) VALUES (999, 'from the future')`);
+    await admin.close();
+
+    expect(await postgresStore(POSTGRES_URL!, "test db", { schema }).listExecutions()).toEqual([]);
   });
 
   test("an empty database is an empty store", async () => {

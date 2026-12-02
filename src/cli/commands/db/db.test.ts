@@ -1,5 +1,5 @@
-// `thunderjar db setup`, through the CLI. The Postgres tests run only with THUNDERJAR_POSTGRES_URL
-// set to a Postgres they may create and drop schemas in.
+// `thunderjar db migrate`, and its alias `db setup`, through the CLI. The Postgres tests run only
+// with THUNDERJAR_POSTGRES_URL set to a Postgres they may create and drop schemas in.
 import { afterEach, describe, expect, test } from "bun:test";
 import { SQL } from "bun";
 import { copyScenarioProject, thunderjar } from "../../../testing/cli.ts";
@@ -22,56 +22,83 @@ afterEach(async () => {
   await admin.close();
 });
 
-test("db setup with a sqliteStore has nothing to set up: it creates its own tables", async () => {
+test("db migrate with a sqliteStore has nothing to migrate: it creates its own tables", async () => {
   await using copy = await copyScenarioProject("0202");
 
-  expect(await thunderjar(copy.dir, ["db", "setup"])).toEqual({
-    stdout: "The run data store is a SQLite file, which creates its own tables: there's nothing to set up.\n",
+  expect(await thunderjar(copy.dir, ["db", "migrate"])).toEqual({
+    stdout: "The run data store is a SQLite file, which creates its own tables: there's nothing to migrate.\n",
     stderr: "",
     exitCode: 0,
   });
 });
 
-test("db setup with a postgresStore whose admin URL is unset says what to set, and changes nothing", async () => {
+test("db migrate with a postgresStore whose admin URL is unset says what to set, and changes nothing", async () => {
   await using copy = await copyScenarioProject("0202");
   await usePostgres(copy.dir);
 
-  expect(await thunderjar(copy.dir, ["db", "setup"], { env: { THUNDERJAR_DB_URL_ADMIN: "" } })).toEqual({
+  expect(await thunderjar(copy.dir, ["db", "migrate"], { env: { THUNDERJAR_DB_URL_ADMIN: "" } })).toEqual({
     stdout: "",
     stderr:
-      "Error: db setup creates the run data store's tables with the URL in THUNDERJAR_DB_URL_ADMIN, which is not set.\nExport it with a URL that may create a schema and tables, e.g. the database owner's.\n",
+      "Error: db migrate updates the run data store's tables with the URL in THUNDERJAR_DB_URL_ADMIN, which is not set.\nExport it with a URL that may create a schema and tables, e.g. the database owner's.\n",
     exitCode: 1,
   });
 });
 
-test("db setup with an admin URL that can't be reached says so, without the URL", async () => {
+test("db migrate with an admin URL that can't be reached says so, without the URL", async () => {
   await using copy = await copyScenarioProject("0202");
   await usePostgres(copy.dir);
 
-  const { stdout, stderr, exitCode } = await thunderjar(copy.dir, ["db", "setup"], { env: { THUNDERJAR_DB_URL_ADMIN: "postgres://user:secret@127.0.0.1:1/none" } });
+  const { stdout, stderr, exitCode } = await thunderjar(copy.dir, ["db", "migrate"], { env: { THUNDERJAR_DB_URL_ADMIN: "postgres://user:secret@127.0.0.1:1/none" } });
 
   expect(stdout).toBe("");
-  expect(stderr).toMatch(/^Error: Couldn't set up the run data store's tables in Postgres at \$THUNDERJAR_DB_URL_ADMIN: .+\n$/);
+  expect(stderr).toMatch(/^Error: Couldn't migrate the run data store's tables in the \S+ schema of Postgres at \$THUNDERJAR_DB_URL_ADMIN: .+\n$/);
   expect(stderr).not.toContain("secret");
   expect(exitCode).toBe(1);
 });
 
-describe.skipIf(!POSTGRES_URL)("db setup with a postgresStore", () => {
-  test("creates the schema and the store's tables with the admin URL", async () => {
+describe.skipIf(!POSTGRES_URL)("db migrate with a postgresStore", () => {
+  test("creates the schema and the store's tables with the admin URL, saying what it applied", async () => {
     await using copy = await copyScenarioProject("0202");
     const schema = freshSchema();
     await usePostgres(copy.dir, schema);
 
-    const { stdout, stderr, exitCode } = await thunderjar(copy.dir, ["db", "setup"], { env: { THUNDERJAR_DB_URL_ADMIN: POSTGRES_URL! } });
+    const result = await thunderjar(copy.dir, ["db", "migrate"], { env: { THUNDERJAR_DB_URL_ADMIN: POSTGRES_URL! } });
 
-    expect({ stdout, stderr, exitCode }).toEqual({
-      stdout: `✅ The run data store's tables are in the ${schema} schema of Postgres at $THUNDERJAR_DB_URL_ADMIN.\n`,
+    expect(result).toEqual({
+      stdout: `Applied 1: executions and container runs tables\n✅ The run data store's tables in the ${schema} schema of Postgres at $THUNDERJAR_DB_URL_ADMIN are at version 1.\n`,
       stderr: "",
       exitCode: 0,
     });
     const admin = new SQL(POSTGRES_URL!);
     const tables = await admin`SELECT table_name FROM information_schema.tables WHERE table_schema = ${schema} ORDER BY 1`;
     await admin.close();
-    expect(tables.map((row: { table_name: string }) => row.table_name)).toEqual(["thunderjar_container_runs", "thunderjar_executions"]);
+    expect(tables.map((row: { table_name: string }) => row.table_name)).toEqual(["thunderjar_container_runs", "thunderjar_executions", "thunderjar_migrations"]);
+  });
+
+  test("run again, says the tables are up to date", async () => {
+    await using copy = await copyScenarioProject("0202");
+    const schema = freshSchema();
+    await usePostgres(copy.dir, schema);
+    const env = { THUNDERJAR_DB_URL_ADMIN: POSTGRES_URL! };
+    await thunderjar(copy.dir, ["db", "migrate"], { env });
+
+    expect(await thunderjar(copy.dir, ["db", "migrate"], { env })).toEqual({
+      stdout: `✅ The run data store's tables in the ${schema} schema of Postgres at $THUNDERJAR_DB_URL_ADMIN are up to date, at version 1.\n`,
+      stderr: "",
+      exitCode: 0,
+    });
+  });
+
+  test("db setup is another name for it", async () => {
+    await using copy = await copyScenarioProject("0202");
+    const schema = freshSchema();
+    await usePostgres(copy.dir, schema);
+
+    const { stdout, exitCode } = await thunderjar(copy.dir, ["db", "setup"], { env: { THUNDERJAR_DB_URL_ADMIN: POSTGRES_URL! } });
+
+    expect({ stdout, exitCode }).toEqual({
+      stdout: `Applied 1: executions and container runs tables\n✅ The run data store's tables in the ${schema} schema of Postgres at $THUNDERJAR_DB_URL_ADMIN are at version 1.\n`,
+      exitCode: 0,
+    });
   });
 });
