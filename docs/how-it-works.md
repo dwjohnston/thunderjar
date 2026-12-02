@@ -40,12 +40,12 @@ thunderjar run is-prime-baseline
 
 The five arrays cross to make four permutations (`1/1/2/2/1`):
 
-| # | Base image | Prompt set | Harness / model | Initial prompt |
-|---|---|---|---|---|
-| 1 | `node20` | `commit-aaabbb` | `claude-code-2.1.311/claude-opus-5-5` | `plain` |
-| 2 | `node20` | `commit-aaabbb` | `claude-code-2.1.311/claude-haiku-5-5` | `plain` |
-| 3 | `node20` | `commit-bbbccc` | `claude-code-2.1.311/claude-opus-5-5` | `plain` |
-| 4 | `node20` | `commit-bbbccc` | `claude-code-2.1.311/claude-haiku-5-5` | `plain` |
+| # | Base image | Code state | Prompt set | Harness / model | Task | Initial prompt | Iterations |
+|---|---|---|---|---|---|---|---|
+| 1 | `node20` | `commit-a1b2c3` | `commit-aaabbb` | `claude-code-2.1.311/claude-opus-5-5` | `is-prime` | `plain` | 5 |
+| 2 | `node20` | `commit-a1b2c3` | `commit-aaabbb` | `claude-code-2.1.311/claude-haiku-5-5` | `is-prime` | `plain` | 5 |
+| 3 | `node20` | `commit-a1b2c3` | `commit-bbbccc` | `claude-code-2.1.311/claude-opus-5-5` | `is-prime` | `plain` | 5 |
+| 4 | `node20` | `commit-a1b2c3` | `commit-bbbccc` | `claude-code-2.1.311/claude-haiku-5-5` | `is-prime` | `plain` | 5 |
 
 Each permutation creates a docker image: 
 
