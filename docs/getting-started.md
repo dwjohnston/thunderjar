@@ -22,7 +22,7 @@ This will create and populate a `.thunderjar` folder.
 The folder comes preconfigured with an example test case. 
 
 
-It also comes with three harnesses, in `.thunderjar/parameters/harnessModels/`:
+Three harnesses come configured:
 
 | Folder | Harness | Key it needs |
 |---|---|---|
@@ -42,3 +42,23 @@ npx skills add dwjohnston/thunderjar --skill \
 
 ## Captures
 
+Thunderjar Captures allow you to record a task you've given an agent as a one shot prompt, and capture the exact commit the code base was at when the task started and ended. 
+
+This gives you a good starting point to create test cases. 
+
+Install the capture skills:
+
+```bash
+npx skills add dwjohnston/thunderjar --skill \
+  tj-oneshot tj-quick-capture tj-create-from-capture
+```
+
+| Skill | Use it to |
+| --- | --- |
+| `/tj-oneshot` | Give a prompt to a fresh, captured agent in its own worktree. It opens a pull request if the agent changed code. |
+| `/tj-quick-capture` | Record what just went wrong in the current session, e.g. `/tj-quick-capture "Agent did not invoke /x skill"` |
+| tj-create-from-capture | Turn a capture into a test case that reproduces it |
+
+`/tj-oneshot` and `/tj-quick-capture` only run when you type them.
+
+See [Thunderjar capture](./thunderjar-capture/).
