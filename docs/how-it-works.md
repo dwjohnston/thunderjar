@@ -54,7 +54,9 @@ Each parameter has a `applyParameter` function. This function resolves to plain 
 
 ```ts
 // codeStates/tag-v1.4.0/index.ts
-export default codeStateGitCheckout({ repo: "https://github.com/acme/widgets.git", tag: "v1.4.0" });
+export default declareCodeState(
+  codeStateGitCheckout({ repo: "https://github.com/acme/widgets.git", tag: "v1.4.0" }),
+);
 
 ```
 
