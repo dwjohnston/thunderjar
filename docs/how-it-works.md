@@ -54,16 +54,8 @@ Each parameter has a `applyParameter` function. This function resolves to plain 
 
 ```ts
 // codeStates/commit-a1b2c3/index.ts
-export default codeStateGitCheckout({ repo: "https://github.com/acme/widgets.git", commit: "a1b2c3" });
+export default codeStateGitCheckout({ repo: "https://github.com/acme/widgets.git", tag: "v1.4.0" });
 
-// harnessModels/claude-code-2.1.311/index.ts
-export default claudeCode({ version: "2.1.311" });
-
-// tasks/is-prime/initial-prompts/plain.ts
-export default declareInitialPrompt({
-  applyParameter: () => writePrompt("Create isPrime.ts, exporting isPrime(n: number): boolean, and implement it."),
-  timeoutSeconds: 600,
-});
 ```
 
 Each permutation creates a docker image: 
