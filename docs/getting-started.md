@@ -46,7 +46,15 @@ Thunderjar Captures allow you to record a task you've given an agent as a one sh
 
 This gives you a good starting point to create test cases. 
 
-Install the capture skills:
+Captures need the capture hooks of the harness you use. Install them in the repository:
+
+```bash
+npx thunderjar capture install --harness claude-code   # or copilot, opencode
+```
+
+Add `--user` to install them for every repository instead.
+
+Then install the capture skills:
 
 ```bash
 npx skills add dwjohnston/thunderjar --skill \
