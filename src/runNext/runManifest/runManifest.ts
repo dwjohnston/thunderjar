@@ -16,7 +16,7 @@ import { executionContainerPrefix } from "../../execution/images.ts";
 import { saveSummary } from "../../execution/saveSummary.ts";
 import { moduleLogger } from "../../log/logger.ts";
 import { patchRun, updateRun } from "../../services/ApplicationState/ApplicationState.ts";
-import type { ExecutionRecord, ExecutionStatus } from "../../services/RunDataStore/RunDataStore.ts";
+import type { ExecutionRecord, ExecutionStatus, RunDataStore } from "../../services/RunDataStore/RunDataStore.ts";
 import { abandonRun, runPermutation } from "../runPermutation/runPermutation.ts";
 import { createScheduler } from "../scheduler/scheduler.ts";
 import type { Dependencies, Manifest, RunRecord, TestCaseConfig } from "../types.ts";
@@ -72,6 +72,28 @@ export async function runManifest(manifest: Manifest, config: TestCaseConfig, de
     state.update(updateRun((run) => ({ ...run, execution })));
   };
 
+  // The summary is saved after each container run is recorded, so a page reading it, e.g. from
+  // Supabase, shows the execution as it goes, and once more when it ends. One save at a time, in
+  // order, so a slow early save never overwrites a later one with fewer runs.
+  let saving = Promise.resolve();
+  const save = (execution: ExecutionRecord) =>
+    (saving = saving.then(() => deps.tracer.span("save summary", {}, () => saveSummary(runStore, execution, config.measurements))));
+  const runDeps = {
+    ...deps,
+    runStore: {
+      recordExecution: (record) => runStore.recordExecution(record),
+      recordContainerRun: async (record) => {
+        await runStore.recordContainerRun(record);
+        void save(executionRecord("running"));
+      },
+      recordSummary: (executionId, saved) => runStore.recordSummary(executionId, saved),
+      listExecutions: () => runStore.listExecutions(),
+      containerRunsOf: (executionId) => runStore.containerRunsOf(executionId),
+      markPostrunsPurged: (executionId, purge, runs) => runStore.markPostrunsPurged(executionId, purge, runs),
+      check: () => runStore.check(),
+    } satisfies RunDataStore,
+  };
+
   state.update(updateRun((run) => manifest.runs.reduce((queued, { runId }) => patchRun(queued, runId, { status: "queued" }), run)));
   log.info({ executionId: manifest.executionId, testCase: manifest.testCaseName, runs: manifest.runs.length, concurrency: manifest.concurrency }, "execution starting");
   await record(executionRecord("running"));
@@ -82,8 +104,8 @@ export async function runManifest(manifest: Manifest, config: TestCaseConfig, de
     const context = { manifest, config };
     records = await scheduler.run(
       manifest,
-      (run) => runPermutation(run, context, deps, uploads),
-      (run) => abandonRun(run, context, deps, "beforeStart"),
+      (run) => runPermutation(run, context, runDeps, uploads),
+      (run) => abandonRun(run, context, runDeps, "beforeStart"),
     );
     await uploads.drain(); // resolves early on Ctrl+C
   } catch (error) {
@@ -107,7 +129,7 @@ export async function runManifest(manifest: Manifest, config: TestCaseConfig, de
     const status: ExecutionStatus = clean ? "complete" : "failed";
     const finished = executionRecord(status, new Date(clock.now()).toISOString());
     await record(finished);
-    await deps.tracer.span("save summary", {}, () => saveSummary(runStore, finished, config.measurements));
+    await save(finished);
     log.info({ executionId: manifest.executionId, status }, "execution finished");
   }
   return records;

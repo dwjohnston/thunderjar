@@ -98,7 +98,7 @@ runDataStore: postgresStore({ urlEnv: "THUNDERJAR_DB_URL", schema: "evals", admi
 `thunderjar view --supabase` serves only the page. The browser reads the runs from Supabase's Data API, as the anon role, out of read-only views in the `<schema>_viewer` schema, e.g. `thunderjar_viewer`, which `db migrate` creates.
 
 - It needs `SUPABASE_URL` and `SUPABASE_ANON_KEY`, the project's URL and anon (publishable) key.
-- An execution's page shows the summary saved when it finished, its measures scored as the task's measurements were then. `remeasure` saves a new one. Executions run before summaries were saved have none until remeasured.
+- An execution's page shows the summary saved after its latest container run, its measures scored as the task's measurements were then. `remeasure` saves a new one. Executions run before summaries were saved have none until remeasured.
 - Nobody can read the views until the user grants them, by hand, once:
 
   ```sql
