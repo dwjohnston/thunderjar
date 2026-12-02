@@ -102,7 +102,7 @@ export async function postgresSchema() {
     schema,
     url: url.toString(),
     async [Symbol.asyncDispose]() {
-      await admin.unsafe(`DROP SCHEMA ${schema} CASCADE`);
+      await admin.unsafe(`DROP SCHEMA IF EXISTS ${schema}, ${schema}_viewer CASCADE`);
       await admin.close();
     },
   };

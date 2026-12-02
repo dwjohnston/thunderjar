@@ -47,14 +47,14 @@ describe("0203 recorded executions", () => {
     ]);
   });
 
-  test("/api/executions: each with its container runs' tokens and cost, over the runs that reported them", async () => {
+  test("/api/executions: each with how many of its container runs ended cleanly, and their tokens and cost, over the runs that reported them", async () => {
     const executions = (await (await serve()("/api/executions")).json()) as { executionId: string; totals: unknown }[];
 
     expect(executions.map(({ totals }) => totals)).toEqual([
-      { runs: 2, tokens: 9300, withTokens: 1, costUsd: 0.045, withCost: 1 },
-      { runs: 0, withTokens: 0, withCost: 0 },
-      { runs: 2, withTokens: 0, withCost: 0 },
-      { runs: 40, withTokens: 0, withCost: 0 },
+      { runs: 2, clean: 1, tokens: 9300, withTokens: 1, costUsd: 0.045, withCost: 1 },
+      { runs: 0, clean: 0, withTokens: 0, withCost: 0 },
+      { runs: 2, clean: 1, withTokens: 0, withCost: 0 },
+      { runs: 40, clean: 40, withTokens: 0, withCost: 0 },
     ]);
   });
 

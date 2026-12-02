@@ -20,6 +20,8 @@ import { Database } from "bun:sqlite";
 import type { Reply, Resolved, TokenCosts } from "../../api/declarations.ts";
 import type { Overrides } from "../../config/overrides.ts";
 import type { Axis } from "../../config/permutations.ts";
+import type { RunTotals } from "../../cli/format.ts";
+import type { ExecutionSummary } from "../../execution/executionSummary.ts";
 import { moduleLogger } from "../../log/logger.ts";
 import { LATEST_VERSION, MIGRATIONS_TABLE, migratePostgres } from "./migrations.ts";
 
@@ -214,11 +216,19 @@ export function markedRuns(runs: ContainerRunRecord[], purge: PostrunPurge, only
 /** A secret found in a postrun image's files: its variable's name, how many files hold it, and the first of their paths. */
 export type FoundSecret = { name: string; files: number; paths: string[] };
 
+/**
+ * An execution summarised, as `view` shows it, saved so a page with no project code, e.g. one
+ * reading Supabase, can show it: its measures as the task's measurements were when it was saved.
+ */
+export type SavedSummary = { summary: ExecutionSummary; totals: RunTotals };
+
 export interface RunDataStore {
   /** Records `record`, replacing any recorded for the same execution. */
   recordExecution(record: ExecutionRecord): Promise<void>;
   /** Records `record`, replacing any recorded for the same container run. */
   recordContainerRun(record: ContainerRunRecord): Promise<void>;
+  /** Saves the summary of execution `executionId`, replacing any saved before. */
+  recordSummary(executionId: string, saved: SavedSummary): Promise<void>;
   /** Every execution recorded, newest first. */
   listExecutions(): Promise<ExecutionRecord[]>;
   /** The container runs recorded for `executionId`, by permutation then iteration. Empty if none. */
@@ -261,6 +271,10 @@ const SCHEMA = `
     iteration INTEGER NOT NULL,
     record TEXT NOT NULL,
     PRIMARY KEY (execution_id, permutation, iteration)
+  );
+  CREATE TABLE IF NOT EXISTS execution_summaries (
+    execution_id TEXT PRIMARY KEY,
+    saved TEXT NOT NULL
   );
 `;
 
@@ -326,6 +340,11 @@ export function sqliteStore(path: string): RunDataStore {
         )
         .run({ id: record.executionId, permutation: record.permutation, iteration: record.iteration, record: JSON.stringify(record) });
     },
+    async recordSummary(executionId, saved) {
+      (await forWriting())
+        .query("INSERT OR REPLACE INTO execution_summaries (execution_id, saved) VALUES ($id, $saved)")
+        .run({ id: executionId, saved: JSON.stringify(saved) });
+    },
     async check() {
       await read("SELECT 1 FROM executions LIMIT 1");
     },
@@ -389,6 +408,7 @@ export function postgresStore(url: string, label: string, { schema, adminUrlEnv 
   // Without a schema, the tables of the connection's search_path.
   const executions = schema === undefined ? "thunderjar_executions" : `${schema}.thunderjar_executions`;
   const containerRuns = schema === undefined ? "thunderjar_container_runs" : `${schema}.thunderjar_container_runs`;
+  const summaries = schema === undefined ? "thunderjar_execution_summaries" : `${schema}.thunderjar_execution_summaries`;
   const migrationsTable = schema === undefined ? MIGRATIONS_TABLE : `${schema}.${MIGRATIONS_TABLE}`;
   // Only `db migrate` creates or changes them, with a URL that may.
   const outOfDate = (version: number) =>
@@ -448,6 +468,12 @@ export function postgresStore(url: string, label: string, { schema, adminUrlEnv 
           ON CONFLICT (execution_id, permutation, iteration) DO UPDATE SET record = EXCLUDED.record`,
       );
     },
+    async recordSummary(executionId, { summary, totals }) {
+      await run(
+        () => sql`INSERT INTO ${sql(summaries)} (execution_id, summary, totals) VALUES (${executionId}, ${summary}, ${totals})
+          ON CONFLICT (execution_id) DO UPDATE SET summary = EXCLUDED.summary, totals = EXCLUDED.totals`,
+      );
+    },
     async listExecutions() {
       // ULIDs sort by time.
       const rows = await run(() => sql`SELECT record FROM ${sql(executions)} ORDER BY execution_id DESC`);
@@ -492,6 +518,7 @@ export function lazyRunDataStore(open: () => Promise<RunDataStore>): RunDataStor
   return {
     recordExecution: async (record) => (await store()).recordExecution(record),
     recordContainerRun: async (record) => (await store()).recordContainerRun(record),
+    recordSummary: async (executionId, saved) => (await store()).recordSummary(executionId, saved),
     listExecutions: async () => (await store()).listExecutions(),
     containerRunsOf: async (executionId) => (await store()).containerRunsOf(executionId),
     markPostrunsPurged: async (executionId, purge, runs) => (await store()).markPostrunsPurged(executionId, purge, runs),

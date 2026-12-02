@@ -224,7 +224,7 @@ describe.skipIf(!POSTGRES_URL)("postgresStore", () => {
 
   afterEach(async () => {
     const admin = new SQL(POSTGRES_URL!);
-    for (const schema of schemas.splice(0)) await admin.unsafe(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+    for (const schema of schemas.splice(0)) await admin.unsafe(`DROP SCHEMA IF EXISTS ${schema}, ${schema}_viewer CASCADE`);
     await admin.close();
   });
 
@@ -242,12 +242,49 @@ describe.skipIf(!POSTGRES_URL)("postgresStore", () => {
     expect(tables).toEqual({ executions: true, container_runs: true });
   });
 
+  test("a role granted only the viewer schema reads the executions, summaries and container runs, but not the tables", async () => {
+    const schema = `tj_test_${crypto.randomUUID().replaceAll("-", "")}`;
+    schemas.push(schema);
+    await setupPostgres(POSTGRES_URL!, schema);
+    const store = postgresStore(POSTGRES_URL!, "test db", { schema });
+    const id = "01kfa1bgz0aaaaaaaaaaaaaaaa";
+    const totals = { runs: 1, withTokens: 0, withCost: 0 };
+    await store.recordExecution(execution(id));
+    await store.recordContainerRun(containerRun(id, 1, 1));
+    await store.recordSummary(id, { summary: { note: "saved" } as never, totals });
+
+    const admin = new SQL(POSTGRES_URL!);
+    const reader = `${schema}_reader`;
+    try {
+      // What's granted to Supabase's anon role, by hand.
+      await admin.unsafe(`CREATE ROLE ${reader}`);
+      await admin.unsafe(`GRANT USAGE ON SCHEMA ${schema}_viewer TO ${reader}`);
+      await admin.unsafe(`GRANT SELECT ON ALL TABLES IN SCHEMA ${schema}_viewer TO ${reader}`);
+      const asReader = (query: string) =>
+        admin.begin(async (tx) => {
+          await tx.unsafe(`SET LOCAL ROLE ${reader}`);
+          return [...(await tx.unsafe(query))];
+        });
+
+      expect(await asReader(`SELECT record, totals FROM ${schema}_viewer.executions`)).toEqual([{ record: execution(id), totals }]);
+      expect(await asReader(`SELECT execution_id, summary FROM ${schema}_viewer.execution_summaries`)).toEqual([{ execution_id: id, summary: { note: "saved" } }]);
+      expect(await asReader(`SELECT record FROM ${schema}_viewer.container_runs`)).toEqual([{ record: containerRun(id, 1, 1) }]);
+      expect(await asReader(`SELECT * FROM ${schema}.thunderjar_executions`).catch((e: Error) => e.message)).toContain("permission denied");
+    } finally {
+      await admin.unsafe(`DROP SCHEMA IF EXISTS ${schema}, ${schema}_viewer CASCADE`);
+      await admin.unsafe(`DROP ROLE IF EXISTS ${reader}`);
+      await admin.close();
+    }
+  });
+
   test("setupPostgres creates the tables in a schema that exists, as a role that owns it but may not create schemas", async () => {
     const schema = `tj_test_${crypto.randomUUID().replaceAll("-", "")}`;
     schemas.push(schema);
     const admin = new SQL(POSTGRES_URL!);
     await admin.unsafe(`CREATE ROLE ${schema} LOGIN PASSWORD 'owner'`);
     await admin.unsafe(`CREATE SCHEMA ${schema} AUTHORIZATION ${schema}`);
+    // Its viewer schema too, which migration 2 can't create as the connecting role.
+    await admin.unsafe(`CREATE SCHEMA ${schema}_viewer AUTHORIZATION ${schema}`);
     const owner = new URL(POSTGRES_URL!);
     owner.username = schema;
     owner.password = "owner";
@@ -255,9 +292,9 @@ describe.skipIf(!POSTGRES_URL)("postgresStore", () => {
     try {
       expect(await setupPostgres(owner.toString(), schema).then(() => "set up", (error: Error) => error.message)).toBe("set up");
       const [{ tables }] = await admin`SELECT count(*)::int AS tables FROM information_schema.tables WHERE table_schema = ${schema}`;
-      expect(tables).toBe(3);
+      expect(tables).toBe(4);
     } finally {
-      await admin.unsafe(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+      await admin.unsafe(`DROP SCHEMA IF EXISTS ${schema}, ${schema}_viewer CASCADE`);
       await admin.unsafe(`DROP ROLE ${schema}`);
       await admin.close();
     }
@@ -300,7 +337,9 @@ describe.skipIf(!POSTGRES_URL)("postgresStore", () => {
     const id = "01kfa1bgz0aaaaaaaaaaaaaaaa";
     await postgresStore(POSTGRES_URL!, "test db", { schema }).recordExecution(execution(id));
     const admin = new SQL(POSTGRES_URL!);
-    await admin.unsafe(`DROP TABLE "${schema}".thunderjar_migrations`);
+    // As it was before migrations: only the first migration's tables.
+    await admin.unsafe(`DROP TABLE "${schema}".thunderjar_migrations, "${schema}".thunderjar_execution_summaries CASCADE`);
+    await admin.unsafe(`DROP SCHEMA "${schema}_viewer" CASCADE`);
     expect(await postgresStore(POSTGRES_URL!, "test db", { schema, retryDelaysMs: [] }).check().catch(errorOf)).toMatchObject({ message: expect.stringContaining("before migrations") });
 
     await setupPostgres(POSTGRES_URL!, schema);

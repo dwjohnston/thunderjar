@@ -67,6 +67,24 @@ describe(runManifest, () => {
     expect(await deps.runStore.containerRunsOf("01exec")).toHaveLength(4);
   });
 
+  test("saves the summary as each container run is recorded, then once more when the execution ends", async () => {
+    const deps = fakes();
+    const { resolved, manifest } = planned({ permutationCount: 2, iterations: 2 });
+    const saved: { status: string; iterations: number }[] = [];
+    const record = deps.runStore.recordSummary.bind(deps.runStore);
+    deps.runStore.recordSummary = async (executionId, summary) => {
+      const { execution, permutations } = summary.summary;
+      saved.push({ status: execution.status, iterations: permutations.reduce((n, p) => n + p.iterations, 0) });
+      return record(executionId, summary);
+    };
+
+    await runManifest(manifest, resolved, deps);
+
+    expect(saved.filter(({ status }) => status === "running").map(({ iterations }) => iterations)).toEqual([1, 2, 3, 4]);
+    expect(saved.at(-1)).toEqual({ status: "complete", iterations: 4 });
+    expect(deps.runStore.summaries.get("01exec")?.totals.runs).toBe(4);
+  });
+
   test("every run is queued in the state before any starts", async () => {
     const deps = fakes();
     const { resolved, manifest } = planned({ permutationCount: 2 });

@@ -15,6 +15,7 @@ export {
   type RunDataStore,
   RunDataStoreError,
   type RunKey,
+  type SavedSummary,
   setupPostgres,
   sqliteStore,
   storeFileIn,
