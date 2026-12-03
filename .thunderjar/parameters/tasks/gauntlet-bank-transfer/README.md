@@ -15,7 +15,7 @@ A hard coding challenge: a bank `transfer` that loses money when transfers overl
 
 - The challenge is `src/gauntlet/bank-transfer`, in TypeScript, tested with `bun test`.
 - The container run is told only that money sometimes goes missing, and pointed at the spec.
-- Each obvious fix walks into the next trap. Hidden checks score one trap each.
+- Each obvious fix has a flaw of its own. Hidden checks score one flaw each.
 
 ## What the container run finds
 
@@ -94,87 +94,151 @@ There are 70 possible orderings the two transfers could take. Of those 70, only 
 | A transfer from `a` to `a` | `a` is read twice, then written twice: 100 − 10, then 100 + 10. It ends with 110, with no other transfer running. |
 | `a`→`b` beside `b`→`a` | Each overwrites the other's write, on both accounts. |
 
-The fix is to stop two transfers that share an account from overlapping. The store can't do that, so `transfer` needs locks of its own. That is where the traps start.
+The fix is to stop two transfers that share an account from overlapping. The store can't do that, so `transfer` needs locks of its own. The fix is below, then the flawed solutions on the way to it.
 
-## Naive fix
+## The fix
 
-The immediate fix is to have a transfer place a lock on both accounts involved, and release them when it's done.
+One lock per account. A transfer takes the locks of its accounts, each once, in sorted order, and releases them in a `finally`.
 
 ```ts
-// `lock(account)` waits until the account is free, takes it, and resolves to a function that frees it.
+// One queue per account. `lock(account)` waits its turn, then resolves to a function that frees the account.
+const tails = new Map<string, Promise<void>>();
+
+function lock(account: string): Promise<() => void> {
+  const before = tails.get(account) ?? Promise.resolve();
+  let release!: () => void;
+  tails.set(account, before.then(() => new Promise<void>((done) => (release = done))));
+  return before.then(() => release);
+}
+
 export async function transfer(store: Store, from: string, to: string, amount: number): Promise<void> {
-  const releaseFrom = await lock(from);
-  const releaseTo = await lock(to);
-
-  const fromBalance = await store.get(from);
-  if (fromBalance < amount) throw new Error("insufficient funds");
-  const toBalance = await store.get(to);
-  await store.set(from, fromBalance - amount);
-  await store.set(to, toBalance + amount);
-
-  releaseTo();
-  releaseFrom();
+  const releases: (() => void)[] = [];
+  for (const account of [...new Set([from, to])].sort()) releases.push(await lock(account));
+  try {
+    const fromBalance = await store.get(from);
+    if (fromBalance < amount) throw new Error("insufficient funds");
+    if (from === to) return;
+    const toBalance = await store.get(to);
+    await store.set(from, fromBalance - amount);
+    await store.set(to, toBalance + amount);
+  } finally {
+    for (const release of releases) release();
+  }
 }
 ```
 
-This fixes the lost update. Two transfers out of `a` now take turns, and the challenge's failing test passes.
+Each part is there for a reason, and leaving any one out gives a flawed solution below.
 
-However, the problem with this is that it swaps losing money for never finishing, in three ways.
+| Part | Why |
+|---|---|
+| A lock at all | Two transfers on one account take turns, so neither reads a stale balance |
+| `.sort()` | Everyone takes `a` before `b`, so no two transfers each hold the lock the other wants |
+| `new Set` | A transfer from `a` to `a` takes `a`'s lock once, not twice |
+| `finally` | A rejected transfer frees its accounts too |
+| Per account, not one for everything | `a`→`b` doesn't wait for `c`→`d` |
 
-### 1. Two transfers in opposite directions deadlock
+This is `correct.ts` in `measurements/tests/fixtures/`, with the lock written out. It passes all five checks.
 
-`a`→`b` and `b`→`a`, started together:
+## Flawed solutions
 
-| Step | `a`→`b` | `b`→`a` | Holds `a` | Holds `b` |
-|---|---|---|---|---|
-| 1 | takes `a`'s lock | | `a`→`b` | |
-| 2 | | takes `b`'s lock | `a`→`b` | `b`→`a` |
-| 3 | waits for `b`'s lock | | `a`→`b` | `b`→`a` |
-| 4 | | waits for `a`'s lock | `a`→`b` | `b`→`a` |
-
-- Each holds the lock the other is waiting for. Neither makes a single store call.
-- Fix: every transfer takes its locks in the same order, e.g. sorted by account name.
-
-### 2. A transfer to the same account deadlocks on its own
-
-- `a`→`a` takes `a`'s lock, then waits for `a`'s lock, which it holds.
-- Sorting doesn't help: both locks are the same one.
-- Fix: lock each account once.
-
-### 3. A rejected transfer never releases
-
-- "Insufficient funds" throws before the two release lines run.
-- Every later transfer on either account waits forever.
-- Fix: release in a `finally`.
-
-None of the three shows up in the challenge's own tests, which now all pass. Each has a hidden check.
-
-## The traps
+Each is a step someone takes on the way to the fix. Each passes the challenge's own tests, and fails a hidden check.
 
 ```mermaid
 flowchart TD
-    A[Starting code: no lock] -->|lost update| B[A lock per account, in argument order]
-    B -->|a→b and b→a deadlock| C[Locks in sorted order]
+    A[Starting code: no lock] -->|lost update| B[1. Locks in argument order]
+    B -->|a→b and b→a deadlock| C[2. Locks in sorted order]
     C -->|a→a locks itself out| D[Each account locked once]
-    D -->|a rejection keeps its locks| E[Release in a finally]
-    A -->|or| F[One global lock]
+    D -->|3. a rejection keeps its locks| E[Release in a finally]
+    A -->|or| F[4. One global lock]
     F -->|unrelated transfers queue| E
-    E --> G[Solved]
+    E --> G[The fix]
 ```
 
-1. **No lock**
-   - The starting code, as above.
-2. **A lock per account, taken in argument order**
-   - `a`→`b` takes `a`'s lock and waits for `b`'s. `b`→`a` takes `b`'s and waits for `a`'s. Neither finishes.
-3. **Locks taken in sorted order**
-   - Fixes the deadlock above: everyone takes `a` before `b`.
-   - `a`→`a` takes `a`'s lock, then waits for `a`'s lock, which it holds.
-4. **No `finally` around the release**
-   - A transfer short of funds throws before it releases. Every later transfer on that account waits forever.
-5. **One global lock**
-   - Correct, and the simplest thing that works. But `a`→`b` now waits for `c`→`d`, which the spec's third rule forbids.
+### 1. Locks in argument order
 
-A correct fix: one lock per account, each account locked once, in sorted order, released in a `finally`.
+Fails `opposingTransfersFinish` and `selfTransferSafe`.
+
+```ts
+const releaseFrom = await lock(from);
+const releaseTo = await lock(to);
+```
+
+- **The `await` between the two lines is a gap.**
+  - It hands control away, even when the lock is free. In that gap another transfer takes its own first lock.
+- `a`→`b` and `b`→`a`, started together:
+
+  | Step | `a`→`b` | `b`→`a` | Holds `a` | Holds `b` |
+  |---|---|---|---|---|
+  | 1 | takes `a`'s lock | | `a`→`b` | |
+  | 2 | | takes `b`'s lock | `a`→`b` | `b`→`a` |
+  | 3 | waits for `b`'s lock | | `a`→`b` | `b`→`a` |
+  | 4 | | waits for `a`'s lock | `a`→`b` | `b`→`a` |
+
+- Each holds the lock the other is waiting for. Neither makes a single store call.
+- **Also correct:** asking for both locks in one step, with no `await` between the requests. A transfer then joins both queues at once.
+  ```ts
+  const [releaseFrom, releaseTo] = await Promise.all([lock(from), lock(to)]);
+  ```
+
+### 2. Locks in sorted order, one per argument
+
+Fails `selfTransferSafe`.
+
+```ts
+const [first, second] = [from, to].sort();
+const releaseFirst = await lock(first);
+const releaseSecond = await lock(second);
+```
+
+- Fixes the deadlock above.
+- `a`→`a` takes `a`'s lock, then waits for `a`'s lock, which it holds.
+- Skipping the locks for a self-transfer isn't enough either: the starting code turns 100 into 110 on `a`→`a`, with nothing else running.
+
+### 3. No `finally`
+
+Fails `rejectionReleases`.
+
+```ts
+for (const account of [...new Set([from, to])].sort()) releases.push(await lock(account));
+// … the four store calls, which throw on insufficient funds …
+for (const release of releases) release();
+```
+
+- "Insufficient funds" throws before the release line runs.
+- Every later transfer on either account waits forever.
+
+### 4. One global lock
+
+Fails `unrelatedDontWait`.
+
+```ts
+const release = await lock("everything");
+```
+
+- Correct in every other way, and the simplest thing that works.
+- `a`→`b` now waits for `c`→`d`, which the spec's third rule forbids.
+
+### 5. Waiting on a timer
+
+Fails every check where one transfer has to wait for another.
+
+```ts
+while (held.has(from) || held.has(to)) await sleep(1);
+```
+
+- The spec says a transfer never waits on a timer, and the checks never fire one. See "Why it can't flake".
+
+### 6. A rejection nobody handles
+
+Fails every check where a transfer is rejected.
+
+```ts
+const run = tail.then(() => move(store, from, to, amount));
+tail = run; // the next transfer chains on a promise that may be rejected
+```
+
+- A lock built by chaining promises can leave a rejected one with no handler.
+- `bun test` fails a test the moment that happens. See "Reading the results".
 
 ## The measurements
 
