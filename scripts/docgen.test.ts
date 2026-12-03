@@ -55,7 +55,7 @@ describe("renderDocs", () => {
       ]),
     ).toBe(
       "## declareConfig\n\nWhere.\n\n" +
-        "### build\n\n**Type:** `{ ssh?: boolean }`<br>\n**Default:** `{}`\n\nSecrets.\n",
+        '---\n\n<div class="api-option">\n\n### build\n\n**Type:** `{ ssh?: boolean }`<br>\n**Default:** `{}`\n\nSecrets.\n\n</div>\n',
     );
   });
 

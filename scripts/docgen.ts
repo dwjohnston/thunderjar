@@ -57,11 +57,13 @@ function code(text: string): string {
   return text.includes("`") ? `\`\` ${text} \`\`` : `\`${text}\``;
 }
 
-/** The entries as Markdown: a `##` per heading, a `###` per option. */
+/** The entries as Markdown: a `##` per heading, a `###` per option, each option after a `---`. */
 export function renderDocs(entries: DocsEntry[]): string {
   const out: string[] = [];
   for (const entry of entries) {
     const heading = entry.kind === "heading";
+    // Each option sits after a rule, in a smaller font: see .api-option in theme/custom.css.
+    if (!heading) out.push("---", "", '<div class="api-option">', "");
     out.push(`${heading ? "##" : "###"} ${entry.name ?? "(unnamed)"}`, "");
     const meta = [
       entry.type && `**Type:** ${code(entry.type)}`,
@@ -69,6 +71,7 @@ export function renderDocs(entries: DocsEntry[]): string {
     ].filter(Boolean);
     if (meta.length) out.push(meta.join("<br>\n"), "");
     if (entry.description) out.push(entry.description, "");
+    if (!heading) out.push("</div>", "");
   }
   return out.join("\n").trimEnd() + "\n";
 }

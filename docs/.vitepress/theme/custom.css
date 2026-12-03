@@ -1,0 +1,8 @@
+/* The declaration reference's options, from scripts/docgen.ts. */
+.vp-doc .api-option {
+  font-size: 0.875em;
+}
+.vp-doc .api-option h3 {
+  margin-top: 0;
+  padding-top: 0;
+}
