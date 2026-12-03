@@ -19,10 +19,11 @@
 // Copilot's JSON lines leave out its token events, so the run script also has it write its usage
 // statistics to a file, and appends them to the result file as one more line:
 // {"type":"thunderjar.usage","data":<the usage file>}.
-import { declareHarness, type HarnessDeclaration, type HarnessModels, type ModelTokenCosts, type SkillsInvokedCollector, type TokenCosts, type ToolCall, type ToolCallsCollector } from "../../../api/declarations.ts";
+import type { Copilot } from "./copilot.humans.ts";
+import { declareHarness, type HarnessModels, type ModelTokenCosts, type SkillsInvokedCollector, type TokenCosts, type ToolCall, type ToolCallsCollector } from "../../../api/declarations.ts";
 import { toolCallOf, type ToolShape } from "../../../api/toolCalls.ts";
 import { writeModel, writeRunScript } from "../../../api/files.ts";
-import { COMMAND_PATHS, type CommandContext, type CommandPaths, type CommandProvider, envAssignments, envRef, type HelperOptions, type WireApi, withoutV1 } from "../../../api/harnessOptions.ts";
+import { COMMAND_PATHS, type CommandContext, type CommandPaths, type CommandProvider, envAssignments, envRef, type WireApi, withoutV1 } from "../../../api/harnessOptions.ts";
 import { jsonLines, tokenCount } from "../../../api/jsonLines.ts";
 
 type Event = { type?: unknown; agentId?: unknown; data?: Record<string, unknown> };
@@ -131,8 +132,7 @@ export const COPILOT_MODELS: HarnessModels = {
   "gpt-5.5": [],
 };
 
-/** What `copilot` gets. */
-export type CopilotOptions = HelperOptions;
+export type { CopilotOptions } from "./copilot.humans.ts";
 
 /**
  * The variables that put Copilot in BYOK mode on `provider`, which skips GitHub auth and Copilot's
@@ -177,37 +177,7 @@ const withUsage = (command: string, { usage, result }: CommandPaths) =>
   `[ -f ${usage} ] && printf '{"type":"${COPILOT_USAGE_TYPE}","data":%s}\\n' "$(tr -d '\\n' < ${usage})" >> ${result}; ` +
   `exit $code`;
 
-/**
- * @docs
- * @kind preset
- * @name copilot
- * @section declareHarness
- * @description
- * A complete harness declaration for GitHub Copilot CLI.
- *
- * It needs `COPILOT_GITHUB_TOKEN`, a GitHub token with Copilot access.
- *
- * ```ts
- * // harnessModels/copilot-1.0.105/index.ts
- * export default declareHarness(copilot({ version: "1.0.105" }));
- * ```
- *
- * Alternative providers can be used:
- *
- * ```ts
- * export default declareHarness(
- *   copilot({
- *     version: "1.0.105",
- *     provider: OPENROUTER,
- *     models: {
- *       "openai/gpt-5.5": [{ wireApi: { values: ["responses", "chat"] } }],
- *       "anthropic/claude-haiku-5.5": [],
- *     },
- *   }),
- * );
- * ```
- */
-export function copilot({ version, models = COPILOT_MODELS, provider, command = COPILOT_COMMAND, requiredEnv }: CopilotOptions): HarnessDeclaration<undefined, undefined> {
+export const copilot: Copilot = ({ version, models = COPILOT_MODELS, provider, command = COPILOT_COMMAND, requiredEnv }) => {
   return declareHarness({
     version,
     models,
@@ -228,4 +198,4 @@ export function copilot({ version, models = COPILOT_MODELS, provider, command = 
     collectToolCalls: collectCopilotToolCalls,
     requiredEnv: requiredEnv ?? (provider ? [provider.apiKeyEnv] : ["COPILOT_GITHUB_TOKEN"]),
   });
-}
+};

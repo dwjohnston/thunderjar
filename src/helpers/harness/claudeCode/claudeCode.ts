@@ -8,10 +8,11 @@
 //
 // `modelUsage` is read, not the flat `usage`: `usage` counts only the top-level agent loop, so it
 // leaves out what sub-agents spent. Its keys are camelCase, where `usage`'s are snake_case.
-import { declareHarness, type HarnessDeclaration, type HarnessModels, type ModelTokenCosts, type SkillsInvokedCollector, type TokenCosts, type ToolCall, type ToolCallsCollector } from "../../../api/declarations.ts";
+import type { ClaudeCode } from "./claudeCode.humans.ts";
+import { declareHarness, type HarnessModels, type ModelTokenCosts, type SkillsInvokedCollector, type TokenCosts, type ToolCall, type ToolCallsCollector } from "../../../api/declarations.ts";
 import { toolCallOf, type ToolShape } from "../../../api/toolCalls.ts";
 import { writeModel, writeRunScript } from "../../../api/files.ts";
-import { COMMAND_PATHS, type CommandContext, type CommandProvider, envAssignments, envRef, type EnvRef, type HelperOptions } from "../../../api/harnessOptions.ts";
+import { COMMAND_PATHS, type CommandContext, type CommandProvider, envAssignments, envRef, type EnvRef } from "../../../api/harnessOptions.ts";
 
 type ModelUsage = {
   inputTokens?: unknown;
@@ -203,7 +204,7 @@ export const CLAUDE_CODE_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as 
  * `CLAUDE_CODE_COMMAND` by default, and `models` `CLAUDE_CODE_MODELS`. A `provider` must speak
  * Anthropic's Messages API.
  */
-export type ClaudeCodeOptions = HelperOptions;
+export type { ClaudeCodeOptions } from "./claudeCode.humans.ts";
 
 /**
  * The command that runs Claude Code: the prompt and model read from their files, so quotes and
@@ -231,37 +232,7 @@ const providerEnv = (provider: CommandProvider): Record<string, string | EnvRef>
     ? { ANTHROPIC_BASE_URL: provider.baseUrl, ANTHROPIC_API_KEY: envRef(provider.apiKeyEnv) }
     : { ANTHROPIC_BASE_URL: provider.baseUrl, ANTHROPIC_AUTH_TOKEN: envRef(provider.apiKeyEnv), ANTHROPIC_API_KEY: "" };
 
-/**
- * @docs
- * @kind preset
- * @name claudeCode
- * @section declareHarness
- * @description
- * A complete harness declaration for Claude Code.
- *
- * It needs `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`.
- *
- * ```ts
- * // harnessModels/claude-code-2.1.311/index.ts
- * export default declareHarness(claudeCode({ version: "2.1.311" }));
- * ```
- *
- * Alternative providers can be used:
- *
- * ```ts
- * export default declareHarness(
- *   claudeCode({
- *     version: "2.1.311",
- *     provider: OPENROUTER,
- *     models: {
- *       "anthropic/claude-opus-5.5": [{ effort: { values: ["low", "high"] } }, { thinkingTokens: { values: [8000, 32000] } }],
- *     },
- *     command: (ctx) => `MAX_THINKING_TOKENS=${ctx.model.thinkingTokens} ${CLAUDE_CODE_COMMAND(ctx)}`,
- *   }),
- * );
- * ```
- */
-export function claudeCode({ version, models = CLAUDE_CODE_MODELS, command = CLAUDE_CODE_COMMAND, provider, requiredEnv }: ClaudeCodeOptions): HarnessDeclaration<undefined, undefined> {
+export const claudeCode: ClaudeCode = ({ version, models = CLAUDE_CODE_MODELS, command = CLAUDE_CODE_COMMAND, provider, requiredEnv }) => {
   const commandProvider: CommandProvider | undefined = provider && { baseUrl: anthropicBaseUrl(provider.baseUrl), apiKeyEnv: provider.apiKeyEnv, ...(provider.api && { api: provider.api }), wireApi: "anthropic" };
   return declareHarness({
     version,
@@ -280,4 +251,4 @@ export function claudeCode({ version, models = CLAUDE_CODE_MODELS, command = CLA
     collectToolCalls: collectClaudeCodeToolCalls,
     requiredEnv: requiredEnv ?? (provider ? [provider.apiKeyEnv] : [{ oneOf: ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"] }]),
   });
-}
+};
