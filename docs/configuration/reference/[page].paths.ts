@@ -21,6 +21,7 @@ import { declareTestCase } from "thunderjar";
 // One page per kind of parameter, each with the sections of the reference that declare it. Tasks'
 // pages are in tasks/.
 const PAGES: { page: string; title: string; sections: string[] }[] = [
+  { page: "shared-options", title: "Shared parameter options", sections: ["Shared parameter options"] },
   { page: "base-image", title: "Base image", sections: ["declareBaseImage"] },
   { page: "code-state", title: "Code state", sections: ["declareCodeState"] },
   { page: "prompt-set", title: "Prompt set", sections: ["declarePromptSet"] },

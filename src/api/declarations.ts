@@ -157,8 +157,7 @@ export type BaseImageDeclaration<C = unknown, R = unknown> = Applies<C, ApplyPar
    * });
    * ```
    *
-   * They go into the agent's `docker run` as they are, after the variables passed by name and
-   * before the image:
+   * would execute as: 
    *
    * ```bash
    * docker run --name <container> --pull <policy> \
@@ -168,10 +167,6 @@ export type BaseImageDeclaration<C = unknown, R = unknown> = Applies<C, ApplyPar
    *   --entrypoint sh <prerun image> -c 'sh /thunderjar/thunderjar-run.sh'
    * ```
    *
-   * Thunderjar's own `-e NAME=value` variables come after them, so win over any `runOptions` sets.
-   *
-   * Some hosts forbid what no option can allow. Ubuntu 23.10 and later stop unconfined processes
-   * making user namespaces until `sysctl kernel.apparmor_restrict_unprivileged_userns=0`.
    */
   runOptions?: string[];
 };
@@ -186,7 +181,7 @@ export function declareBaseImage<C = undefined, R extends ResolvedOf = undefined
  * @name declareCodeState
  * @file parameters/codeStates/<name>/index.ts
  * @description
- * What is in `/workspace` when the agent starts. Takes only the shared options.
+ * What is in `/workspace` when the agent starts. Takes only the [shared options](/configuration/reference/shared-options).
  *
  * ```ts
  * export default declareCodeState({
@@ -208,7 +203,7 @@ export function declareCodeState<C = undefined, R extends ResolvedOf = undefined
  * @name declarePromptSet
  * @file parameters/promptSets/<name>/index.ts
  * @description
- * The `AGENTS.md`, skills and other prompt files the agent sees. Takes only the shared options.
+ * The `AGENTS.md`, skills and other prompt files the agent sees. Takes only the [shared options](/configuration/reference/shared-options).
  *
  * ```ts
  * export default declarePromptSet({
@@ -239,7 +234,7 @@ export type HarnessApplyCtx = ApplyParameterCtx & {
  * @name declareHarness
  * @file parameters/harnessModels/<harness>/index.ts
  * @description
- * How to install and run an agent. Takes the shared options too.
+ * How to install and run an agent. Takes the [shared options](/configuration/reference/shared-options) too.
  */
 export type HarnessDeclaration<C = unknown, R = unknown> = Applies<C, HarnessApplyCtx, R> & {
   /**
@@ -434,7 +429,7 @@ export type TokenCostCollector = (raw: string, ctx: { version: string; modelId: 
  * @file parameters/tasks/<task>/initial-prompts/<name>.ts
  * @description
  * What the agent is asked. Its fragment writes the prompt to `/thunderjar/prompt.txt`, for the
- * harness's run script to read. Takes the shared options too, but `applyParameter` gets no
+ * harness's run script to read. Takes the [shared options](/configuration/reference/shared-options) too, but `applyParameter` gets no
  * `ctx.dir`.
  *
  * ```ts

@@ -48,6 +48,7 @@ export default defineConfig({
             text: "Declaration reference",
             collapsed: false,
             items: [
+              { text: "Shared parameter options", link: "/configuration/reference/shared-options" },
               { text: "Base image", link: "/configuration/reference/base-image" },
               { text: "Code state", link: "/configuration/reference/code-state" },
               { text: "Prompt set", link: "/configuration/reference/prompt-set" },
