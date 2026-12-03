@@ -48,9 +48,21 @@ RUN cd /workspace && git add -A && git commit --quiet -m "Thunderjar: apply prom
 });
 ```
 
+## All the prompt files of another commit
+
+To compare the instructions as they are at two refs, use `promptSetGitCheckout`. It takes every `AGENTS.md` and `CLAUDE.md`, the `.claude/`, `.agents/` and `.opencode/` folders, and Copilot's files in `.github/` from the ref, in place of the code state's own.
+
+```ts
+import { declarePromptSet, promptSetGitCheckout } from "thunderjar";
+
+export default declarePromptSet(
+  promptSetGitCheckout({ repo: "https://github.com/acme/cli.git", tag: "thunderjar/promptset/skills-v2" }),
+);
+```
+
 ## Files from a tag
 
-For instructions that already live in the repo, at another commit. Name the tag `thunderjar/promptset/<promptset-name>`. Look the tag up in `resolve`: see the one rule in tj-general.
+For some of the files of another commit, e.g. one folder. Name the tag `thunderjar/promptset/<promptset-name>`. Look the tag up in `resolve`: see the one rule in tj-general.
 
 ```ts
 import { declarePromptSet } from "thunderjar";
