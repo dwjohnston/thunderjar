@@ -83,7 +83,11 @@ const packageManager = ref<keyof typeof installCommands>("npm");
 <span class="c"># Assumes Docker, and ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN</span>
 <span class="k">$</span> {{ installCommands[packageManager][2] }}</pre></div>
         </div>
-        <a class="cta" :href="withBase('/getting-started')">Documentation →</a>
+        <div class="ctas">
+          <a class="cta" :href="withBase('/getting-started')">Documentation →</a>
+          <!-- The viewer is a separate static build (scripts/build-viewer.ts), not a VitePress page. -->
+          <a class="cta cta-alt" :href="withBase('/viewer/')" target="_self">See live results →</a>
+        </div>
       </div>
 
       <div class="demo">
@@ -574,6 +578,21 @@ th.num {
 
 .install-cmd {
   padding: 12px 18px;
+}
+
+.ctas {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
+}
+
+.cta-alt {
+  background: transparent;
+  color: var(--accent);
+  border: 2px solid var(--accent);
+  padding: 12px 28px;
+  box-shadow: none;
 }
 
 .cta:hover {
