@@ -33,9 +33,9 @@ export type HelperOptions<M = HarnessModels, S = Record<string, SettingValue>> =
    * read the prompt and model from their files and write the result file, e.g. for Claude Code:
    *
    * ```ts
-   * command: ({ paths }) =>
-   *   `MAX_THINKING_TOKENS=8000 claude -p "$(cat ${paths.prompt})" --model "$(cat ${paths.model})"` +
-   *   ` --output-format json --dangerously-skip-permissions > ${paths.result}`,
+   * command: (ctx) =>
+   *   `MAX_THINKING_TOKENS=8000 claude -p "$(cat ${ctx.paths.prompt})" --model "$(cat ${ctx.paths.model})"` +
+   *   ` --output-format json --dangerously-skip-permissions > ${ctx.paths.result}`,
    * ```
    */
   command?: (ctx: CommandContext<S>) => string;
@@ -52,7 +52,7 @@ export type HelperOptions<M = HarnessModels, S = Record<string, SettingValue>> =
 } & ProviderAndModels<M>;
 
 /**
- * A helper's `provider` and `models`: with no provider, the agent's own, and `models` defaults to
+ * A helper's `provider` and `models`: with no provider, the harnesses's own, and `models` defaults to
  * its own IDs. With one, `models` is required, as the defaults wouldn't be the provider's IDs.
  */
 export type ProviderAndModels<M = HarnessModels> =
