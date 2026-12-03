@@ -84,9 +84,9 @@ const packageManager = ref<keyof typeof installCommands>("npm");
 <span class="k">$</span> {{ installCommands[packageManager][2] }}</pre></div>
         </div>
         <div class="ctas">
-          <a class="cta" :href="withBase('/getting-started')">Documentation →</a>
           <!-- The viewer is a separate static build (scripts/build-viewer.ts), not a VitePress page. -->
-          <a class="cta cta-alt" :href="withBase('/viewer/')" target="_self">See live results →</a>
+          <a class="cta cta-alt" :href="withBase('/viewer/')" target="_self">See live results</a>
+          <a class="cta" :href="withBase('/getting-started')">Documentation →</a>
         </div>
       </div>
 
