@@ -44,6 +44,8 @@ import { declareTestCase } from "thunderjar";
 
 `test-cases/gauntlet-*.ts` set agents the challenges in `src/gauntlet/`, in this repository with its everyday AGENTS.md and skills. Their code state, `thunderjar-gauntlet`, pins the commit that added the challenges, from before their tasks were added here, so the agent can't read the measurements.
 
+A challenge added later has a code state of its own, pinned the same way, e.g. `thunderjar-gauntlet-bank-transfer` for `gauntlet-bank-transfer`.
+
 Run one remotely, from the repository root, with the CLI from source:
 
 ```sh
