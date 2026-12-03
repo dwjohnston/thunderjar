@@ -6,6 +6,7 @@
 // isn't enough: docs-data.ts reads declarations.ts as text, so bun never sees it as a dependency.
 //
 //   bun scripts/docs-data-watch.ts
+// oxlint-disable-next-line no-restricted-imports -- Bun has no file watcher of its own: node:fs is how it watches.
 import { watch } from "node:fs";
 
 const ROOT = Bun.fileURLToPath(new URL("..", import.meta.url));
