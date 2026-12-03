@@ -28,9 +28,7 @@ export type HelperOptions<M = HarnessModels, S = Record<string, SettingValue>> =
    * @type {(ctx: CommandContext) => string}
    * @default the helper's own
    * @description
-   * The command the run script runs, given the model ID and its settings, the version, the files to
-   * read and write, and the provider. It's written into the image as the run script, which must
-   * read the prompt and model from their files and write the result file, e.g. for Claude Code:
+   * The command the run script runs. The model, and other settings are provided by the `ctx` object. 
    *
    * ```ts
    * command: (ctx) =>
@@ -45,15 +43,14 @@ export type HelperOptions<M = HarnessModels, S = Record<string, SettingValue>> =
    * @type {(string | { oneOf: string[] })[]}
    * @default the provider's key, or the agent's own
    * @description
-   * The environment variables the harness needs, as `declareHarness`'s `requiredEnv`: each by name,
-   * or `{ oneOf: [...] }` for any one of several.
+   * The environment variables the harness needs.
    */
   requiredEnv?: RequiredEnv[];
 } & ProviderAndModels<M>;
 
 /**
- * A helper's `provider` and `models`: with no provider, the harnesses's own, and `models` defaults to
- * its own IDs. With one, `models` is required, as the defaults wouldn't be the provider's IDs.
+ * An alternative provider for this harness. See the docs' Providers page,
+ * /configuration/reference/harness-models/providers.
  */
 export type ProviderAndModels<M = HarnessModels> =
   | {
@@ -71,7 +68,7 @@ export type ProviderAndModels<M = HarnessModels> =
      * @description
      * Another model provider, e.g. `OPENROUTER` or `ANTHROPIC`, both exported by `thunderjar`: its
      * API's address, and the environment variable that holds its key. The agent then needs only
-     * that key.
+     * that key. See [Providers](/configuration/reference/harness-models/providers).
      */
     provider: Provider;
     /**
