@@ -9,6 +9,7 @@
  * Humans: add your notes here
  */
 import { type Instrument, show } from "../instrument.ts";
+import type { ToolCalledConfig, ToolCalledValue } from "./toolCalled.humans.ts";
 
 /**
  * How many tool calls the agent made of each of `tools`, as its harness's `collectToolCalls` read
@@ -16,7 +17,7 @@ import { type Instrument, show } from "../instrument.ts";
  * `Read`, and counts the calls with that kind or that name. `skipped`, saying why, when the tool
  * calls can't be read.
  */
-export const toolCalled: Instrument<{ tools: string[] }, Record<string, number>> = {
+export const toolCalled: Instrument<ToolCalledConfig, ToolCalledValue> = {
   version: 1,
   async evaluate({ tools }, ctx) {
     const read = await ctx.toolCalls();

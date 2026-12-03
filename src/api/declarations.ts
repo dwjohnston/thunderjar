@@ -65,8 +65,7 @@ export type Resolved = string | number | boolean | null | Resolved[] | { [key: s
  * @kind heading
  * @name Shared parameter options
  * @description
- * `declareBaseImage`, `declareCodeState`, `declarePromptSet`, `declareHarness` and
- * `declareInitialPrompt` all take these.
+ * Common configuration for all parameters. 
  */
 
 /**
@@ -88,7 +87,9 @@ type Applies<C, Ctx, R> = {
    * @type {C}
    * @default undefined
    * @description
-   * Values passed to `resolve` and `applyParameter`, as written.
+   * Arbitrary values, passed to `resolve` and `applyParameter`, as written.
+   * 
+   * This value is purely for developer ergonomics, so it can be easily referenced by the `resolve` and `applyParameter` functions.
    */
   config?: C;
   /**
@@ -96,9 +97,9 @@ type Applies<C, Ctx, R> = {
    * @name resolve
    * @type {(config: C, ctx: { exec(command: string): Promise<string> }) => Resolved | Promise<Resolved>}
    * @description
-   * Looks up what a floating parameter currently means, such as a branch's latest commit. Runs on
-   * the host once per `run`, and must only read. Its result is passed on as
-   * `ctx.resolved`, and recorded with each run.
+   * Runs before the `applyFunction` does. Resolves to any arbitrary value. 
+   * 
+   * Use this to resolve any non-determistic values that the `applyFunction` depends on. The commits that git refs refer for example.
    *
    * ```ts
    * resolve: (config, ctx) => ctx.exec(`git ls-remote ${config.repo} main | cut -f1`),
@@ -148,14 +149,25 @@ export type BaseImageDeclaration<C = unknown, R = unknown> = Applies<C, ApplyPar
    * @type {string[]}
    * @default []
    * @description
-   * More `docker run` options for the agent's containers, for agents that need more of the
-   * kernel than Docker allows by default, e.g. Claude Code's bubblewrap sandbox, which needs user
-   * namespaces: `["--security-opt", "seccomp=unconfined", "--security-opt", "apparmor=unconfined"]`.
-   * Each option and value is its own string. Ask for the least you need: `--privileged` works, but
-   * gives the agent the whole machine.
+   * Adds extra options to the `docker run` when the container run executes. 
    *
-   * Some hosts forbid what no option can allow. Ubuntu 23.10 and later stop unconfined processes
-   * making user namespaces until `sysctl kernel.apparmor_restrict_unprivileged_userns=0`.
+   * ```ts
+   * export default declareBaseImage({
+   *   applyParameter: () => `FROM node:20-bookworm`,
+   *   runOptions: ["--memory", "4g", "--cpus", "2"],
+   * });
+   * ```
+   *
+   * would execute as: 
+   *
+   * ```bash
+   * docker run --name <container> --pull <policy> \
+   *   -e ANTHROPIC_API_KEY \
+   *   --memory 4g --cpus 2 \
+   *   -e NAME=value \
+   *   --entrypoint sh <prerun image> -c 'sh /thunderjar/thunderjar-run.sh'
+   * ```
+   *
    */
   runOptions?: string[];
 };
@@ -170,7 +182,7 @@ export function declareBaseImage<C = undefined, R extends ResolvedOf = undefined
  * @name declareCodeState
  * @file parameters/codeStates/<name>/index.ts
  * @description
- * What is in `/workspace` when the agent starts. Takes only the shared options.
+ * What is in `/workspace` when the agent starts. Takes only the [shared options](/configuration/reference/shared-options).
  *
  * ```ts
  * export default declareCodeState({
@@ -192,7 +204,7 @@ export function declareCodeState<C = undefined, R extends ResolvedOf = undefined
  * @name declarePromptSet
  * @file parameters/promptSets/<name>/index.ts
  * @description
- * The `AGENTS.md`, skills and other prompt files the agent sees. Takes only the shared options.
+ * The `AGENTS.md`, skills and other prompt files the agent sees. Takes only the [shared options](/configuration/reference/shared-options).
  *
  * ```ts
  * export default declarePromptSet({
@@ -223,7 +235,52 @@ export type HarnessApplyCtx = ApplyParameterCtx & {
  * @name declareHarness
  * @file parameters/harnessModels/<harness>/index.ts
  * @description
- * How to install and run an agent. Takes the shared options too.
+ * Make a harnessModel pair available. Takes the [shared options](/configuration/reference/shared-options) too.
+ *
+ * For routine use, use the [presets](/configuration/reference/presets/harness-models) to configure this. 
+ * ```ts
+ * import { declareHarness, opencode } from "thunderjar";
+ *
+ * export default declareHarness(opencode({ version: "1.19.5" }));
+ * ```
+ *
+ * If you want to write a custom harness model:
+ *
+ * ```ts
+ * import { declareHarness, writeModel, writeRunScript } from "thunderjar";
+ *
+ * export default declareHarness({
+ *   version: "2.1.311",
+ *   models: {
+ *     "claude-opus-5-5": [],
+ *     "claude-haiku-5-5": [],
+ *   },
+ *   applyParameter: (_config, ctx) =>
+ *     [
+ *       // Install the harness
+ *       `RUN npm install -g @anthropic-ai/claude-code@${ctx.version}`,
+ *        // Create the working directory for thunderjar itself to set some files into
+ *       "RUN mkdir -p /thunderjar && chown -R node:node /workspace /thunderjar",
+ *        // Writes the model id to a text file - the run script will refer to this 
+ *       writeModel(ctx.modelId),
+ * 
+ *       // Write the run script - note it references the model, as well as the prompt
+ *       // Thunderjar runs this script with 
+ *       // `sh /thunderjar/thunderjar-run.sh`
+ *       // This gives us a nice repeatable execution
+ *       // if thunderjar later changes, it doesn't change what 
+ *       // happens in the container 
+ *
+ *       writeRunScript(
+ *         `claude -p "$(cat /thunderjar/prompt.txt)" --model "$(cat /thunderjar/model.txt)"` +
+ *           `${ctx.model.effort === undefined ? "" : ` --effort ${ctx.model.effort}`}` +
+ *           " --output-format json --dangerously-skip-permissions > /thunderjar/result.json",
+ *       ),
+ *       "USER node",
+ *     ].join("\n"),
+ *   requiredEnv: [{ oneOf: ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"] }],
+ * });
+ * ```
  */
 export type HarnessDeclaration<C = unknown, R = unknown> = Applies<C, HarnessApplyCtx, R> & {
   /**
@@ -231,9 +288,9 @@ export type HarnessDeclaration<C = unknown, R = unknown> = Applies<C, HarnessApp
    * @name version
    * @type {string}
    * @description
-   * **Required.** The version of the agent this harness installs, e.g. `"2.1.311"`: `ctx.version` for its
-   * fragment. One harness folder pins one version, so name the folder after it, e.g.
-   * `claude-code-2.1.311/`, and copy the folder to try another.
+   * **Required.** The version of the agent this harness installs, e.g. `"2.1.311"`.
+   * 
+   *  Refer to `ctx.version` to access it in `applyParameter`
    */
   version: string;
   /**
@@ -241,11 +298,50 @@ export type HarnessDeclaration<C = unknown, R = unknown> = Applies<C, HarnessApp
    * @name models
    * @type {Record<string, ModelSetting[]>}
    * @description
-   * The models the agent runs, by their real IDs, each with its settings, one setting per entry. A
-   * fixed setting, e.g. `{ reasoningEffort: "low" }`, adds nothing to the pair's name. A variant
-   * setting, `{ reasoningEffort: { values: ["low", "high"] } }`, adds one required part, e.g.
-   * `opencode-1.19.5/openrouter/openai/gpt-6.1-sol/high`. Several make their cross product, parts in array
-   * order. A test case may only name these. `ctx.model` is the settings, each variant's value chosen.
+   * The keys of this object are the _models_ availabble for this harness. 
+   * 
+   * The array following is a list of _variants_. Use to specify things like effort. 
+   * 
+   * You will get a full cross product for every variant of that model. 
+   * 
+   *
+   * ```ts
+   * // harnessModels/opencode-1.19.5/index.ts
+   * models: {
+   *   // No settings: opencode-1.19.5/openrouter/openai/gpt-6.1-sol
+   *   "openrouter/openai/gpt-6.1-sol": [],
+   *   // A fixed setting: still just opencode-1.19.5/openrouter/anthropic/claude-haiku-5.5
+   *   "openrouter/anthropic/claude-haiku-5.5": [{ reasoningEffort: "low" }],
+   *   // Two variants, crossed: …/claude-opus-5.5/low/8000, …/low/32000, …/high/8000, …/high/32000
+   *   "openrouter/anthropic/claude-opus-5.5": [
+   *     { reasoningEffort: { values: ["low", "high"] } },
+   *     { thinkingTokens: { values: [8000, 32000] } },
+   *   ],
+   * },
+   * ```
+   *
+   * The model and variant become possible string literals in a test case declaration
+   *
+   * ```ts
+   * export default declareTestCase({
+   *   // ...
+   *   harnessModel: [
+   *     "opencode-1.19.5/openrouter/openai/gpt-6.1-sol",
+   *     "opencode-1.19.5/openrouter/anthropic/claude-opus-5.5/high/32000",
+   *   ],
+   * });
+   * ```
+   *
+   * and are passed into the `applyParameter` via `ctx.modelId` and `ctx.model`
+   *
+   * ```ts
+   * applyParameter: (_config, ctx) => {
+   *   // For opencode-1.19.5/openrouter/anthropic/claude-opus-5.5/high/32000:
+   *   // ctx.modelId is "openrouter/anthropic/claude-opus-5.5"
+   *   // ctx.model is { reasoningEffort: "high", thinkingTokens: 32000 }
+   *   return [writeModel(ctx.modelId), writeRunScript(`MAX_THINKING_TOKENS=${ctx.model.thinkingTokens} ...`)].join("\n");
+   * },
+   * ```
    */
   models: HarnessModels;
   /**
@@ -253,12 +349,12 @@ export type HarnessDeclaration<C = unknown, R = unknown> = Applies<C, HarnessApp
    * @name applyParameter
    * @type {(config, ctx: HarnessApplyCtx) => string}
    * @description
-   * **Required.** Installs the agent, and writes `/thunderjar/thunderjar-run.sh`, the script that
-   * runs it, e.g. with `writeRunScript`. The script runs in the image's working directory, reads the
-   * prompt from `/thunderjar/prompt.txt`, and must leave the agent's result at
-   * `/thunderjar/result.json`. `writeModel(ctx.modelId)` puts the model ID at
-   * `/thunderjar/model.txt`, for it to read. `ctx` has `dir`, `version`, `modelId`, and `resolved`,
-   * what `resolve` returned.
+   * **Required.** Dockerfile fragment to needs to install the harness and create `/thunderjar/thunderjar-run.sh`. 
+   * 
+   * 
+   * This script generally should refer to a `/thunderjar/prompt.txt` to recieve the prompt.
+   * 
+   * The script should write results of the run to /thunderjar/result.json
    */
   applyParameter(config: C, ctx: HarnessApplyCtx & { resolved: R }): string;
   /**
@@ -266,8 +362,8 @@ export type HarnessDeclaration<C = unknown, R = unknown> = Applies<C, HarnessApp
    * @name collectReply
    * @type {(raw: string) => string}
    * @description
-   * The agent's final reply, read from the text of its result file, for instruments such as
-   * `replyMatches` to measure. Without it, a run has no reply.
+   * Determine the agent's final reply, by parsing whatever was in the result.json file. Instruments such as
+   * `replyMatches` use this in their measuring measure. 
    */
   collectReply?: (raw: string) => string;
   /**
@@ -275,8 +371,7 @@ export type HarnessDeclaration<C = unknown, R = unknown> = Applies<C, HarnessApp
    * @name collectTokenCosts
    * @type {(raw: string, ctx: { version: string; modelId: string }) => TokenCosts}
    * @description
-   * The run's token costs, read from the text of its result file. A throw is `unparseable`.
-   * Without it, every run's are `notReported`.
+   * Determine the agent's token costs, by parsing whatever was in the result.json file.
    */
   collectTokenCosts?: TokenCostCollector;
   /**
@@ -284,10 +379,7 @@ export type HarnessDeclaration<C = unknown, R = unknown> = Applies<C, HarnessApp
    * @name collectSkillsInvoked
    * @type {(ctx: SkillsInvokedCtx) => Promise<string[]>}
    * @description
-   * The names of the skills the agent invoked, for the `skillInvoked` instrument, read in the
-   * measurement container: from the agent's transcripts, with `ctx.exec` or `ctx.readFile`, or
-   * from `ctx.harnessResult`. A throw makes the skills unavailable. Without it, a run has none
-   * to read, and `skillInvoked` skips it.
+   * This function runs inside the measuring container. Use this to determine what skills were invoked, by, inspecting the run transcripts for example. 
    */
   collectSkillsInvoked?: SkillsInvokedCollector;
   /**
@@ -295,11 +387,7 @@ export type HarnessDeclaration<C = unknown, R = unknown> = Applies<C, HarnessApp
    * @name collectToolCalls
    * @type {(ctx: ToolCallsCtx) => Promise<ToolCall[]>}
    * @description
-   * Every tool call the agent made, sub-agents' too where the harness records them, in order, for
-   * the `toolCalled` and `fileRead` instruments, read in the measurement container as
-   * `collectSkillsInvoked` reads skills. Each `ToolCall` keeps the harness's own name for its
-   * tool, e.g. `Read` or `view`, and has a `kind` every harness shares, e.g. `read`. A throw makes
-   * the tool calls unavailable. Without it, `toolCalled` and `fileRead` skip the run.
+* This function runs inside the measuring container. Use this to determine what tools were invoked, by, inspecting the run transcripts for example. 
    */
   collectToolCalls?: ToolCallsCollector;
   /**
@@ -307,15 +395,7 @@ export type HarnessDeclaration<C = unknown, R = unknown> = Applies<C, HarnessApp
    * @name requiredEnv
    * @type {(string | { oneOf: string[] })[]}
    * @description
-   * The names of the environment variables the agent needs, e.g. its API key. An entry
-   * `{ oneOf: [...] }` needs any one of them, e.g. a subscription token or an API key: the first
-   * that's set is passed, and only that one, and the run's record names it. Each is passed into
-   * this harness's agent containers only, as `docker run -e NAME`, so its value comes from the shell
-   * that runs Thunderjar, and is never on a command line or in a log. Its postrun image doesn't
-   * keep it: when the container is committed, every variable its prerun image doesn't set is
-   * blanked. Its measurement containers, started from the postrun image, are given it the same
-   * way, by name. `run` stops if one is unset. If the agent writes its value into a
-   * file, the postrun image's files are searched for it before it's pushed, and `run` warns.
+   * The names of the environment variables the harness model needs.
    */
   requiredEnv?: RequiredEnv[];
 };
@@ -417,9 +497,9 @@ export type TokenCostCollector = (raw: string, ctx: { version: string; modelId: 
  * @name declareInitialPrompt
  * @file parameters/tasks/<task>/initial-prompts/<name>.ts
  * @description
- * What the agent is asked. Its fragment writes the prompt to `/thunderjar/prompt.txt`, for the
- * harness's run script to read. Takes the shared options too, but `applyParameter` gets no
- * `ctx.dir`.
+ * The initial prompt the agent is given. 
+ * 
+ * Typically this needs to be stored as a file at `/thunderjar/prompt.txt`  on the container. The `writePrompt` fragment helper assists with this. 
  *
  * ```ts
  * export default declareInitialPrompt({
@@ -463,12 +543,7 @@ export type MeasurementResult<T> =
   /** The instrument itself failed. */
   | { outcome: "erroredWhileMeasuring"; error: Error };
 
-/**
- * What an instrument runs against: a measurement container, started from a container run's
- * postrun image, and discarded once the measure is taken. Relative paths, glob patterns and
- * commands resolve in `workdir`. It has the run's variables: its test case's `env`, and, by name,
- * its harness's `requiredEnv` and its test case's `secretEnv`.
- */
+
 export type MeasurementContext = {
   exec(command: string): Promise<{ stdout: string; stderr: string; exitCode: number }>;
   readFile(path: string): Promise<string>;
@@ -497,20 +572,37 @@ export type Reply = { outcome: "collected"; text: string } | { outcome: "unavail
  * @name declareMeasurement
  * @file parameters/tasks/<task>/measurements/<name>.ts
  * @description
- * What is measured after each run. Its instrument runs once per run, and what it returns, the
- * measure, is stored as it is. Each of its `metrics` reads a score from the measure whenever
- * results are read, so a metric can be added, changed or removed without measuring again.
+ * Measuring occurs in a _measurement container_ after the original container run is complete. 
+ * 
+ * Thunderjar comes with several [precanned measuring instruments](/configuration/reference/tasks/instruments)
  *
  * ```ts
  * export default declareMeasurement({
- *   instrument: "bunTestFile",
- *   config: { subject: "**\/isPrime.ts", test: "./isPrime.test.ts" },
- *   metrics: {
- *     // bunTestFile's default score is the pass rate: passed / total, or undefined when total is 0.
- *     passRate: { stat: "mean", better: "higher" },
- *     // Anything else reads the stored { passed, total } with a score.
- *     passed: { score: (v) => v.passed, stat: "mean", better: "higher" },
- *   },
+ *   instrument: "grep",
+ *   config: { glob: "src/**\/*.ts", pattern: "@ts-ignore" },
+ *   metrics: { tsIgnores: { stat: "mean", better: "lower" } },
+ * });
+ * ```
+ *
+ * For fully custom measurements, use the `shell` instrument. It runs any command in the
+ * measurement container, and by default scores whether it exited 0, e.g. whether the tests pass:
+ *
+ * ```ts
+ * export default declareMeasurement({
+ *   instrument: "shell",
+ *   config: { command: "bun test" },
+ *   metrics: { testsPass: { stat: "rate", better: "higher" } },
+ * });
+ * ```
+ *
+ *
+ * A metric can also read what the command printed, its `stdout`, e.g. how many TODOs are left:
+ *
+ * ```ts
+ * export default declareMeasurement({
+ *   instrument: "shell",
+ *   config: { command: "git grep -c TODO -- src | awk -F: '{ n += $2 } END { print n + 0 }'" },
+ *   metrics: { todos: { score: (v) => Number(v.stdout.trim()), stat: "mean", better: "lower" } },
  * });
  * ```
  */
@@ -520,25 +612,8 @@ export type Reply = { outcome: "collected"; text: string } | { outcome: "unavail
  * @name instrument
  * @type {"fileCreated" | "grep" | "bunTestFile" | "replyMatches" | "skillInvoked" | "toolCalled" | "fileRead" | "shell" | "commits" | "filesChanged" | "jsAst"}
  * @description
- * What to measure. Each instrument takes its own `config`, and returns its own value, the measure:
+ * Which instrument to use. Each instrument takes its own `config`, and returns its own value.
  *
- * | Instrument | `config` | Value | Default score |
- * | --- | --- | --- | --- |
- * | `fileCreated` | `{ glob }` | `boolean`: whether the agent left a matching file | the value |
- * | `grep` | `{ glob, pattern }` | `number`: lines across the matching files that match `pattern` | the value |
- * | `bunTestFile` | `{ subject, test }` | `{ passed, total }`: tests passed, of all the tests | the pass rate, `passed / total` |
- * | `replyMatches` | `{ pattern, turn? }` | `boolean`: whether the agent's reply matches `pattern` | the value |
- * | `skillInvoked` | `{ skills }` | `Record<string, boolean>`: for each of `skills`, whether the agent invoked it, as its harness's `collectSkillsInvoked` reads them | none: give each metric a `score`, e.g. `(v) => v.a` |
- * | `toolCalled` | `{ tools }` | `Record<string, number>`: for each of `tools`, a kind such as `shell` or a harness's own tool name such as `Read`, how many calls the agent made of it, as its harness's `collectToolCalls` reads them | none: give each metric a `score`, e.g. `(v) => v.shell` |
- * | `fileRead` | `{ paths }` | `Record<string, boolean>`: for each of `paths`, a path or glob, whether the agent read a matching file, by a read tool or a recognised shell command | none: give each metric a `score`, e.g. `(v) => v["AGENTS.md"]` |
- * | `shell` | `{ command }` | `{ exitCode, stdout, stdoutTruncated }` | whether `command` exits 0 |
- * | `filesChanged` | `{ glob? }` | `FileChanges`: `{ added, modified, deleted }` paths changed since the start | none: give each metric a `score` |
- * | `commits` | `{}` | `Commit[]`, oldest first: `{ sha, message, files: { added, modified, deleted } }` | none: give each metric a `score` |
- * | `jsAst` | `{ glob, selectors }` | `{ file, matches, parseError? }[]`: for each matching JS or TS file, how many nodes each esquery selector matches | none: give each metric a `score` |
- *
- * `shell` stores `command`'s stdout as it is, up to 64 KiB, in the run data store. A command that
- * prints secrets or other sensitive data will persist them: nothing transforms its output before
- * it's stored.
  */
 
 /**
@@ -546,15 +621,26 @@ export type Reply = { outcome: "collected"; text: string } | { outcome: "unavail
  * @name metrics
  * @type {Record<string, { score?: (value) => number | boolean | undefined; stat: Stat; better?: "higher" | "lower" }>}
  * @description
- * **Required**, with at least one entry. What to read from each run's value, keyed by the
- * metric's name, which must be an identifier. Each metric has:
+ * **Required**, with at least one entry. Converts an instrument's score into useful values.
  *
- * - `score`: reads one run's value as a number or a boolean, or `undefined` when the metric
- *   doesn't apply to that run. Never return 0 or `false` to mean that. Leave it out to use the
- *   instrument's default score.
+ * - `score`: reads the instruments outputed value, and returns a number or a boolean or `undefined` when the metric
+ *   doesn't apply to that run. 
  * - `stat`: the one statistic across a permutation's iterations. Booleans: `rate`, `count`.
  *   Numbers: `mean`, `median`, `min`, `max`, `sum`.
  * - `better`: `"higher"` or `"lower"`, if either is better. Left out, neither is.
+ *
+ * One measurement can give several metrics.
+ *
+ * ```ts
+ * export default declareMeasurement({
+ *   instrument: "filesChanged",
+ *   config: {},
+ *   metrics: {
+ *     filesAdded: { score: (v) => v.added.length, stat: "mean" },
+ *     deletedFiles: { score: (v) => v.deleted.length > 0, stat: "rate", better: "lower" },
+ *   },
+ * });
+ * ```
  */
 
 /**
@@ -683,10 +769,10 @@ export type Better = "higher" | "lower";
 export type DefaultScoreOf<I extends InstrumentName> = InstrumentTypes[I] extends { defaultScore: infer D }
   ? D
   : [ValueOf<I>] extends [boolean]
-    ? boolean
-    : [ValueOf<I>] extends [number]
-      ? number
-      : never;
+  ? boolean
+  : [ValueOf<I>] extends [number]
+  ? number
+  : never;
 
 /** The scores statistic `T` combines: booleans for `rate` and `count`, numbers for the rest. */
 export type ScoreFor<T extends Stat> = T extends "rate" | "count" ? boolean : number;
@@ -702,8 +788,8 @@ export type ScoreFor<T extends Stat> = T extends "rate" | "count" ? boolean : nu
 export type MetricOf<I extends InstrumentName, T extends Stat = Stat> = { stat: T; better?: Better } & ([DefaultScoreOf<I>] extends [never]
   ? { score: (value: ValueOf<I>) => ScoreFor<T> | undefined }
   : T extends StatFor<DefaultScoreOf<I>>
-    ? { score?: (value: ValueOf<I>) => ScoreFor<T> | undefined }
-    : { score: (value: ValueOf<I>) => ScoreFor<T> | undefined });
+  ? { score?: (value: ValueOf<I>) => ScoreFor<T> | undefined }
+  : { score: (value: ValueOf<I>) => ScoreFor<T> | undefined });
 
 /** A metric as loaded at runtime, whatever its instrument. */
 export type Metric = { score?: (value: never) => unknown; stat: Stat; better?: Better };
@@ -766,25 +852,26 @@ export function declareMeasurement<I extends InstrumentName, T extends Record<st
  * `task`'s, once `thunderjar generate` has run.
  */
 export type TestCaseDeclaration<T extends TaskNames = TaskNames> = {
-  /** @docs @name baseImage @type {BaseImageName[]} @description Folders under `parameters/baseImages/`. */
+  /** @docs @name baseImage @type {BaseImageName[]} @description The base images to include in this test case. Folders under `parameters/baseImages/`. */
   baseImage: BaseImageNames[];
-  /** @docs @name codeState @type {CodeStateName[]} @description Folders under `parameters/codeStates/`. */
+  /** @docs @name codeState @type {CodeStateName[]} @description The code states to include in this test case. Folders under `parameters/codeStates/`. */
   codeState: CodeStateNames[];
-  /** @docs @name promptSet @type {PromptSetName[]} @description Folders under `parameters/promptSets/`. */
+  /** @docs @name promptSet @type {PromptSetName[]} @description The prompt sets to include in this test case. Folders under `parameters/promptSets/`. */
   promptSet: PromptSetNames[];
   /**
    * @docs
    * @name harnessModel
    * @type {`${harness}/${modelId}`[]}
    * @description
-   * A folder under `parameters/harnessModels/`, and the model ID to give it.
+   * The harness model pairs to include in this test case. Each is a folder under
+   * `parameters/harnessModels/`, and the model ID to give it.
    */
   harnessModel: HarnessModelNames[];
-  /** @docs @name task @type {TaskName} @description A folder under `parameters/tasks/`. */
+  /** @docs @name task @type {TaskName} @description The task for this test case. A folder under `parameters/tasks/`. */
   task: T;
-  /** @docs @name initialPrompt @type {InitialPromptName[]} @description Files in that task's `initial-prompts/`. */
+  /** @docs @name initialPrompt @type {InitialPromptName[]} @description The initial prompts to include in this test case. Files in that task's `initial-prompts/`. */
   initialPrompt: (T extends keyof InitialPromptNamesByTask ? InitialPromptNamesByTask[T] : never)[];
-  /** @docs @name iterations @type {number} @description How many times to run each combination. */
+  /** @docs @name iterations @type {number} @description How many times to run each permutation. */
   iterations: number;
   /**
    * @docs
@@ -796,6 +883,8 @@ export type TestCaseDeclaration<T extends TaskNames = TaskNames> = {
    * `{ NODE_ENV: "test" }`. Not secret: each run records them, and its postrun image keeps them,
    * so its measurement containers see them too. They don't change any hash, so changing one doesn't rebuild a prerun image. For a secret, use
    * `secretEnv`.
+   * 
+   * 🙋‍♂️ It seems like a mistake that these wouldn't change the hash. 
    */
   env?: Record<string, string>;
   /**
@@ -806,11 +895,9 @@ export type TestCaseDeclaration<T extends TaskNames = TaskNames> = {
    * @description
    * The names of more environment variables the agent's containers are given, e.g.
    * `["DATABASE_URL"]`, each passed as `docker run -e NAME`, so its value comes from the shell
-   * that runs Thunderjar, as a harness's `requiredEnv` does. Its measurement containers are given
-   * them the same way, e.g. for a `shell` measurement that queries a database. The value is never
-   * on a command line, in a log, in a run's record or in its postrun image's config: only the name
-   * is recorded. If the agent writes a value into a file, the postrun image's files are searched
-   * for it before it's pushed, and `run` warns. `run` stops if one is unset.
+   * that runs Thunderjar, as a harness's `requiredEnv` does. 
+   * 
+   * These values are scrubbed before the postrun image is serialised.
    */
   secretEnv?: string[];
 };
@@ -938,11 +1025,29 @@ export type ConfigDeclaration = {
    * @name imageStore
    * @type {{ repository: string; deleteCommand?: string[] } | null}
    * @description
-   * The registry repository prerun and postrun images are pushed to, e.g.
-   * `{ repository: "ghcr.io/acme/thunderjar-images" }`, with the user's `docker login`. `null`
-   * keeps them in the local Docker daemon only: nothing is pushed, and no login is needed.
-   * `deleteCommand` is what `purge image` runs to delete an image the registry won't delete
-   * through its standard API, given the image's reference as its last argument.
+   * The registry repository prerun and postrun images are pushed to, with the user's `docker login`. 
+   * 
+   * `null` keeps them in the local Docker daemon only: nothing is pushed, and no login is needed.
+   *
+   * ```ts
+   * export default declareConfig({
+   *   imageStore: { repository: "ghcr.io/acme/thunderjar-images" },
+   *   runDataStore: sqliteStore({ path: "./run-data.sqlite" }),
+   * });
+   * ```
+   *
+   * With a `deleteCommand`, for a registry such as GitHub's that won't delete through the standard
+   * API. `purge image` runs `./scripts/delete-image.sh ghcr.io/acme/thunderjar-images:<tag>`:
+   *
+   * ```ts
+   * export default declareConfig({
+   *   imageStore: {
+   *     repository: "ghcr.io/acme/thunderjar-images",
+   *     deleteCommand: ["./scripts/delete-image.sh"],
+   *   },
+   *   runDataStore: sqliteStore({ path: "./run-data.sqlite" }),
+   * });
+   * ```
    */
   imageStore: ImageStore | null;
   /**
@@ -952,6 +1057,13 @@ export type ConfigDeclaration = {
    * @description
    * Where run results are recorded: `sqliteStore({ path })` for a local file, or
    * `postgresStore({ urlEnv })` for a shared database.
+   *
+   * ```ts
+   * export default declareConfig({
+   *   imageStore: { repository: "ghcr.io/acme/thunderjar-images" },
+   *   runDataStore: postgresStore({ urlEnv: "THUNDERJAR_DB_URL" }),
+   * });
+   * ```
    */
   runDataStore: RunDataStoreDeclaration;
   /**
@@ -960,13 +1072,54 @@ export type ConfigDeclaration = {
    * @type {{ secrets?: { id: string; env: string }[]; ssh?: boolean; concurrency?: number }}
    * @default {}
    * @description
-   * Secrets, and the SSH agent, for prerun builds, e.g. to clone a private repository, and how many
-   * build at once: 1 by default. Each secret is passed as `docker build --secret id=<id>,env=<env>`,
-   * and never written to an image or the run data. `ssh: true` passes the host's SSH agent as
-   * `docker build --ssh default`.
+   * Allow additional configuration when building docker images
+   *
+   * ```ts
+   * export default declareConfig({
+   *   imageStore: null,
+   *   runDataStore: sqliteStore({ path: "./run-data.sqlite" }),
+   *   build: {
+   *     // Exposes $NPM_TOKEN to the build as the secret `npm`, e.g. for a private registry.
+   *     secrets: [{ id: "npm", env: "NPM_TOKEN" }],
+   *     // Forwards your SSH agent, e.g. to clone a private repository.
+   *     ssh: true,
+   *     // Builds two prerun images at once.
+   *     concurrency: 2,
+   *   },
+   * });
+   * ```
    */
   build?: BuildOptions;
-  /** Where `run` runs containers. The local Docker daemon by default. */
+  /**
+   * @docs
+   * @name runtime
+   * @type {{ command: string[]; concurrency?: number; beforeExecution?: string[]; afterExecution?: string[] }}
+   * @default the local Docker daemon
+   * @description
+   * Additional configuration for the building and running of images. 
+   * 
+   * `command` adds additional CLI arguements to the docker command - useful for running on a remote daemon for example.
+   * 
+   * 
+   *`beforeExecution` and `afterExecution` are commands run once before and once after each
+   * execution, e.g. to start and stop the runtime. `thunderjar doctor` checks it.
+   *
+   * ```ts
+   * export default declareConfig({
+   *   imageStore: { repository: "ghcr.io/acme/thunderjar-images" },
+   *   runDataStore: postgresStore({ urlEnv: "THUNDERJAR_DB_URL" }),
+   *   runtime: {
+   *     // Runs every docker command against the `cloud` context.
+   *     command: ["docker", "--context", "cloud"],
+   *     // Runs four containers at once.
+   *     concurrency: 4,
+   *     // Starts the remote machine before an execution, and stops it after.
+   *     beforeExecution: ["./scripts/start-runner.sh"],
+   *     afterExecution: ["./scripts/stop-runner.sh"],
+   *   },
+   * });
+   * ```
+   */
   runtime?: RuntimeConfig;
 };
 

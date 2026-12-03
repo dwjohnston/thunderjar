@@ -1,4 +1,5 @@
 import { type Instrument, checkString } from "../instrument.ts";
+import type { ShellConfig, ShellValue } from "./shell.humans.ts";
 
 /** How much of a `shell` command's stdout is stored: 64 KiB. */
 export const STDOUT_LIMIT = 64 * 1024;
@@ -19,7 +20,7 @@ function capped(text: string, limit: number): [text: string, truncated: boolean]
  *
  * Version 2: version 1's value was whether it exited 0.
  */
-export const shell: Instrument<{ command: string }, { exitCode: number; stdout: string; stdoutTruncated: boolean }> = {
+export const shell: Instrument<ShellConfig, ShellValue> = {
   version: 2,
   defaultScore: { kind: "boolean", score: ({ exitCode }) => exitCode === 0 },
   async evaluate({ command }, ctx) {

@@ -1,0 +1,15 @@
+/* An image drawn twice, for the light and the dark theme: VitePress puts .dark on <html>. */
+.dark .light-only,
+html:not(.dark) .dark-only {
+  display: none;
+}
+
+/* The declaration reference's options, from scripts/docgen.ts. */
+.vp-doc .api-option {
+  font-size: 0.875em;
+}
+.vp-doc .api-option h3,
+.vp-doc .api-option h4 {
+  margin-top: 0;
+  padding-top: 0;
+}

@@ -14,6 +14,7 @@
 // a file not found is "no read Thunderjar recognises", not "never read".
 import type { ToolCall } from "../../api/declarations.ts";
 import { type Instrument, show } from "../instrument.ts";
+import type { FileReadConfig, FileReadValue } from "./fileRead.humans.ts";
 
 /** Programs that show the agent a file's content, or search it, when given its path. */
 const READERS = new Set(["cat", "head", "tail", "less", "more", "sed", "awk", "grep", "egrep", "fgrep", "rg", "ag", "nl", "bat", "batcat", "tac", "jq", "diff", "cut", "sort", "uniq", "xxd", "od", "strings"]);
@@ -85,7 +86,7 @@ export function filesRead(calls: ToolCall[], workdir: string): string[] {
  * workdir or absolute, as its harness's `collectToolCalls` read them: `{ [path]: boolean }`.
  * `skipped`, saying why, when the tool calls can't be read.
  */
-export const fileRead: Instrument<{ paths: string[] }, Record<string, boolean>> = {
+export const fileRead: Instrument<FileReadConfig, FileReadValue> = {
   version: 1,
   async evaluate({ paths }, ctx) {
     const read = await ctx.toolCalls();

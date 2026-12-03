@@ -1,9 +1,9 @@
 // `codeStateGitCheckout`: a whole code state for a commit, a branch or a tag of a git repository.
 //
-//   export default codeStateGitCheckout({ repo, commit: "530f477…" });
-//   export default codeStateGitCheckout({ repo, branch: "main" });
-//   export default codeStateGitCheckout({ repo, tag: "v0.4.0" });
-//   export default codeStateGitCheckout({ repo, tag: "v0.4.0", install: "bun install --frozen-lockfile" });
+//   export default declareCodeState(codeStateGitCheckout({ repo, commit: "530f477…" }));
+//   export default declareCodeState(codeStateGitCheckout({ repo, branch: "main" }));
+//   export default declareCodeState(codeStateGitCheckout({ repo, tag: "v0.4.0" }));
+//   export default declareCodeState(codeStateGitCheckout({ repo, tag: "v0.4.0", install: "bun install --frozen-lockfile" }));
 //
 // A branch or tag is pinned to a commit by `resolve`, with `git ls-remote` on the host, so the
 // Dockerfile names a SHA: a moved branch changes the hash, and a stale image is never reused. The
@@ -12,13 +12,76 @@
 import { declareCodeState, type CodeStateDeclaration } from "./declarations.ts";
 
 /** A bare `ref` string would be ambiguous (`abc123` could be a branch), so there are three keys, one at a time. */
+/**
+ * @docs
+ * @kind preset
+ * @name codeStateGitCheckout
+ * @section declareCodeState
+ * @description
+ * A whole code state from a git repository, at a commit, a branch or a tag. Give exactly one of
+ * `commit`, `branch` or `tag`.
+ *
+ * ```ts
+ * import { codeStateGitCheckout, declareCodeState } from "thunderjar";
+ *
+ * export default declareCodeState(
+ *   codeStateGitCheckout({
+ *     repo: "https://github.com/acme/widgets.git",
+ *     tag: "thunderjar/codestate/before-is-prime",
+ *     install: "bun install --frozen-lockfile",
+ *   }),
+ * );
+ * ```
+ *
+ * A branch or tag is looked up on the host, with `git ls-remote`, before the build, so the
+ * Dockerfile names the commit's SHA. A moved branch changes the code state's hash, so a stale image
+ * is never reused, and each run records the commit it ran on.
+ */
 export type CodeStateGitCheckoutConfig = {
+  /**
+   * @docs
+   * @name repo
+   * @type {string}
+   * @description
+   * The repository to clone, e.g. `https://github.com/acme/widgets.git`. The build clones it, so a
+   * private one needs `build.secrets` or `build.ssh` in `thunderjar.config.ts`.
+   */
   repo: string;
-  /** A command run in /workspace after the checkout, e.g. `bun install --frozen-lockfile`. */
+  /**
+   * @docs
+   * @name install
+   * @type {string}
+   * @description
+   * A command run in `/workspace` after the checkout, e.g. `bun install --frozen-lockfile`, as its
+   * own image layer.
+   */
   install?: string;
 } & (
+  /**
+   * @docs
+   * @name commit
+   * @type {string}
+   * @description
+   * The commit's SHA. Fetched directly, so a commit no branch holds any more, e.g. after a squash
+   * merge, still works, on hosts that allow it (GitHub does).
+   */
   | { commit: string; branch?: never; tag?: never }
+  /**
+   * @docs
+   * @name branch
+   * @type {string}
+   * @description
+   * A branch, e.g. `main`: its latest commit, looked up again on each `plan`, `run` or `build`.
+   */
   | { branch: string; commit?: never; tag?: never }
+  /**
+   * @docs
+   * @name tag
+   * @type {string}
+   * @description
+   * A tag, e.g. `thunderjar/codestate/before-is-prime`. An annotated tag gives the commit it
+   * points to.
+   */
   | { tag: string; commit?: never; branch?: never }
 );
 

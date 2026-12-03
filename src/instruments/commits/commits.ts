@@ -1,5 +1,6 @@
 import type { Commit } from "../../api/declarations.ts";
 import type { Instrument } from "../instrument.ts";
+import type { CommitsConfig, CommitsValue } from "./commits.humans.ts";
 
 const START = "refs/thunderjar/start";
 
@@ -34,10 +35,12 @@ export function parseGitLog(output: string): Commit[] {
 
 /**
  * The commits made since `refs/thunderjar/start`, oldest first. `skipped` when the workspace
- * isn't a git repository or has no such ref: a run with no start isn't "no commits".
+ * isn't a git repository or has no such ref: a run with no start isn't "no commits". Its
+ * default score is the number of commits.
  */
-export const commits: Instrument<Record<string, never>, Commit[]> = {
+export const commits: Instrument<CommitsConfig, CommitsValue> = {
   version: 1,
+  defaultScore: { kind: "number", score: (commits) => commits.length },
   async evaluate(_config, ctx) {
     const probe = await ctx.exec(`git rev-parse --verify -q ${START}`);
     if (probe.exitCode !== 0) return { outcome: "skipped", reason: `the workspace has no ${START}` };

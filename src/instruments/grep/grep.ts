@@ -1,4 +1,5 @@
 import { type Instrument, checkPattern, checkString } from "../instrument.ts";
+import type { GrepConfig, GrepValue } from "./grep.humans.ts";
 
 /** A file's lines, without the empty one after a final newline. */
 const lines = (text: string) => (text === "" ? [] : text.replace(/\r?\n$/, "").split(/\r?\n/));
@@ -8,7 +9,7 @@ const lines = (text: string) => (text === "" ? [] : text.replace(/\r?\n$/, "").s
  * through the context, so it doesn't depend on the image having a `grep`. `skipped` when no file
  * matches: a run that left nothing to search isn't a count of 0.
  */
-export const grep: Instrument<{ glob: string; pattern: string }, number> = {
+export const grep: Instrument<GrepConfig, GrepValue> = {
   version: 1,
   defaultScore: { kind: "number", score: (value) => value },
   async evaluate({ glob, pattern }, ctx) {

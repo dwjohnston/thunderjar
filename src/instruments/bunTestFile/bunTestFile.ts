@@ -1,5 +1,6 @@
 import type { MeasurementContext } from "../../api/declarations.ts";
 import { type Instrument, checkString } from "../instrument.ts";
+import type { BunTestFileConfig, BunTestFileValue } from "./bunTestFile.humans.ts";
 
 /** `text` as one `sh` word. */
 const shellWord = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
@@ -70,7 +71,7 @@ async function runTest(testPath: string, subject: string, reportPath: string, ct
  * run, such as when the subject doesn't load. Its default score is the pass rate, and a run of no
  * tests doesn't apply.
  */
-export const bunTestFile: Instrument<{ subject: string; test: string }, { passed: number; total: number }> = {
+export const bunTestFile: Instrument<BunTestFileConfig, BunTestFileValue> = {
   version: 1,
   defaultScore: { kind: "number", score: ({ passed, total }) => (total === 0 ? undefined : passed / total) },
   async evaluate({ subject, test }, ctx) {

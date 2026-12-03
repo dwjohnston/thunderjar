@@ -433,11 +433,11 @@ describe("jsAst", () => {
   });
 });
 
-test("every instrument versions its value, and every built-in one but commits, filesChanged, jsAst, skillInvoked, toolCalled and fileRead has a default score", () => {
+test("every instrument versions its value, and every built-in one but filesChanged, jsAst, skillInvoked, toolCalled and fileRead has a default score", () => {
   for (const [name, instrument] of Object.entries(instruments)) {
     expect(instrument.version).toBeGreaterThanOrEqual(1);
-    // Lists of commits or files, counts per file by selector, and answers per skill, tool or file, have no obvious score: each metric reads them with its own.
-    if (["commits", "filesChanged", "jsAst", "skillInvoked", "toolCalled", "fileRead"].includes(name)) expect(instrument.defaultScore).toBeUndefined();
+    // Lists of files, counts per file by selector, and answers per skill, tool or file, have no obvious score: each metric reads them with its own.
+    if (["filesChanged", "jsAst", "skillInvoked", "toolCalled", "fileRead"].includes(name)) expect(instrument.defaultScore).toBeUndefined();
     else expect(instrument.defaultScore).toBeDefined();
   }
   // Version 1's value was whether the command exited 0.

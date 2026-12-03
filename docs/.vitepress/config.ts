@@ -1,6 +1,7 @@
 import { defineConfig } from "vitepress";
 import data from "./data.generated.json" with { type: "json" };
 import type { DocsData } from "../../scripts/docs-data.ts";
+import { instrumentPages } from "./instrumentPages.ts";
 
 // The docs never import src/: the CLI's TypeScript needs Bun, and VitePress runs under Node.
 // `bun run docs:data` (scripts/docs-data.ts) writes what they need from it to data.generated.json, which the
@@ -38,30 +39,54 @@ export default defineConfig({
         items: [
           { text: "Parameters", link: "/core-concepts/parameters" },
           { text: "Terminology", link: "/core-concepts/terminology" },
+          { text: "Container run lifecycle", link: "/core-concepts/container-run-lifecycle" },
         ],
       },
       {
         text: "Configuration",
         items: [
-          { text: ".thunderjar/", link: "/configuration/" },
+          { text: "thunderjar.config.ts", link: "/configuration/reference/config" },
           {
             text: "Declaration reference",
             collapsed: false,
             items: [
+              { text: "Shared parameter options", link: "/configuration/reference/shared-options" },
               { text: "Base image", link: "/configuration/reference/base-image" },
-              { text: "Code state", link: "/configuration/reference/code-state" },
+              {
+                text: "Code state",
+                link: "/configuration/reference/code-state",
+                items: [{ text: "Presets", link: "/configuration/reference/presets/code-state" }],
+              },
               { text: "Prompt set", link: "/configuration/reference/prompt-set" },
-              { text: "Harness models", link: "/configuration/reference/harness-models" },
+              {
+                text: "Harness models",
+                link: "/configuration/reference/harness-models",
+                items: [
+                  { text: "Presets", link: "/configuration/reference/presets/harness-models" },
+                  { text: "Providers", link: "/configuration/reference/harness-models/providers" },
+                ],
+              },
               {
                 text: "Tasks",
                 collapsed: false,
                 items: [
                   { text: "Initial prompt", link: "/configuration/reference/tasks/initial-prompt" },
-                  { text: "Measurement", link: "/configuration/reference/tasks/measurement" },
+                  {
+                    text: "Measurement",
+                    link: "/configuration/reference/tasks/measurement",
+                    items: [
+                      {
+                        text: "Instruments",
+                        link: "/configuration/reference/tasks/instruments",
+                        collapsed: true,
+                        items: instrumentPages().map(({ name }) => ({ text: name, link: `/configuration/reference/tasks/instruments/${name}` })),
+                      },
+                    ],
+                  },
                 ],
               },
               { text: "Test case", link: "/configuration/reference/test-case" },
-              { text: "Existing", link: "/configuration/reference/existing" },
+              { text: "Fragment helpers", link: "/configuration/reference/fragment-helpers" },
             ],
           },
         ],

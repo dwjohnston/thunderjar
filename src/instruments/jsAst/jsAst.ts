@@ -1,8 +1,9 @@
 import esquery from "esquery";
 import { parseSync, visitorKeys } from "oxc-parser";
 import { type Instrument, checkString, show } from "../instrument.ts";
+import type { JsAstConfig, JsAstValue } from "./jsAst.humans.ts";
 
-export type JsAstValue = { file: string; matches: Record<string, number>; parseError?: string }[];
+export type { JsAstValue };
 
 type Node = Parameters<typeof esquery.match>[0];
 
@@ -19,7 +20,7 @@ const options = { visitorKeys: visitorKeys as Record<string, readonly string[]> 
  * of `selectors` matches. The files are read through the context and parsed on the host with
  * oxc, so it doesn't depend on anything in the image.
  */
-export const jsAst: Instrument<{ glob: string; selectors: Record<string, string> }, JsAstValue> = {
+export const jsAst: Instrument<JsAstConfig, JsAstValue> = {
   version: 1,
   async evaluate({ glob, selectors }, ctx) {
     const parsed = Object.entries(selectors).map(([name, selector]) => [name, esquery.parse(selector)] as const);

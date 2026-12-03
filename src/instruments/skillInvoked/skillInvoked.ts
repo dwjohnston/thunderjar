@@ -1,11 +1,12 @@
 import { type Instrument, show } from "../instrument.ts";
+import type { SkillInvokedConfig, SkillInvokedValue } from "./skillInvoked.humans.ts";
 
 /**
  * Whether the agent invoked each of `skills`, by name, as its harness's `collectSkillsInvoked`
  * read them in the measurement container: `{ [skill]: boolean }`. `skipped`, saying why, when the
  * skills can't be read.
  */
-export const skillInvoked: Instrument<{ skills: string[] }, Record<string, boolean>> = {
+export const skillInvoked: Instrument<SkillInvokedConfig, SkillInvokedValue> = {
   version: 1,
   async evaluate({ skills }, ctx) {
     const invoked = await ctx.skillsInvoked();

@@ -20,7 +20,7 @@ import { declareTestCase } from "thunderjar";
 
 export default declareTestCase({
   baseImage: ["node20"],
-  codeState: ["commit-a1b2c3"],
+  codeState: ["before-is-prime"],
   promptSet: ["commit-aaabbb", "commit-bbbccc"],
   harnessModel: [
     "claude-code-2.1.311/claude-opus-5-5",
@@ -38,18 +38,64 @@ When we run the experiment
 thunderjar run is-prime-baseline
 ```
 
-The five arrays cross to make four permutations (`1/1/2/2/1`):
+We get a cross product of all permutations to make four total permutations:
 
-| # | Base image | Prompt set | Harness / model | Initial prompt |
-|---|---|---|---|---|
-| 1 | `node20` | `commit-aaabbb` | `claude-code-2.1.311/claude-opus-5-5` | `plain` |
-| 2 | `node20` | `commit-aaabbb` | `claude-code-2.1.311/claude-haiku-5-5` | `plain` |
-| 3 | `node20` | `commit-bbbccc` | `claude-code-2.1.311/claude-opus-5-5` | `plain` |
-| 4 | `node20` | `commit-bbbccc` | `claude-code-2.1.311/claude-haiku-5-5` | `plain` |
+| # | Base image | Code state | Prompt set | Harness / model | Task | Initial prompt |
+|---|---|---|---|---|---|---|
+| 1 | `node20` | `before-is-prime` | `commit-aaabbb` | `claude-code-2.1.311/claude-opus-5-5` | `is-prime` | `plain` |
+| 2 | `node20` | `before-is-prime` | `commit-aaabbb` | `claude-code-2.1.311/claude-haiku-5-5` | `is-prime` | `plain` |
+| 3 | `node20` | `before-is-prime` | `commit-bbbccc` | `claude-code-2.1.311/claude-opus-5-5` | `is-prime` | `plain` |
+| 4 | `node20` | `before-is-prime` | `commit-bbbccc` | `claude-code-2.1.311/claude-haiku-5-5` | `is-prime` | `plain` |
 
-Each permutation creates a docker image: 
+
+
+Each parameter has a `applyParameter` function. This function resolves to plain string which becomes the Dockerfile layers. 
+
+
+```ts
+// codeStates/before-is-prime/index.ts
+export default declareCodeState(
+  codeStateGitCheckout({ repo: "https://github.com/acme/widgets.git", tag: "thunderjar/codestate/before-is-prime" }),
+);
+
+```
+
+`codeStateGitCheckout` is a _helper_ - what it resolves to under the hood is a declaration like this: 
+
+<details>
+<summary>Expand</summary>
+
+```ts
+export default declareCodeState({
+  config: { repo: "https://github.com/acme/widgets.git", tag: "thunderjar/codestate/before-is-prime" },
+  // Runs on the host before the build: pins the tag to its commit, a1b2c3.
+  resolve: async (config, ctx) =>
+    (await ctx.exec(`git ls-remote --exit-code ${config.repo} 'refs/tags/${config.tag}' 'refs/tags/${config.tag}^{}'`))
+      .split("\n").find((line) => line.endsWith("^{}"))!.split("\t")[0]!,
+  applyParameter: (config, ctx) => `RUN git clone --quiet ${config.repo} /workspace \\
+  && git -C /workspace fetch --quiet origin ${ctx.resolved} \\
+  && git -C /workspace checkout --quiet --detach ${ctx.resolved} \\
+  && git -C /workspace remote remove origin`,
+});
+```
+
+> [!WARNING]
+> The string result of the `applyParameter` function, as well as some associated files, is hashed and is used to determine if a parameter can be considered the same as other runs. This way, we save on needless docker builds, and we can compare like for like. 
+>
+> **The golden rule**: When applied, the string result should be deterministic, it should always have the same effect on the docker image.
+>
+> It should not, for example do `git checkout tag`. Instead the tag commit should be resolved in the `resolve` function, and this gets passed into the `applyParameter` function. 
+
+</details>
+
+
+For each permutation, the parameters are applied to create a _prerun_ docker image:
+
+
 
 ```dockerfile
+# Permutation 1
+
 # 1. Base image
 FROM node:20-bookworm
 RUN npm install --global bun@1.3.14
@@ -90,34 +136,15 @@ Create isPrime.ts, exporting isPrime(n: number): boolean, and implement it.
 THUNDERJAR_EOF
 ```
 
-Each layer is a parameter's `applyParameter`. The harness's writes the model and `thunderjar-run.sh`, the script that runs the agent, and the initial prompt's writes the prompt:
 
-```ts
-// harnessModels/claude-code-2.1.311/index.ts
-export default claudeCode({ version: "2.1.311" });
 
-// tasks/is-prime/initial-prompts/plain.ts
-export default declareInitialPrompt({
-  applyParameter: () => writePrompt("Create isPrime.ts, exporting isPrime(n: number): boolean, and implement it."),
-  timeoutSeconds: 600,
-});
-```
-
-`claudeCode` and `writePrompt` are helpers: each returns the Dockerfile fragment above. So the image holds everything a run needs:
+Each permutation x number of iterations is run: 
 
 ```bash
 docker run thunderjar-prerun:3f2c9a10 sh /thunderjar/thunderjar-run.sh
 ```
 
-The script runs in the image's working directory, `/workspace` by default. A code state or initial prompt can set another with `WORKDIR`, e.g. to run the agent in one package of a monorepo.
-
-The layers go from least to most often changed, so permutations share every layer below the first one they differ in. Two models share the harness install. Two initial prompts share everything but the last layer.
-
-An initial prompt is a single prompt for now: an agent can't yet be given several turns.
-
-We then run all the permutations x the number of iterations. 
-
-When the task completes we save the container as a postrun docker image, for each run. 
+When the task completes we save the container as a _postrun_ docker image. 
 
 We then apply measurements against each image, and aggregate the results:
 
@@ -136,7 +163,7 @@ import { declareTestCase } from "thunderjar";
 
 export default declareTestCase({
   baseImage: ["node20"],
-  codeState: ["commit-b2c3d4"], // 👈
+  codeState: ["before-is-prime-v2"], // 👈
   promptSet: ["commit-aaabbb", "commit-bbbccc"],
   harnessModel: [
     "claude-code-2.1.311/claude-opus-5-5",

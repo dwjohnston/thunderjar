@@ -8,6 +8,8 @@ const DOCS_DIR = "docs";
 const THEME_DIR = `${DOCS_DIR}/.vitepress/theme`;
 // Older tags' copies that use the CLI bundle src/, which Vite can't do. The current copies read each tag's own src/.
 const RUNTIME_FILES = [`${DOCS_DIR}/.vitepress/config.ts`, `${DOCS_DIR}/cli/[command].paths.ts`];
+// What the current config.ts imports, copied in with it, as older tags may not have it.
+const RUNTIME_HELPERS = [`${DOCS_DIR}/.vitepress/instrumentPages.ts`];
 // The docs' data is generated from the CLI in src/ (which reads package.json), with
 // scripts/docs-data.ts, and the declaration reference with scripts/docgen.ts.
 const DATA_SCRIPT = "scripts/docs-data.ts";
@@ -160,6 +162,9 @@ async function prepareSource(repoRoot: string, workDir: string, tag: string) {
     if (!(await old.exists()) || !(await old.text()).includes("src/cli/program")) continue;
     await $`cp ${repoRoot}/${file} ${dir}/${file}`;
     replaced = true;
+  }
+  if (replaced) {
+    for (const file of RUNTIME_HELPERS) await $`cp ${repoRoot}/${file} ${dir}/${file}`;
   }
   // The current runtime files read data.generated.json, so older tags they replaced get it from the
   // current script. The oldest tags' docs read nothing from src/.

@@ -160,3 +160,40 @@ describe(readTodo, () => {
 Auto memory is disabled. 
 
 You're welcome to use memory. Your memory file is [project-md/MEMORY.md](./project-md/MEMORY.md)
+
+
+
+
+## Conventions 
+
+
+### Declaring harneseses
+
+## Wrap helpers in their declareX function
+
+In documentation, examples and parameter files, always wrap a helper in its `declareX` function. Never default-export the helper on its own.
+
+✅ Do
+
+```ts
+export default declareCodeState(
+  codeStateGitCheckout({
+    repo: "https://github.com/acme/widgets.git",
+    tag: "thunderjar/codestate/before-is-prime",
+    install: "bun install --frozen-lockfile",
+  }),
+);
+```
+
+❌ Don't
+
+```ts
+export default codeStateGitCheckout({
+  repo: "https://github.com/acme/widgets.git",
+  tag: "thunderjar/codestate/before-is-prime",
+});
+```
+
+**Why:** every parameter file then reads the same way: it default-exports a `declareX` call, so you can see what kind of parameter it is without knowing what each helper returns. It will also help detect if you have a type error. 
+
+The same goes for other helpers, e.g. `declareHarness(claudeCode({ version: "2.1.311" }))`.

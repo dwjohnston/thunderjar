@@ -15,6 +15,8 @@ export type DocsData = {
   declarationReference?: string;
   /** Each `@kind heading` section of it on its own, by heading name, e.g. `declareBaseImage`. */
   declarationSections?: Record<string, string>;
+  /** Each section's presets on their own, by heading name, for sections that have any. */
+  declarationPresets?: Record<string, string>;
 };
 
 const OUTPUT = "docs/.vitepress/data.generated.json";
@@ -50,8 +52,19 @@ export async function docsData(root: string): Promise<DocsData> {
   const declarations = file(`${root}/src/api/declarations.ts`);
   const docgenPath = `${root}/scripts/docgen.ts`;
   if ((await declarations.exists()) && (await file(docgenPath).exists())) {
-    const { parseDocsComments, renderDocs } = (await import(docgenPath)) as typeof import("./docgen.ts");
-    const entries = parseDocsComments(await declarations.text());
+    const docgen = (await import(docgenPath)) as typeof import("./docgen.ts");
+    const { parseDocsComments, renderDocs } = docgen;
+    // The declarations, then the fragment helpers' section, from src/api/files.ts.
+    const fragments = file(`${root}/src/api/files.ts`);
+    let entries = [...parseDocsComments(await declarations.text()), ...((await fragments.exists()) ? parseDocsComments(await fragments.text()) : [])];
+    // Presets are documented where they're defined: in src/helpers, then every other file in
+    // src/api, then the instruments, but tests. Older generators have no withPresets.
+    if (docgen.withPresets !== undefined) {
+      const scan = (pattern: string) => [...new Bun.Glob(pattern).scanSync(root)].filter((path) => !path.endsWith("declarations.ts") && !path.endsWith("api/files.ts") && !path.endsWith(".test.ts")).sort();
+      const paths = [...scan("src/helpers/**/*.ts"), ...scan("src/api/*.ts"), ...scan("src/instruments/*/*.ts")];
+      const presetFiles = await Promise.all(paths.map(async (path) => parseDocsComments(await file(`${root}/${path}`).text())));
+      entries = docgen.withPresets(entries, presetFiles);
+    }
     data.declarationReference = renderDocs(entries);
     const sections: Record<string, typeof entries> = {};
     let current: typeof entries | undefined;
@@ -59,8 +72,18 @@ export async function docsData(root: string): Promise<DocsData> {
       if (entry.kind === "heading") current = sections[entry.name ?? "(unnamed)"] = [];
       current?.push(entry);
     }
+    // A section's own entries, and its presets, from its first preset on, which have a page of their own.
+    const firstPreset = (section: typeof entries) => {
+      const index = section.findIndex((entry) => entry.kind === "preset");
+      return index === -1 ? section.length : index;
+    };
     data.declarationSections = Object.fromEntries(
-      Object.entries(sections).map(([name, section]) => [name, renderDocs(section)]),
+      Object.entries(sections).map(([name, section]) => [name, renderDocs(section.slice(0, firstPreset(section)))]),
+    );
+    data.declarationPresets = Object.fromEntries(
+      Object.entries(sections)
+        .filter(([, section]) => firstPreset(section) < section.length)
+        .map(([name, section]) => [name, renderDocs(section.slice(firstPreset(section)))]),
     );
   }
   return data;

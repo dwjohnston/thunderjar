@@ -80,7 +80,7 @@ const packageManager = ref<keyof typeof installCommands>("npm");
           <div class="card code install-cmd"><pre><span class="k">$</span> {{ installCommands[packageManager][0] }}
 <span class="k">$</span> {{ installCommands[packageManager][1] }}
 
-<span class="c"># Assumes ANTHROPIC_API_KEY exists</span>
+<span class="c"># Assumes Docker, and ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN</span>
 <span class="k">$</span> {{ installCommands[packageManager][2] }}</pre></div>
         </div>
         <a class="cta" :href="withBase('/getting-started')">Documentation →</a>

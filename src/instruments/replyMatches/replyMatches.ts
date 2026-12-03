@@ -1,11 +1,12 @@
 import { type Instrument, checkPattern, show } from "../instrument.ts";
+import type { ReplyMatchesConfig, ReplyMatchesValue } from "./replyMatches.humans.ts";
 
 /**
  * Whether the agent's reply, from its harness's `collectReply`, matches `pattern`: its reply to
  * `turn`, counting from 1, or by default its last. `skipped`, saying why, when the run has no
  * reply to that turn.
  */
-export const replyMatches: Instrument<{ pattern: string; turn?: number }, boolean> = {
+export const replyMatches: Instrument<ReplyMatchesConfig, ReplyMatchesValue> = {
   version: 1,
   defaultScore: { kind: "boolean", score: (value) => value },
   async evaluate({ pattern, turn }, ctx) {

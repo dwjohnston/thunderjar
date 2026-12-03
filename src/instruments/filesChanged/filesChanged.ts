@@ -1,5 +1,6 @@
 import type { FileChanges } from "../../api/declarations.ts";
 import type { Instrument } from "../instrument.ts";
+import type { FilesChangedConfig, FilesChangedValue } from "./filesChanged.humans.ts";
 
 const START = "refs/thunderjar/start";
 
@@ -46,7 +47,7 @@ const fail = (reason: string) => ({ outcome: "erroredWhileMeasuring" as const, e
  * Untracked files count as added, ignored ones are left out. Fails in a workspace that isn't a
  * git repository, or has no start.
  */
-export const filesChanged: Instrument<{ glob?: string }, FileChanges> = {
+export const filesChanged: Instrument<FilesChangedConfig, FilesChangedValue> = {
   version: 1,
   async evaluate({ glob }, ctx) {
     const inside = await ctx.exec("git rev-parse --is-inside-work-tree");

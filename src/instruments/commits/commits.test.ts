@@ -57,3 +57,12 @@ describe("commits", () => {
     }
   });
 });
+
+describe("commits' default score", () => {
+  test("is the number of commits", () => {
+    const commit = { sha: "a", message: "m", files: { added: [], modified: [], deleted: [] } };
+    expect(commits.defaultScore).toMatchObject({ kind: "number" });
+    expect(commits.defaultScore!.score([commit, commit])).toBe(2);
+    expect(commits.defaultScore!.score([])).toBe(0);
+  });
+});

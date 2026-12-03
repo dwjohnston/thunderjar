@@ -20,9 +20,10 @@
 //
 // The tool calls, the skill tool's among them, are in "tool_use" events. A sub-agent's are in its
 // own session, which only `opencode export <session>` prints: the result has just its task call.
-import { declareHarness, type HarnessDeclaration, type HarnessModels, type SettingValue, type SkillsInvokedCollector, type SkillsInvokedCtx, type TokenCosts, type ToolCall, type ToolCallsCollector } from "../../../api/declarations.ts";
+import type { OpenCode } from "./opencode.humans.ts";
+import { declareHarness, type HarnessModels, type SettingValue, type SkillsInvokedCollector, type SkillsInvokedCtx, type TokenCosts, type ToolCall, type ToolCallsCollector } from "../../../api/declarations.ts";
 import { writeModel, writeRunScript } from "../../../api/files.ts";
-import { COMMAND_PATHS, type CommandContext, type CommandProvider, envAssignments, type HelperOptions } from "../../../api/harnessOptions.ts";
+import { COMMAND_PATHS, type CommandContext, type CommandProvider, envAssignments } from "../../../api/harnessOptions.ts";
 import { jsonLines, tokenCount } from "../../../api/jsonLines.ts";
 import { toolCallOf, type ToolShape } from "../../../api/toolCalls.ts";
 
@@ -248,8 +249,7 @@ function runConfig(modelId: string, model: OpenCodeModelConfig, provider: Comman
   return { provider: { [providerId]: { ...setup, models: { [modelName ?? providerId]: model } } } };
 }
 
-/** What `opencode` gets. `models` take OpenCode's own per-model config. */
-export type OpenCodeOptions = HelperOptions<OpenCodeModels, OpenCodeModelConfig>;
+export type { OpenCodeOptions } from "./opencode.humans.ts";
 
 /**
  * The command that runs OpenCode: the prompt and model read from their files, so quotes and
@@ -266,32 +266,14 @@ export const OPENCODE_COMMAND = ({ modelId, model, paths, provider }: CommandCon
   );
 };
 
-/**
- * A complete harness declaration for OpenCode `version`. Its fragment installs OpenCode as root,
- * and its plugin package as `node`, where OpenCode looks for it: otherwise every run installs it
- * as it starts, 175 MB of ~/.config and ~/.npm in each postrun image. That's before the model is
- * written, so every model's image shares the layer. Then it writes the model ID and the run
- * script, and switches to `node`. Its reply and token costs are read from its JSON lines, and the
- * skills it invoked from them and its sub-agents' sessions. It
- * needs `OPENCODE_API_KEY`, an OpenCode Zen key.
- *
- * Model IDs take OpenCode's own form, provider first. A model's settings are OpenCode's own
- * per-model config, `options` and `limit`, written into its config for that model. Given a
- * `provider`, it's set up as an OpenAI-compatible one, on Chat Completions, under the models'
- * first part, and needs only its key.
- *
- * ```ts
- * // harnessModels/opencode-1.19.5/index.ts
- * export default opencode({ version: "1.19.5" });
- *
- * export default opencode({
- *   version: "1.19.5",
- *   provider: OPENROUTER,
- *   models: { "openrouter/openai/gpt-5.5": [{ options: { reasoningEffort: { values: ["low", "high"] } } }] },
- * });
- * ```
- */
-export function opencode({ version, models = OPENCODE_MODELS, provider, command = OPENCODE_COMMAND, requiredEnv }: OpenCodeOptions): HarnessDeclaration<undefined, undefined> {
+// Its fragment installs OpenCode as root, and its plugin package as `node`, where OpenCode looks
+// for it: otherwise every run installs it as it starts, 175 MB of ~/.config and ~/.npm in each
+// postrun image. That's before the model is written, so every model's image shares the layer.
+// Its reply and token costs are read from its JSON lines, and the skills it invoked from them and
+// its sub-agents' sessions. A model's settings are OpenCode's own per-model config, `options` and
+// `limit`. Given a `provider`, it's set up as an OpenAI-compatible one, on Chat Completions, under
+// the models' first part.
+export const opencode: OpenCode = ({ version, models = OPENCODE_MODELS, provider, command = OPENCODE_COMMAND, requiredEnv }) => {
   return declareHarness({
     version,
     models: flatModels(models),
@@ -312,4 +294,4 @@ export function opencode({ version, models = OPENCODE_MODELS, provider, command 
     collectToolCalls: collectOpenCodeToolCalls,
     requiredEnv: requiredEnv ?? (provider ? [provider.apiKeyEnv] : ["OPENCODE_API_KEY"]),
   });
-}
+};
