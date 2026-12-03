@@ -63,7 +63,7 @@ export default declareCodeState(
 `codeStateGitCheckout` is a _helper_ - what it resolves to under the hood is a declaration like this: 
 
 <details>
-<summary>What <code>codeStateGitCheckout</code> expands to</summary>
+<summary>Expand</summary>
 
 ```ts
 export default declareCodeState({
@@ -81,7 +81,9 @@ export default declareCodeState({
 
 > [!WARNING]
 > The string result of the `applyParameter` function, as well as some associated files, is hashed and is used to determine if a parameter can be considered the same as other runs. This way, we save of needless docker builds, and we we can compare likely for like. 
+>
 > The golden rule: when the string result should be deterministic, it should always return the same values. 
+>
 > It should not, for example do `git checkout tag`. Instead tag should be resolved in the `resolve` function, and this gets passed into the `applyParameter` function. 
 
 </details>
