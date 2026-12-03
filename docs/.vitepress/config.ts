@@ -18,7 +18,11 @@ export default defineConfig({
   // Dark by default, with the light/dark toggle in the nav.
   appearance: "dark",
   themeConfig: {
-    nav: [{ text: "Docs", link: "/getting-started" }],
+    nav: [
+      { text: "Docs", link: "/getting-started" },
+      // The viewer is a separate static build (scripts/build-viewer.ts), so `_self` makes a full page load rather than a VitePress route.
+      { text: "See live results", link: "/viewer/", target: "_self" },
+    ],
     socialLinks: [{ icon: "github", link: "https://github.com/dwjohnston/thunderjar" }],
     sidebar: [
       {
