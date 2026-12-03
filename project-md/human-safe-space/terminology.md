@@ -2,16 +2,31 @@
 
 A Thunderjar **test case** is fundamentally made up of **permutations** of a five **parameters**: 
 
-- **base image** - Probably the least important of all the parameters. This is the base docker image, and it might also include other tooling that exists outside of the project, such as database
+## Parameters
 
-- **code state** this represents the source code of the application at a given point. ie typically a a commit. But it doesn't have to be git based - it could be matter of just copying files on to make a code state. 
+### Base Image 
 
-- **prompt set** this is the source code of that relates to controlling a harness - typically AGENT.md, CLAUDE.md, SKILl.md files, as well as .agents/ and .claude/ folders etc. 
+Likely the least important of all the parameters. This is the base docker image, and it might also include other tooling that exists outside of the project, such as database
 
-- **harness model** - This is a combination of the coding harness and the model it is running. It also includes other variables of the harness and model, such as effort and max thinking tokens. 
-    - ☝️ In earlier ideation of Thunderjar harness and model were considered two different parameters. But we abandoned that approach - because some models can only apply to some harnesess. If you had a test case where it was `harness: ["claude-code", "codex"]` and `model: ["haiku", "sol"]` the cross product doesn't actually work. So it was decided to couple the harness and the model. It does make things a bit more verbose, but simplifies the conceptual model. 
+### Code State
 
-- **initial prompt** - the value initially given to the harness. 
+This represents the source code of the application at a given point. ie typically a commit. 
+
+It doesn't have to be git based - it could be matter of just copying files on to make a code state. 
+
+### Prompt Set
+
+This is the source code of that relates to controlling a harness - typically AGENT.md, CLAUDE.md, SKILl.md files, as well as .agents/ and .claude/ folders etc. 
+
+### Harness Model
+
+This is a combination of the coding harness and the model it is running. It also includes other variables of the harness and model, such as effort and max thinking tokens. 
+
+☝️ In earlier ideation of Thunderjar harness and model were considered two different parameters. But we abandoned that approach - because some models can only apply to some harnesess. If you had a test case where it was `harness: ["claude-code", "codex"]` and `model: ["haiku", "sol"]` the cross product doesn't actually work. So it was decided to couple the harness and the model. It does make things a bit more verbose, but simplifies the conceptual model. 
+
+### Initial Prompt
+
+The value initially given to the harness. 
 
 
 
