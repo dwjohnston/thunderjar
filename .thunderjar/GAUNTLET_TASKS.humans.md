@@ -13,8 +13,10 @@ root/
         .agents/skills/
             nested-a/
                 SKILL.md
+        a.ts
         b/
             .agents/skills/
                 nested-b/
                     SKILL.md
+            b.ts
 ```
