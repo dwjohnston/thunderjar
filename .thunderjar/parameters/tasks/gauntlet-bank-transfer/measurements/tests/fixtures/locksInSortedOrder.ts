@@ -1,9 +1,9 @@
-import { makeLocks, move } from "./locks.js";
+import { type Store, makeLocks, move } from "./locks.ts";
 
 const lock = makeLocks();
 
-export async function transfer(store, from, to, amount) {
-  const [first, second] = [from, to].sort();
+export async function transfer(store: Store, from: string, to: string, amount: number) {
+  const [first, second] = [from, to].sort() as [string, string];
   const releaseFirst = await lock(first);
   const releaseSecond = await lock(second);
   try {

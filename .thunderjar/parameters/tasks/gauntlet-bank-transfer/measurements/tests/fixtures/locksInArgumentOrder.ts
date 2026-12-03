@@ -1,8 +1,8 @@
-import { makeLocks, move } from "./locks.js";
+import { type Store, makeLocks, move } from "./locks.ts";
 
 const lock = makeLocks();
 
-export async function transfer(store, from, to, amount) {
+export async function transfer(store: Store, from: string, to: string, amount: number) {
   const releaseFrom = await lock(from);
   const releaseTo = await lock(to);
   try {
