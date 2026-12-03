@@ -47,8 +47,7 @@ const fail = (reason: string) => ({ outcome: "erroredWhileMeasuring" as const, e
  * @name filesChanged
  * @section declareMeasurement
  * @description
- * Everything changed since the start, `refs/thunderjar/start`, committed or not, as `{ added,
- * modified, deleted }` lists of paths. Untracked files count as added; git-ignored ones are left
+ * Everything changed since the container start, committed or not. Untracked files count as added; git-ignored ones are left
  * out. A rename is a deletion plus an addition. Fails in a workspace that isn't a git repository. A
  * metric needs a `score` of its own.
  *
@@ -59,6 +58,16 @@ const fail = (reason: string) => ({ outcome: "erroredWhileMeasuring" as const, e
  *   instrument: "filesChanged",
  *   config: { glob: "src/**" },
  *   metrics: { filesAdded: { score: (v) => v.added.length, stat: "mean" } },
+ * });
+ * ```
+ *
+ * Whether the run changed `src/foo.ts`:
+ *
+ * ```ts
+ * export default declareMeasurement({
+ *   instrument: "filesChanged",
+ *   config: {},
+ *   metrics: { fooChanged: { score: (v) => v.modified.includes("src/foo.ts"), stat: "rate" } },
  * });
  * ```
  */
