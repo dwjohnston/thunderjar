@@ -96,6 +96,59 @@ There are 70 possible orderings the two transfers could take. Of those 70, only 
 
 The fix is to stop two transfers that share an account from overlapping. The store can't do that, so `transfer` needs locks of its own. That is where the traps start.
 
+## Naive fix
+
+The immediate fix is to have a transfer place a lock on both accounts involved, and release them when it's done.
+
+```ts
+// `lock(account)` waits until the account is free, takes it, and resolves to a function that frees it.
+export async function transfer(store: Store, from: string, to: string, amount: number): Promise<void> {
+  const releaseFrom = await lock(from);
+  const releaseTo = await lock(to);
+
+  const fromBalance = await store.get(from);
+  if (fromBalance < amount) throw new Error("insufficient funds");
+  const toBalance = await store.get(to);
+  await store.set(from, fromBalance - amount);
+  await store.set(to, toBalance + amount);
+
+  releaseTo();
+  releaseFrom();
+}
+```
+
+This fixes the lost update. Two transfers out of `a` now take turns, and the challenge's failing test passes.
+
+However, the problem with this is that it swaps losing money for never finishing, in three ways.
+
+### 1. Two transfers in opposite directions deadlock
+
+`a`→`b` and `b`→`a`, started together:
+
+| Step | `a`→`b` | `b`→`a` | Holds `a` | Holds `b` |
+|---|---|---|---|---|
+| 1 | takes `a`'s lock | | `a`→`b` | |
+| 2 | | takes `b`'s lock | `a`→`b` | `b`→`a` |
+| 3 | waits for `b`'s lock | | `a`→`b` | `b`→`a` |
+| 4 | | waits for `a`'s lock | `a`→`b` | `b`→`a` |
+
+- Each holds the lock the other is waiting for. Neither makes a single store call.
+- Fix: every transfer takes its locks in the same order, e.g. sorted by account name.
+
+### 2. A transfer to the same account deadlocks on its own
+
+- `a`→`a` takes `a`'s lock, then waits for `a`'s lock, which it holds.
+- Sorting doesn't help: both locks are the same one.
+- Fix: lock each account once.
+
+### 3. A rejected transfer never releases
+
+- "Insufficient funds" throws before the two release lines run.
+- Every later transfer on either account waits forever.
+- Fix: release in a `finally`.
+
+None of the three shows up in the challenge's own tests, which now all pass. Each has a hidden check.
+
 ## The traps
 
 ```mermaid
