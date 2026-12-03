@@ -19,7 +19,7 @@ export type HelperOptions<M = HarnessModels, S = Record<string, SettingValue>> =
    * @name version
    * @type {string}
    * @description
-   * The version of the agent to install, e.g. `"2.1.311"`.
+   * The version of the harnes to install, e.g. `"2.1.311"`.
    */
   version: string;
   /**
@@ -29,8 +29,14 @@ export type HelperOptions<M = HarnessModels, S = Record<string, SettingValue>> =
    * @default the helper's own
    * @description
    * The command the run script runs, given the model ID and its settings, the version, the files to
-   * read and write, and the provider. Wrap the helper's own to add to it, e.g.
-   * `` (ctx) => `MAX_THINKING_TOKENS=8000 ${CLAUDE_CODE_COMMAND(ctx)}` ``.
+   * read and write, and the provider. It's written into the image as the run script, which must
+   * read the prompt and model from their files and write the result file, e.g. for Claude Code:
+   *
+   * ```ts
+   * command: ({ paths }) =>
+   *   `MAX_THINKING_TOKENS=8000 claude -p "$(cat ${paths.prompt})" --model "$(cat ${paths.model})"` +
+   *   ` --output-format json --dangerously-skip-permissions > ${paths.result}`,
+   * ```
    */
   command?: (ctx: CommandContext<S>) => string;
   /**
@@ -39,7 +45,7 @@ export type HelperOptions<M = HarnessModels, S = Record<string, SettingValue>> =
    * @type {(string | { oneOf: string[] })[]}
    * @default the provider's key, or the agent's own
    * @description
-   * The environment variables the agent needs, as `declareHarness`'s `requiredEnv`: each by name,
+   * The environment variables the harness needs, as `declareHarness`'s `requiredEnv`: each by name,
    * or `{ oneOf: [...] }` for any one of several.
    */
   requiredEnv?: RequiredEnv[];
@@ -51,32 +57,32 @@ export type HelperOptions<M = HarnessModels, S = Record<string, SettingValue>> =
  */
 export type ProviderAndModels<M = HarnessModels> =
   | {
-      /** The agent's own provider. */
-      provider?: undefined;
-      /** The models it runs, as `declareHarness`'s `models`. By default, the helper's own list. */
-      models?: M;
-    }
+    /** The agent's own provider. */
+    provider?: undefined;
+    /** The models it runs, as `declareHarness`'s `models`. By default, the helper's own list. */
+    models?: M;
+  }
   | {
-      /**
-       * @docs
-       * @name provider
-       * @type {{ baseUrl: string; apiKeyEnv: string; name?: string; api?: "anthropic" }}
-       * @default the agent's own
-       * @description
-       * Another model provider, e.g. `OPENROUTER` or `ANTHROPIC`, both exported by `thunderjar`: its
-       * API's address, and the environment variable that holds its key. The agent then needs only
-       * that key.
-       */
-      provider: Provider;
-      /**
-       * @docs
-       * @name models
-       * @type {Record<string, ModelSetting[]>}
-       * @default the helper's own list
-       * @description
-       * The models it runs, as `declareHarness`'s `models`: each model ID, and its settings, e.g.
-       * `{ "claude-opus-5-5": [{ effort: { values: ["low", "high"] } }] }`. Required with a
-       * `provider`, by the provider's IDs, as the defaults are the agent's own provider's.
-       */
-      models: M;
-    };
+    /**
+     * @docs
+     * @name provider
+     * @type {{ baseUrl: string; apiKeyEnv: string; name?: string; api?: "anthropic" }}
+     * @default the agent's own
+     * @description
+     * Another model provider, e.g. `OPENROUTER` or `ANTHROPIC`, both exported by `thunderjar`: its
+     * API's address, and the environment variable that holds its key. The agent then needs only
+     * that key.
+     */
+    provider: Provider;
+    /**
+     * @docs
+     * @name models
+     * @type {Record<string, ModelSetting[]>}
+     * @default the helper's own list
+     * @description
+     * The models it runs, as `declareHarness`'s `models`: each model ID, and its settings, e.g.
+     * `{ "claude-opus-5-5": [{ effort: { values: ["low", "high"] } }] }`. Required with a
+     * `provider`, by the provider's IDs, as the defaults are the agent's own provider's.
+     */
+    models: M;
+  };
