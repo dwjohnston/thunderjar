@@ -1,9 +1,9 @@
 // `codeStateGitCheckout`: a whole code state for a commit, a branch or a tag of a git repository.
 //
-//   export default codeStateGitCheckout({ repo, commit: "530f477…" });
-//   export default codeStateGitCheckout({ repo, branch: "main" });
-//   export default codeStateGitCheckout({ repo, tag: "v0.4.0" });
-//   export default codeStateGitCheckout({ repo, tag: "v0.4.0", install: "bun install --frozen-lockfile" });
+//   export default declareCodeState(codeStateGitCheckout({ repo, commit: "530f477…" }));
+//   export default declareCodeState(codeStateGitCheckout({ repo, branch: "main" }));
+//   export default declareCodeState(codeStateGitCheckout({ repo, tag: "v0.4.0" }));
+//   export default declareCodeState(codeStateGitCheckout({ repo, tag: "v0.4.0", install: "bun install --frozen-lockfile" }));
 //
 // A branch or tag is pinned to a commit by `resolve`, with `git ls-remote` on the host, so the
 // Dockerfile names a SHA: a moved branch changes the hash, and a stale image is never reused. The
@@ -22,13 +22,15 @@ import { declareCodeState, type CodeStateDeclaration } from "./declarations.ts";
  * `commit`, `branch` or `tag`.
  *
  * ```ts
- * import { codeStateGitCheckout } from "thunderjar";
+ * import { codeStateGitCheckout, declareCodeState } from "thunderjar";
  *
- * export default codeStateGitCheckout({
- *   repo: "https://github.com/acme/widgets.git",
- *   tag: "thunderjar/codestate/before-is-prime",
- *   install: "bun install --frozen-lockfile",
- * });
+ * export default declareCodeState(
+ *   codeStateGitCheckout({
+ *     repo: "https://github.com/acme/widgets.git",
+ *     tag: "thunderjar/codestate/before-is-prime",
+ *     install: "bun install --frozen-lockfile",
+ *   }),
+ * );
  * ```
  *
  * A branch or tag is looked up on the host, with `git ls-remote`, before the build, so the
