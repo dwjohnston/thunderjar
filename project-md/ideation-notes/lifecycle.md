@@ -32,7 +32,7 @@ flowchart TD
         read --> commit["Commit the container"]
         commit --> postrun[("Postrun image")]
         postrun --> secrets["Search its files for secret values"]
-        secrets --> record["Build the record: collectReply(result) → reply collectTokenCosts(result) → token costs"]
+        secrets --> record["Build the record: collectReply(result) → reply, collectTokenCosts(result) → token costs"]
         record --> store[("Run data store")]
         record --> outcome{"Completed?"}
     end
@@ -41,8 +41,8 @@ flowchart TD
     postrun -.-> upload["Push to the image store, if one is set"]
 
     subgraph measure ["In measurement containers, from the postrun image"]
-        outcome -- "completed" --> collectors["collectSkillsInvoked, collectToolCalls read transcripts and files"]
-        collectors --> measurements["Measurements, e.g. replyMatches uses the recorded reply"]
+        outcome -- "completed" --> collectors["collectSkillsInvoked and collectToolCalls read transcripts and files"]
+        collectors --> measurements["Measurements, e.g. replyMatches, which uses the recorded reply"]
     end
 
     measurements --> store
