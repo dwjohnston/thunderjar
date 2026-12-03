@@ -16,11 +16,16 @@ const PAGES = [
   { page: "measurement", title: "Measurement", sections: ["declareMeasurement"] },
 ];
 
-/** A line per instrument: a link to its page, and the first sentence of its docs. */
+/** A row per instrument: a link to its page, and the first sentence of its docs. */
 const instrumentList = () =>
-  instrumentPages()
-    .map(({ name, markdown }) => `- [\`${name}\`](./instruments/${name}): ${(markdown.split(/(?<=\.)\s/)[0] ?? "").replace(/\s+/g, " ")}`)
-    .join("\n");
+  [
+    "| Instrument | Description |",
+    "| --- | --- |",
+    ...instrumentPages().map(
+      ({ name, markdown }) =>
+        `| [\`${name}\`](./instruments/${name}) | ${(markdown.split(/(?<!\be\.g\.|\bi\.e\.)(?<=\.)\s/)[0] ?? "").replace(/\s+/g, " ").replace(/\|/g, "\\|")} |`,
+    ),
+  ].join("\n");
 
 export default {
   paths() {
