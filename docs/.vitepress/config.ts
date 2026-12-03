@@ -71,6 +71,7 @@ export default defineConfig({
               },
               { text: "Test case", link: "/configuration/reference/test-case" },
               { text: "thunderjar.config.ts", link: "/configuration/reference/config" },
+              { text: "Fragment helpers", link: "/configuration/reference/fragment-helpers" },
               { text: "Existing", link: "/configuration/reference/existing" },
             ],
           },

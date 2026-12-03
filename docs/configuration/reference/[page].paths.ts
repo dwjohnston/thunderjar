@@ -28,6 +28,7 @@ export const PAGES: { page: string; title: string; sections: string[] }[] = [
   { page: "harness-models", title: "Harness models", sections: ["declareHarness"] },
   { page: "test-case", title: "Test case", sections: ["declareTestCase"] },
   { page: "config", title: "thunderjar.config.ts", sections: ["declareConfig"] },
+  { page: "fragment-helpers", title: "Fragment helpers", sections: ["Fragment helpers"] },
 ];
 
 export default {
