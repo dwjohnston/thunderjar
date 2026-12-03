@@ -1,5 +1,17 @@
 ---
 layout: home
+
+hero:
+  name: Thunderjar
+  tagline: Compare coding-agent harnesses, repeatably.
+  actions:
+    - theme: brand
+      text: Get started
+      link: /getting-started
+    - theme: alt
+      text: See live results →
+      link: /viewer/
+      target: _self
 ---
 
 ::: warning

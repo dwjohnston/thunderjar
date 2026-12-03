@@ -33,6 +33,14 @@ jobs:
       - name: Build versioned docs
         run: bun run docs:build:versions
 
+      # Not versioned: the viewer reads live data, so every docs version links to the same one.
+      - name: Build the viewer
+        run: bun run viewer:build .versioned-docs/dist/viewer
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+          SUPABASE_VIEWER_SCHEMA: ${{ vars.SUPABASE_VIEWER_SCHEMA }}
+
       - name: Setup Pages
         uses: actions/configure-pages@v6
 
