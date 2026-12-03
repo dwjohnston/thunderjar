@@ -9,13 +9,8 @@
  * Humans: add your notes here
  */
 
-import { declarePromptSet, promptSetGitCheckout } from "thunderjar";
+import { declarePromptSet } from "thunderjar";
+import { thisRepoPromptSet } from "../../../shared/thisRepoPromptSet.ts";
 
-// This repository's prompt files as they were on 2026-12-03, at commit 3d3034f8, in place of the
-// code state's own.
-export default declarePromptSet(
-  promptSetGitCheckout({
-    repo: "https://github.com/dwjohnston/thunderjar.git",
-    tag: "thunderjar/promptset/current-2026-12-03",
-  }),
-);
+// This repository's prompt files, HUMANS.md included, as they were on 2026-12-03, at commit 3d3034f8.
+export default declarePromptSet(thisRepoPromptSet("thunderjar/promptset/current-2026-12-03"));
