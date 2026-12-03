@@ -8,9 +8,12 @@
  * @name skillInvoked
  * @section declareMeasurement
  * @description
- * Whether the harness invoked each of `skills`, e.g. `{ "tj-test-case": true, "tj-general": false
- * }`. Read by its harness's `collectSkillsInvoked`, in the measurement container: a run whose
- * harness has none, or whose skills can't be read, is skipped. A metric needs a `score` of its own.
+ * Whether the harness invoked each of `skills`, e.g. `{ "tj-test-case": true, "tj-general": false }`.
+ *
+ * Relies on the harness's [collectSkillsInvoked](/configuration/reference/harness-models#collectskillsinvoked).
+ * A run whose harness has none, or whose skills can't be read, is skipped.
+ *
+ * A metric needs a `score` of its own.
  *
  * **Value:** `Record<string, boolean>`
  *
