@@ -61,6 +61,7 @@ export default defineConfig({
                 ],
               },
               { text: "Test case", link: "/configuration/reference/test-case" },
+              { text: "thunderjar.config.ts", link: "/configuration/reference/config" },
               { text: "Existing", link: "/configuration/reference/existing" },
             ],
           },

@@ -26,6 +26,7 @@ const PAGES: { page: string; title: string; sections: string[] }[] = [
   { page: "prompt-set", title: "Prompt set", sections: ["declarePromptSet"] },
   { page: "harness-models", title: "Harness models", sections: ["declareHarness"] },
   { page: "test-case", title: "Test case", sections: ["declareTestCase"] },
+  { page: "config", title: "thunderjar.config.ts", sections: ["declareConfig"] },
 ];
 
 export default {

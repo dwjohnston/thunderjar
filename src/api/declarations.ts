@@ -966,7 +966,19 @@ export type ConfigDeclaration = {
    * `docker build --ssh default`.
    */
   build?: BuildOptions;
-  /** Where `run` runs containers. The local Docker daemon by default. */
+  /**
+   * @docs
+   * @name runtime
+   * @type {{ command: string[]; concurrency?: number; beforeExecution?: string[]; afterExecution?: string[] }}
+   * @default the local Docker daemon
+   * @description
+   * Where `run` builds images and runs containers: any command that takes the `docker` CLI's
+   * arguments, put in front of each `docker` subcommand, e.g. `["docker", "--context", "cloud"]` or
+   * `["podman", "--remote"]`. Needs `imageStore` set, with the runtime able to pull from and push
+   * to it. `concurrency` is how many containers run on it at once: 1 by default.
+   * `beforeExecution` and `afterExecution` are commands run once before and once after each
+   * execution, e.g. to start and stop the runtime. `thunderjar doctor` checks it.
+   */
   runtime?: RuntimeConfig;
 };
 
