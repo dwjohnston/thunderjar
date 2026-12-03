@@ -60,7 +60,10 @@ export default defineConfig({
               {
                 text: "Harness models",
                 link: "/configuration/reference/harness-models",
-                items: [{ text: "Presets", link: "/configuration/reference/presets/harness-models" }],
+                items: [
+                  { text: "Presets", link: "/configuration/reference/presets/harness-models" },
+                  { text: "Providers", link: "/configuration/reference/harness-models/providers" },
+                ],
               },
               {
                 text: "Tasks",
