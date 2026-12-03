@@ -8,16 +8,15 @@
  * @name bunTestFile
  * @section declareMeasurement
  * @description
- * How many tests pass, of all of them, when `test` is run with `bun test` against each file
- * matching `subject`. The test finds the subject's absolute path in `Bun.env.THUNDERJAR_SUBJECT`.
- * `total` counts skipped and failed tests too. By default a metric's score is the pass rate,
- * `passed / total`, and a run of no tests doesn't apply.
+ * Run a bun test file. The instrument will set a `THUNDERJAR_SUBJECT` env var, that the test should use to access the file under test. 
+ * 
  *
  * **Value:** `{ passed: number; total: number }`
  *
  * **Default score:** `passed / total`
  *
  * ```ts
+ * // .thunderjar/parameters/tasks/is-prime/measurements/passRate.ts
  * export default declareMeasurement({
  *   instrument: "bunTestFile",
  *   config: { subject: "isPrime.ts", test: "./isPrime.test.ts" },
@@ -25,9 +24,8 @@
  * });
  * ```
  *
- * `isPrime.test.ts`, beside the measurement's file:
- *
  * ```ts
+ * // .thunderjar/parameters/tasks/is-prime/measurements/isPrime.test.ts
  * import { expect, test } from "bun:test";
  *
  * const { isPrime } = await import(Bun.env.THUNDERJAR_SUBJECT!);
