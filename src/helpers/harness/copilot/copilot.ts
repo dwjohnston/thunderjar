@@ -183,17 +183,28 @@ const withUsage = (command: string, { usage, result }: CommandPaths) =>
  * @name copilot
  * @section declareHarness
  * @description
- * A complete harness declaration for GitHub Copilot CLI `version`. Its fragment installs Copilot
- * as root, and runs it once as `node`, so it unpacks itself into `~/.cache/copilot` in the image:
- * otherwise every run does, 500 MB in each postrun image. That's before the model is written, so
- * every model's image shares the layer. Then it writes the model ID and the run script, and
- * switches to `node`. Its reply, token costs and the skills it invoked are read from its JSON
- * lines and the usage line.
+ * A complete harness declaration for GitHub Copilot CLI.
+ *
  * It needs `COPILOT_GITHUB_TOKEN`, a GitHub token with Copilot access.
  *
  * ```ts
  * // harnessModels/copilot-1.0.105/index.ts
  * export default declareHarness(copilot({ version: "1.0.105" }));
+ * ```
+ *
+ * Alternative providers can be used:
+ *
+ * ```ts
+ * export default declareHarness(
+ *   copilot({
+ *     version: "1.0.105",
+ *     provider: OPENROUTER,
+ *     models: {
+ *       "openai/gpt-5.5": [{ wireApi: { values: ["responses", "chat"] } }],
+ *       "anthropic/claude-haiku-5.5": [],
+ *     },
+ *   }),
+ * );
  * ```
  */
 export function copilot({ version, models = COPILOT_MODELS, provider, command = COPILOT_COMMAND, requiredEnv }: CopilotOptions): HarnessDeclaration<undefined, undefined> {

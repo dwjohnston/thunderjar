@@ -266,29 +266,31 @@ export const OPENCODE_COMMAND = ({ modelId, model, paths, provider }: CommandCon
   );
 };
 
+// Its fragment installs OpenCode as root, and its plugin package as `node`, where OpenCode looks
+// for it: otherwise every run installs it as it starts, 175 MB of ~/.config and ~/.npm in each
+// postrun image. That's before the model is written, so every model's image shares the layer.
+// Its reply and token costs are read from its JSON lines, and the skills it invoked from them and
+// its sub-agents' sessions. A model's settings are OpenCode's own per-model config, `options` and
+// `limit`. Given a `provider`, it's set up as an OpenAI-compatible one, on Chat Completions, under
+// the models' first part.
 /**
  * @docs
  * @kind preset
  * @name opencode
  * @section declareHarness
  * @description
- * A complete harness declaration for OpenCode `version`. Its fragment installs OpenCode as root,
- * and its plugin package as `node`, where OpenCode looks for it: otherwise every run installs it
- * as it starts, 175 MB of ~/.config and ~/.npm in each postrun image. That's before the model is
- * written, so every model's image shares the layer. Then it writes the model ID and the run
- * script, and switches to `node`. Its reply and token costs are read from its JSON lines, and the
- * skills it invoked from them and its sub-agents' sessions. It
- * needs `OPENCODE_API_KEY`, an OpenCode Zen key.
+ * A complete harness declaration for OpenCode.
  *
- * Model IDs take OpenCode's own form, provider first. A model's settings are OpenCode's own
- * per-model config, `options` and `limit`, written into its config for that model. Given a
- * `provider`, it's set up as an OpenAI-compatible one, on Chat Completions, under the models'
- * first part, and needs only its key.
+ * It needs `OPENCODE_API_KEY`, an OpenCode Zen key.
  *
  * ```ts
  * // harnessModels/opencode-1.19.5/index.ts
  * export default declareHarness(opencode({ version: "1.19.5" }));
+ * ```
  *
+ * Alternative providers can be used. Model IDs take OpenCode's own form, provider first:
+ *
+ * ```ts
  * export default declareHarness(
  *   opencode({
  *     version: "1.19.5",
