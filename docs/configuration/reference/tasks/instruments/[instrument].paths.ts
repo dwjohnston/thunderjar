@@ -6,7 +6,7 @@ export default {
   paths() {
     return instrumentPages().map(({ name, markdown }) => ({
       params: { instrument: name },
-      content: `# ${name}\n\n<AiPlaceholder />\n\nA built-in [instrument](../instruments) for a [measurement](../measurement).\n\n${markdown}`,
+      content: `# ${name}\n\n<AiPlaceholder />\n\n${markdown}`,
     }));
   },
 };
