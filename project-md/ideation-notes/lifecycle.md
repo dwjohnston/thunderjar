@@ -93,6 +93,6 @@ One event per line, despite the `.json` name. OpenCode's, from `opencode run --f
 {"type":"step_finish","timestamp":3,"sessionID":"ses_1","part":{"type":"step-finish","cost":0.002,"tokens":{"input":1000,"output":20,"reasoning":5,"cache":{"read":0,"write":500}}}}
 ```
 
-`collectReply` returns the last text the main agent wrote; `collectTokenCosts` adds up each `step_finish`'s tokens. Copilot's lines are its own events, plus one `thunderjar.usage` line its run script appends.
+`collectReply` returns the text of the last step, after the last `step_start`. `collectTokenCosts` reads the tokens from each `step_finish`. Copilot's lines are its own events, plus one `thunderjar.usage` line its run script appends.
 
 Real examples are beside each preset, in `src/helpers/harness/*/`, e.g. `claudeCode.deepseek.result.json` and `opencode.result.jsonl`.
