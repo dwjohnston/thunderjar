@@ -50,8 +50,16 @@ export async function docsData(root: string): Promise<DocsData> {
   const declarations = file(`${root}/src/api/declarations.ts`);
   const docgenPath = `${root}/scripts/docgen.ts`;
   if ((await declarations.exists()) && (await file(docgenPath).exists())) {
-    const { parseDocsComments, renderDocs } = (await import(docgenPath)) as typeof import("./docgen.ts");
-    const entries = parseDocsComments(await declarations.text());
+    const docgen = (await import(docgenPath)) as typeof import("./docgen.ts");
+    const { parseDocsComments, renderDocs } = docgen;
+    let entries = parseDocsComments(await declarations.text());
+    // Helpers are documented where they're defined: every other file in src/api, but tests. Older
+    // generators have no withHelpers.
+    if (docgen.withHelpers !== undefined) {
+      const paths = [...new Bun.Glob("src/api/*.ts").scanSync(root)].filter((path) => !path.endsWith("declarations.ts") && !path.endsWith(".test.ts")).sort();
+      const helperFiles = await Promise.all(paths.map(async (path) => parseDocsComments(await file(`${root}/${path}`).text())));
+      entries = docgen.withHelpers(entries, helperFiles);
+    }
     data.declarationReference = renderDocs(entries);
     const sections: Record<string, typeof entries> = {};
     let current: typeof entries | undefined;
