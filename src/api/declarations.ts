@@ -148,15 +148,12 @@ export type BaseImageDeclaration<C = unknown, R = unknown> = Applies<C, ApplyPar
    * @type {string[]}
    * @default []
    * @description
-   * More `docker run` options for the agent's containers, for agents that need more of the
-   * kernel than Docker allows by default, e.g. Claude Code's bubblewrap sandbox, which needs user
-   * namespaces. Each option and value is its own string. Ask for the least you need: `--privileged`
-   * works, but gives the agent the whole machine.
+   * Adds extra options to the `docker run` when the container run executes. 
    *
    * ```ts
    * export default declareBaseImage({
    *   applyParameter: () => `FROM node:20-bookworm`,
-   *   runOptions: ["--security-opt", "seccomp=unconfined", "--security-opt", "apparmor=unconfined"],
+   *   runOptions: ["--memory", "4g", "--cpus", "2"],
    * });
    * ```
    *
@@ -166,7 +163,7 @@ export type BaseImageDeclaration<C = unknown, R = unknown> = Applies<C, ApplyPar
    * ```bash
    * docker run --name <container> --pull <policy> \
    *   -e ANTHROPIC_API_KEY \
-   *   --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
+   *   --memory 4g --cpus 2 \
    *   -e NAME=value \
    *   --entrypoint sh <prerun image> -c 'sh /thunderjar/thunderjar-run.sh'
    * ```
@@ -702,10 +699,10 @@ export type Better = "higher" | "lower";
 export type DefaultScoreOf<I extends InstrumentName> = InstrumentTypes[I] extends { defaultScore: infer D }
   ? D
   : [ValueOf<I>] extends [boolean]
-    ? boolean
-    : [ValueOf<I>] extends [number]
-      ? number
-      : never;
+  ? boolean
+  : [ValueOf<I>] extends [number]
+  ? number
+  : never;
 
 /** The scores statistic `T` combines: booleans for `rate` and `count`, numbers for the rest. */
 export type ScoreFor<T extends Stat> = T extends "rate" | "count" ? boolean : number;
@@ -721,8 +718,8 @@ export type ScoreFor<T extends Stat> = T extends "rate" | "count" ? boolean : nu
 export type MetricOf<I extends InstrumentName, T extends Stat = Stat> = { stat: T; better?: Better } & ([DefaultScoreOf<I>] extends [never]
   ? { score: (value: ValueOf<I>) => ScoreFor<T> | undefined }
   : T extends StatFor<DefaultScoreOf<I>>
-    ? { score?: (value: ValueOf<I>) => ScoreFor<T> | undefined }
-    : { score: (value: ValueOf<I>) => ScoreFor<T> | undefined });
+  ? { score?: (value: ValueOf<I>) => ScoreFor<T> | undefined }
+  : { score: (value: ValueOf<I>) => ScoreFor<T> | undefined });
 
 /** A metric as loaded at runtime, whatever its instrument. */
 export type Metric = { score?: (value: never) => unknown; stat: Stat; better?: Better };
