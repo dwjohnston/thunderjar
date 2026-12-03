@@ -8,6 +8,12 @@
  * @name toolCalled
  * @section declareMeasurement
  * @description
+ * 🙋‍♂️ This needs work, because the conceptual model of normalising different harnesses' tool calls into a single coherent Thunderjar form isn't clear to me.
+ * There are three ideas here:
+ *  One is that the `collectToolCalls` supports just a limited subset of tool calls, that all harnesses can normalise into. 
+ *  Another is that we have the concept of 'harness specific measurements' - 'only apply this measurement if the harness is X'
+ *  Another is that we just accept that these kinds of measurements between harnesses are not going to be a fair like-for-like comparison. 
+ * 
  * How many tool calls the harness made of each of `tools`, e.g. `{ shell: 4, Read: 2 }`.
  *
  * Relies on the harness's [collectToolCalls](/configuration/reference/harness-models#collecttoolcalls).
