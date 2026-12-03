@@ -233,7 +233,7 @@ const providerEnv = (provider: CommandProvider): Record<string, string | EnvRef>
 
 /**
  * @docs
- * @kind helper
+ * @kind preset
  * @name claudeCode
  * @section declareHarness
  * @description

@@ -14,7 +14,7 @@ import { declareCodeState, type CodeStateDeclaration } from "./declarations.ts";
 /** A bare `ref` string would be ambiguous (`abc123` could be a branch), so there are three keys, one at a time. */
 /**
  * @docs
- * @kind helper
+ * @kind preset
  * @name codeStateGitCheckout
  * @section declareCodeState
  * @description

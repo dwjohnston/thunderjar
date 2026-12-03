@@ -2,24 +2,24 @@
 import data from "../../.vitepress/data.generated.json" with { type: "json" };
 import type { DocsData } from "../../../scripts/docs-data.ts";
 
-/** Where a page's helpers are, if its sections have any: helpers/<page>. */
-export const helpersLink = (page: string) => `/configuration/reference/helpers/${page}`;
+/** Where a page's presets are, if its sections have any: presets/<page>. */
+export const presetsLink = (page: string) => `/configuration/reference/presets/${page}`;
 
-/** Whether any of `sections` has helpers. */
-export function hasHelpers(sections: string[]): boolean {
-  const { declarationHelpers = {} } = data as DocsData;
-  return sections.some((name) => declarationHelpers[name] !== undefined);
+/** Whether any of `sections` has presets. */
+export function hasPresets(sections: string[]): boolean {
+  const { declarationPresets = {} } = data as DocsData;
+  return sections.some((name) => declarationPresets[name] !== undefined);
 }
 
-/** A page of `sections`, linking to its helpers' page, if it has one. */
+/** A page of `sections`, linking to its presets' page, if it has one. */
 export function sectionPage(title: string, sections: string[], page?: string): string {
   const { declarationSections = {} } = data as DocsData;
-  const helpers = page !== undefined && hasHelpers(sections) ? [`See also: [${title} helpers](${helpersLink(page)}).`, ""] : [];
-  return [`# ${title}`, "", "<AiPlaceholder />", "", ...helpers, ...sections.map((name) => declarationSections[name] ?? "")].join("\n");
+  const presets = page !== undefined && hasPresets(sections) ? [`See also: [${title} presets](${presetsLink(page)}).`, ""] : [];
+  return [`# ${title}`, "", "<AiPlaceholder />", "", ...presets, ...sections.map((name) => declarationSections[name] ?? "")].join("\n");
 }
 
-/** A page of the helpers of `sections`. */
-export function helpersPage(title: string, sections: string[]): string {
-  const { declarationHelpers = {} } = data as DocsData;
-  return [`# ${title} helpers`, "", "<AiPlaceholder />", "", ...sections.map((name) => declarationHelpers[name] ?? "")].join("\n");
+/** A page of the presets of `sections`. */
+export function presetsPage(title: string, sections: string[]): string {
+  const { declarationPresets = {} } = data as DocsData;
+  return [`# ${title} presets`, "", "<AiPlaceholder />", "", ...sections.map((name) => declarationPresets[name] ?? "")].join("\n");
 }

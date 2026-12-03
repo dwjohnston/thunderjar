@@ -53,13 +53,13 @@ export default defineConfig({
               {
                 text: "Code state",
                 link: "/configuration/reference/code-state",
-                items: [{ text: "Helpers", link: "/configuration/reference/helpers/code-state" }],
+                items: [{ text: "Presets", link: "/configuration/reference/presets/code-state" }],
               },
               { text: "Prompt set", link: "/configuration/reference/prompt-set" },
               {
                 text: "Harness models",
                 link: "/configuration/reference/harness-models",
-                items: [{ text: "Helpers", link: "/configuration/reference/helpers/harness-models" }],
+                items: [{ text: "Presets", link: "/configuration/reference/presets/harness-models" }],
               },
               {
                 text: "Tasks",

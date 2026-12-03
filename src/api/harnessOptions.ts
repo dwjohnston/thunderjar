@@ -95,8 +95,8 @@ export function providerId(baseUrl: string): string {
 
 /**
  * @docs
- * @kind helper
- * @name Options every harness helper takes
+ * @kind preset
+ * @name Options every harness preset takes
  * @section declareHarness
  * @description
  * `claudeCode`, `copilot` and `opencode` all take these.

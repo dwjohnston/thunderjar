@@ -15,8 +15,8 @@ export type DocsData = {
   declarationReference?: string;
   /** Each `@kind heading` section of it on its own, by heading name, e.g. `declareBaseImage`. */
   declarationSections?: Record<string, string>;
-  /** Each section's helpers on their own, by heading name, for sections that have any. */
-  declarationHelpers?: Record<string, string>;
+  /** Each section's presets on their own, by heading name, for sections that have any. */
+  declarationPresets?: Record<string, string>;
 };
 
 const OUTPUT = "docs/.vitepress/data.generated.json";
@@ -55,13 +55,13 @@ export async function docsData(root: string): Promise<DocsData> {
     const docgen = (await import(docgenPath)) as typeof import("./docgen.ts");
     const { parseDocsComments, renderDocs } = docgen;
     let entries = parseDocsComments(await declarations.text());
-    // Helpers are documented where they're defined: in src/helpers, then every other file in
-    // src/api, but tests. Older generators have no withHelpers.
-    if (docgen.withHelpers !== undefined) {
+    // Presets are documented where they're defined: in src/helpers, then every other file in
+    // src/api, but tests. Older generators have no withPresets.
+    if (docgen.withPresets !== undefined) {
       const scan = (pattern: string) => [...new Bun.Glob(pattern).scanSync(root)].filter((path) => !path.endsWith("declarations.ts") && !path.endsWith(".test.ts")).sort();
       const paths = [...scan("src/helpers/**/*.ts"), ...scan("src/api/*.ts")];
-      const helperFiles = await Promise.all(paths.map(async (path) => parseDocsComments(await file(`${root}/${path}`).text())));
-      entries = docgen.withHelpers(entries, helperFiles);
+      const presetFiles = await Promise.all(paths.map(async (path) => parseDocsComments(await file(`${root}/${path}`).text())));
+      entries = docgen.withPresets(entries, presetFiles);
     }
     data.declarationReference = renderDocs(entries);
     const sections: Record<string, typeof entries> = {};
@@ -70,18 +70,18 @@ export async function docsData(root: string): Promise<DocsData> {
       if (entry.kind === "heading") current = sections[entry.name ?? "(unnamed)"] = [];
       current?.push(entry);
     }
-    // A section's own entries, and its helpers, from its first helper on, which have a page of their own.
-    const firstHelper = (section: typeof entries) => {
-      const index = section.findIndex((entry) => entry.kind === "helper");
+    // A section's own entries, and its presets, from its first preset on, which have a page of their own.
+    const firstPreset = (section: typeof entries) => {
+      const index = section.findIndex((entry) => entry.kind === "preset");
       return index === -1 ? section.length : index;
     };
     data.declarationSections = Object.fromEntries(
-      Object.entries(sections).map(([name, section]) => [name, renderDocs(section.slice(0, firstHelper(section)))]),
+      Object.entries(sections).map(([name, section]) => [name, renderDocs(section.slice(0, firstPreset(section)))]),
     );
-    data.declarationHelpers = Object.fromEntries(
+    data.declarationPresets = Object.fromEntries(
       Object.entries(sections)
-        .filter(([, section]) => firstHelper(section) < section.length)
-        .map(([name, section]) => [name, renderDocs(section.slice(firstHelper(section)))]),
+        .filter(([, section]) => firstPreset(section) < section.length)
+        .map(([name, section]) => [name, renderDocs(section.slice(firstPreset(section)))]),
     );
   }
   return data;

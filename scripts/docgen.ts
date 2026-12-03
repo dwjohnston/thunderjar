@@ -2,13 +2,13 @@
 // builds its configuration reference: https://github.com/withastro/docs/blob/main/scripts/docgen.mjs
 //
 // Only comments tagged `@docs` are read. Each is a heading (`@kind heading`), which starts a
-// section, a helper (`@kind helper`), which returns a declaration and is listed under its section's
-// Helpers, or an option, which belongs to the heading or helper before it. The tags:
+// section, a preset (`@kind preset`), which returns a declaration and is listed under its section's
+// Presets, or an option, which belongs to the heading or preset before it. The tags:
 //
-//   @name         the heading, helper or option's name
+//   @name         the heading, preset or option's name
 //   @kind heading this comment starts a section
-//   @kind helper  this comment documents a helper, in the file that defines it
-//   @section      a helper's section: the heading it's listed under, e.g. `declareCodeState`
+//   @kind preset  this comment documents a preset, in the file that defines it
+//   @section      a preset's section: the heading it's listed under, e.g. `declareCodeState`
 //   @file         the file a section's declaration lives in
 //   @type         the option's type, in braces: `{string[]}`
 //   @default      the option's default
@@ -62,30 +62,30 @@ function code(text: string): string {
 
 /**
  * The entries as Markdown: a `##` per heading, a `###` per option, each option after a `---`. A
- * section's helpers follow its options, under a `## Helpers`: a `###` per helper, and a `####` per
- * option of it. Helpers on their own, with no heading before them, are a `##` each, and their
+ * section's presets follow its options, under a `## Presets`: a `###` per preset, and a `####` per
+ * option of it. Presets on their own, with no heading before them, are a `##` each, and their
  * options a `###`, for a page of their own.
  */
 export function renderDocs(entries: DocsEntry[]): string {
   const out: string[] = [];
-  let inHelpers = false;
+  let inPresets = false;
   let sawHeading = false;
   for (const entry of entries) {
     const heading = entry.kind === "heading";
-    const helper = entry.kind === "helper";
+    const preset = entry.kind === "preset";
     if (heading) {
-      inHelpers = false;
+      inPresets = false;
       sawHeading = true;
     }
-    if (helper && !inHelpers) {
-      if (sawHeading) out.push("## Helpers", "");
-      inHelpers = true;
+    if (preset && !inPresets) {
+      if (sawHeading) out.push("## Presets", "");
+      inPresets = true;
     }
-    const option = !heading && !helper;
+    const option = !heading && !preset;
     // Each option sits after a rule, in a smaller font: see .api-option in theme/custom.css.
     if (option) out.push("---", "", '<div class="api-option">', "");
-    const nested = inHelpers && sawHeading;
-    const level = heading ? "##" : helper ? (nested ? "###" : "##") : nested ? "####" : "###";
+    const nested = inPresets && sawHeading;
+    const level = heading ? "##" : preset ? (nested ? "###" : "##") : nested ? "####" : "###";
     out.push(`${level} ${entry.name ?? "(unnamed)"}`, "");
     const meta = [
       entry.type && `**Type:** ${code(entry.type)}`,
@@ -99,10 +99,10 @@ export function renderDocs(entries: DocsEntry[]): string {
 }
 
 /**
- * The declarations' entries, with each helper's entries, the helper and the options after it, moved
- * to the end of the section its `@section` names. Helpers whose section isn't there are dropped.
+ * The declarations' entries, with each preset's entries, the preset and the options after it, moved
+ * to the end of the section its `@section` names. Presets whose section isn't there are dropped.
  */
-export function withHelpers(declarations: DocsEntry[], helperFiles: DocsEntry[][]): DocsEntry[] {
+export function withPresets(declarations: DocsEntry[], presetFiles: DocsEntry[][]): DocsEntry[] {
   const sections: DocsEntry[][] = [];
   const byName = new Map<string, DocsEntry[]>();
   for (const entry of declarations) {
@@ -112,10 +112,10 @@ export function withHelpers(declarations: DocsEntry[], helperFiles: DocsEntry[][
     }
     sections.at(-1)!.push(entry);
   }
-  for (const entries of helperFiles) {
+  for (const entries of presetFiles) {
     let into: DocsEntry[] | undefined;
     for (const entry of entries) {
-      if (entry.kind === "helper") into = entry.section === undefined ? undefined : byName.get(entry.section);
+      if (entry.kind === "preset") into = entry.section === undefined ? undefined : byName.get(entry.section);
       into?.push(entry);
     }
   }

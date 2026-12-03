@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseDocsComments, renderDocs, withHelpers } from "./docgen.ts";
+import { parseDocsComments, renderDocs, withPresets } from "./docgen.ts";
 
 describe("parseDocsComments", () => {
   test("reads only comments tagged @docs", () => {
@@ -64,16 +64,16 @@ describe("renderDocs", () => {
   });
 });
 
-describe("helpers", () => {
+describe("presets", () => {
   const declarations = [
     { kind: "heading", name: "declareCodeState" },
     { name: "files" },
     { kind: "heading", name: "declareConfig" },
   ];
 
-  test("withHelpers moves a helper and its options to the end of its section", () => {
-    const helper = [{ kind: "helper", name: "codeStateGitCheckout", section: "declareCodeState" }, { name: "repo" }];
-    expect(withHelpers(declarations, [helper]).map((entry) => entry.name)).toEqual([
+  test("withPresets moves a preset and its options to the end of its section", () => {
+    const preset = [{ kind: "preset", name: "codeStateGitCheckout", section: "declareCodeState" }, { name: "repo" }];
+    expect(withPresets(declarations, [preset]).map((entry) => entry.name)).toEqual([
       "declareCodeState",
       "files",
       "codeStateGitCheckout",
@@ -82,24 +82,24 @@ describe("helpers", () => {
     ]);
   });
 
-  test("withHelpers drops a helper whose section isn't there", () => {
-    const helper = [{ kind: "helper", name: "lost", section: "declareNothing" }, { name: "repo" }];
-    expect(withHelpers(declarations, [helper])).toEqual(declarations);
+  test("withPresets drops a preset whose section isn't there", () => {
+    const preset = [{ kind: "preset", name: "lost", section: "declareNothing" }, { name: "repo" }];
+    expect(withPresets(declarations, [preset])).toEqual(declarations);
   });
 
-  test("renderDocs lists helpers under a Helpers heading, with their options a level down", () => {
+  test("renderDocs lists presets under a Presets heading, with their options a level down", () => {
     const markdown = renderDocs([
       { kind: "heading", name: "declareCodeState" },
-      { kind: "helper", name: "codeStateGitCheckout", description: "Checks out." },
+      { kind: "preset", name: "codeStateGitCheckout", description: "Checks out." },
       { name: "repo", type: "string" },
     ]);
-    expect(markdown).toContain("## Helpers\n\n### codeStateGitCheckout\n\nChecks out.\n");
+    expect(markdown).toContain("## Presets\n\n### codeStateGitCheckout\n\nChecks out.\n");
     expect(markdown).toContain('<div class="api-option">\n\n#### repo\n');
   });
 
-  test("renderDocs puts helpers with no heading before them a level up, for a page of their own", () => {
-    const markdown = renderDocs([{ kind: "helper", name: "codeStateGitCheckout" }, { name: "repo" }]);
-    expect(markdown).not.toContain("## Helpers");
+  test("renderDocs puts presets with no heading before them a level up, for a page of their own", () => {
+    const markdown = renderDocs([{ kind: "preset", name: "codeStateGitCheckout" }, { name: "repo" }]);
+    expect(markdown).not.toContain("## Presets");
     expect(markdown).toStartWith("## codeStateGitCheckout\n");
     expect(markdown).toContain('<div class="api-option">\n\n### repo\n');
   });

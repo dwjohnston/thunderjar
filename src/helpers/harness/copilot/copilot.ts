@@ -179,7 +179,7 @@ const withUsage = (command: string, { usage, result }: CommandPaths) =>
 
 /**
  * @docs
- * @kind helper
+ * @kind preset
  * @name copilot
  * @section declareHarness
  * @description

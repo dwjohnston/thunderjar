@@ -268,7 +268,7 @@ export const OPENCODE_COMMAND = ({ modelId, model, paths, provider }: CommandCon
 
 /**
  * @docs
- * @kind helper
+ * @kind preset
  * @name opencode
  * @section declareHarness
  * @description
