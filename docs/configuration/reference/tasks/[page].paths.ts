@@ -5,8 +5,6 @@ import { instrumentPages } from "./instruments/instrumentPages.ts";
 // The built-in instruments are documented as declareMeasurement's presets, in src/instruments.
 const INSTRUMENTS_INTRO = `# Instruments
 
-<AiPlaceholder />
-
 A measurement names one of these as its \`instrument\`, with its \`config\`. Each returns a value for
 a run; a metric turns that value into a score, a number or a boolean. See [Measurement](./measurement).
 `;

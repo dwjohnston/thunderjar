@@ -15,9 +15,9 @@ import type { Commit } from "../../api/declarations.ts";
  * Skipped when the
  * workspace isn't a git repository, or has no `refs/thunderjar/start`.
  * 
- * Default score:** number of commits
- *
  * **Value:** `{ sha: string; message: string; files: FileChanges }[]`
+*
+ * **Default score:** number of commits
  *
  * ```ts
  * export default declareMeasurement({

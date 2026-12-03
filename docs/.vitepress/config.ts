@@ -45,7 +45,7 @@ export default defineConfig({
       {
         text: "Configuration",
         items: [
-          { text: ".thunderjar/", link: "/configuration/" },
+          { text: "thunderjar.config.ts", link: "/configuration/reference/config" },
           {
             text: "Declaration reference",
             collapsed: false,
@@ -86,9 +86,7 @@ export default defineConfig({
                 ],
               },
               { text: "Test case", link: "/configuration/reference/test-case" },
-              { text: "thunderjar.config.ts", link: "/configuration/reference/config" },
               { text: "Fragment helpers", link: "/configuration/reference/fragment-helpers" },
-              { text: "Existing", link: "/configuration/reference/existing" },
             ],
           },
         ],

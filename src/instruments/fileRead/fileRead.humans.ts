@@ -8,6 +8,8 @@
  * @name fileRead
  * @section declareMeasurement
  * @description
+ * 🙋‍♂️ This needs further testing.
+ * 
  * Relies on the harness's [collectToolCall](/configuration/reference/harness-models#collecttoolcalls). 
  * If a file matching the path is either read via a shell command, or by a 'read' tool, it shows as read here. 
  *

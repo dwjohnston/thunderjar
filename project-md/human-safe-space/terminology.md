@@ -80,6 +80,8 @@ Dynamic behaviour in parameters is possible, the **resolve function** is for thi
 
 ## Permutation, Parameter Hashes 
 
+⚠️ I have been incorrectly using the term _permutation_ whereas the term _combination_ is actually more appropriate. 
+
 
 A **test case** creates a cross product of all of its parameters to create several **permutations**. 
 
@@ -96,6 +98,8 @@ Each **test case** has a single **task**. A test case may vary the initial promp
 
 A **measurement** is not parameter. 
 
+A **measuring instrument** is a helpful, precanned  tool shipped with Thunderjar. A measuring instrument returns data of any shape. This data can be turning into **metrics** - a metric is always a number or a boolean. 
+
 
 
 
@@ -104,9 +108,14 @@ A **measurement** is not parameter.
 
 Measuring occurs after the postrun image is created. 
 
+### Measuring containers 
+
 The measurements occur **inside** the postrun image, they're esessentially scripts in their own right. 
 
-A **measuring instrument** is a helpful, precanned  tool shipped with Thunderjar. A measuring instrument returns data of any shape. This data can be turning into **metrics** - a metric is always a number or a boolean. 
+After the postrun image is serialised and saved, it is started again as a **measuring container** to then get the measurments.
+
+
+
 
 ## Execution statuses
 
@@ -149,3 +158,19 @@ applyParameter: () => writePrompt("Create isPrime.ts, exporting isPrime(n: numbe
 ```
 
 Presets are built from fragment helpers: `claudeCode`'s `applyParameter` uses `writeModel` and `writeRunScript`.
+
+
+## Harness collectors 
+
+Harness implementation details are different enough that we need to have _collection_ functions to pull data out into a standardised format for thuderjar. 
+
+Each harness model pair needs to implement all the collectors. 
+
+There are two kind of collection functions 
+### Record time collectors
+
+These are run after the harness model process exits.
+
+### Measurement time collectors
+
+These run inside a measuring container.
