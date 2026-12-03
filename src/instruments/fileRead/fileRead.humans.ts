@@ -8,19 +8,20 @@
  * @name fileRead
  * @section declareMeasurement
  * @description
- * Whether the harness read a file matching each of `paths`, e.g. `{ "AGENTS.md": true }`. A file
- * counts as read when a `read` or `search` [tool call](/configuration/reference/harness-models#collecttoolcalls) names it, or a shell command reads it with a
- * program such as `cat`, `head`, `sed` or `grep`. A file the harness puts in context itself, such
- * as Claude Code's CLAUDE.md, or one a script opens, doesn't count. Skipped as [`toolCalled`](/configuration/reference/tasks/instruments/toolCalled) is. A
- * metric needs a `score` of its own.
+ * Relies on the harness's [collectToolCall](/configuration/reference/harness-models#collecttoolcalls). 
+ * If a file matching the path is either read via a shell command, or by a 'read' tool, it shows as read here. 
  *
  * **Value:** `Record<string, boolean>`
  *
  * ```ts
+ * // .thunderjar/parameters/tasks/is-prime/measurements/readDocs.ts
  * export default declareMeasurement({
  *   instrument: "fileRead",
- *   config: { paths: ["AGENTS.md"] },
- *   metrics: { readAgentsMd: { score: (v) => v["AGENTS.md"], stat: "rate" } },
+ *   config: { paths: ["AGENTS.md", "docs/**/*.md"] },
+ *   metrics: {
+ *     readAgentsMd: { score: (v) => v["AGENTS.md"], stat: "rate" },
+ *     readAnyDoc: { score: (v) => v["docs/**/*.md"], stat: "rate" },
+ *   },
  * });
  * ```
  */
