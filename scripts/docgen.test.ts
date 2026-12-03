@@ -47,14 +47,14 @@ type A = {
 });
 
 describe("renderDocs", () => {
-  test("renders headings, options, and their type and default", () => {
+  test("renders headings, options, and their type and default, but not the file", () => {
     expect(
       renderDocs([
         { kind: "heading", name: "declareConfig", file: "thunderjar.config.ts", description: "Where." },
         { name: "build", type: "{ ssh?: boolean }", default: "{}", description: "Secrets." },
       ]),
     ).toBe(
-      "## declareConfig\n\n**File:** `thunderjar.config.ts`\n\nWhere.\n\n" +
+      "## declareConfig\n\nWhere.\n\n" +
         "### build\n\n**Type:** `{ ssh?: boolean }`<br>\n**Default:** `{}`\n\nSecrets.\n",
     );
   });

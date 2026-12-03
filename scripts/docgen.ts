@@ -64,7 +64,6 @@ export function renderDocs(entries: DocsEntry[]): string {
     const heading = entry.kind === "heading";
     out.push(`${heading ? "##" : "###"} ${entry.name ?? "(unnamed)"}`, "");
     const meta = [
-      entry.file && `**File:** ${code(entry.file)}`,
       entry.type && `**Type:** ${code(entry.type)}`,
       entry.default && `**Default:** ${code(entry.default)}`,
     ].filter(Boolean);
