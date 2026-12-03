@@ -64,7 +64,7 @@ export type ProviderAndModels<M = HarnessModels> =
      * @docs
      * @name provider
      * @type {{ baseUrl: string; apiKeyEnv: string; name?: string; api?: "anthropic" }}
-     * @default the agent's own
+     * @default the harness's own
      * @description
      * Another model provider, e.g. `OPENROUTER` or `ANTHROPIC`, both exported by `thunderjar`: its
      * API's address, and the environment variable that holds its key. The agent then needs only
@@ -77,9 +77,8 @@ export type ProviderAndModels<M = HarnessModels> =
      * @type {Record<string, ModelSetting[]>}
      * @default the helper's own list
      * @description
-     * The models it runs, as `declareHarness`'s `models`: each model ID, and its settings, e.g.
-     * `{ "claude-opus-5-5": [{ effort: { values: ["low", "high"] } }] }`. Required with a
-     * `provider`, by the provider's IDs, as the defaults are the agent's own provider's.
+     * The models it runs: see [`declareHarness`'s `models`](/configuration/reference/harness-models#models).
+     * Required with a `provider`, by the provider's IDs, as the defaults are the agent's own provider's.
      */
     models: M;
   };
