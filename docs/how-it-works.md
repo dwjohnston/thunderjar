@@ -62,6 +62,9 @@ export default declareCodeState(
 
 `codeStateGitCheckout` is a _helper_ - what it resolves to under the hood is a declaration like this: 
 
+<details>
+<summary>What <code>codeStateGitCheckout</code> expands to</summary>
+
 ```ts
 export default declareCodeState({
   config: { repo: "https://github.com/acme/widgets.git", tag: "thunderjar/codestate/before-is-prime" },
@@ -76,8 +79,12 @@ export default declareCodeState({
 });
 ```
 
-> [!NOTE]
-> Code state tags follow the convention `thunderjar/codestate/<code-state-name>`, e.g. `thunderjar/codestate/before-is-prime`. See the tj-codestate skill.
+> [!WARNING]
+> The string result of the `applyParameter` function, as well as some associated files, is hashed and is used to determine if a parameter can be considered the same as other runs. This way, we save of needless docker builds, and we we can compare likely for like. 
+> The golden rule: when the string result should be deterministic, it should always return the same values. 
+> It should not, for example do `git checkout tag`. Instead tag should be resolved in the `resolve` function, and this gets passed into the `applyParameter` function. 
+
+</details>
 
 
 For each permutation, the parameters are applied to create a _prerun_ docker image:
