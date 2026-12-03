@@ -38,6 +38,7 @@ export default defineConfig({
         items: [
           { text: "Parameters", link: "/core-concepts/parameters" },
           { text: "Terminology", link: "/core-concepts/terminology" },
+          { text: "Container run lifecycle", link: "/core-concepts/container-run-lifecycle" },
         ],
       },
       {
