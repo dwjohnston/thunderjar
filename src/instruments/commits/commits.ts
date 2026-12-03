@@ -1,5 +1,6 @@
 import type { Commit } from "../../api/declarations.ts";
 import type { Instrument } from "../instrument.ts";
+import type { CommitsConfig, CommitsValue } from "./commits.humans.ts";
 
 const START = "refs/thunderjar/start";
 
@@ -33,31 +34,10 @@ export function parseGitLog(output: string): Commit[] {
 }
 
 /**
- * @docs
- * @kind preset
- * @name commits
- * @section declareMeasurement
- * @description
- * The commits the harness made since the start, `refs/thunderjar/start` to `HEAD`, oldest first,
- * each with its `sha`, `message` and `files`. Uncommitted changes aren't in it. Skipped when the
- * workspace isn't a git repository, or has no `refs/thunderjar/start`. A metric needs a `score` of
- * its own.
- *
- * **Value:** `{ sha: string; message: string; files: FileChanges }[]`
- *
- * ```ts
- * export default declareMeasurement({
- *   instrument: "commits",
- *   config: {},
- *   metrics: { committed: { score: (v) => v.length > 0, stat: "rate", better: "higher" } },
- * });
- * ```
- */
-/**
  * The commits made since `refs/thunderjar/start`, oldest first. `skipped` when the workspace
  * isn't a git repository or has no such ref: a run with no start isn't "no commits".
  */
-export const commits: Instrument<Record<string, never>, Commit[]> = {
+export const commits: Instrument<CommitsConfig, CommitsValue> = {
   version: 1,
   async evaluate(_config, ctx) {
     const probe = await ctx.exec(`git rev-parse --verify -q ${START}`);

@@ -9,42 +9,15 @@
  * Humans: add your notes here
  */
 import { type Instrument, show } from "../instrument.ts";
+import type { ToolCalledConfig, ToolCalledValue } from "./toolCalled.humans.ts";
 
-/**
- * @docs
- * @kind preset
- * @name toolCalled
- * @section declareMeasurement
- * @description
- * How many tool calls the harness made of each of `tools`, e.g. `{ shell: 4, Read: 2 }`. Read by
- * its harness's `collectToolCalls`, in the measurement container: a run whose harness has none, or
- * whose tool calls can't be read, is skipped. A metric needs a `score` of its own.
- *
- * **Value:** `Record<string, number>`
- *
- * ```ts
- * export default declareMeasurement({
- *   instrument: "toolCalled",
- *   config: { tools: ["shell", "web"] },
- *   metrics: { searchedWeb: { score: (v) => (v.web ?? 0) > 0, stat: "rate" } },
- * });
- * ```
- */
-/**
- * @docs
- * @name tools
- * @type {string[]}
- * @description
- * Each a `ToolKind` every harness shares, e.g. `shell` or `read`, or a harness's own tool name,
- * e.g. Claude Code's `Read`, which only that harness's runs count.
- */
 /**
  * How many tool calls the agent made of each of `tools`, as its harness's `collectToolCalls` read
  * them: `{ [tool]: count }`. Each is a kind, e.g. `shell`, or a harness's own tool name, e.g.
  * `Read`, and counts the calls with that kind or that name. `skipped`, saying why, when the tool
  * calls can't be read.
  */
-export const toolCalled: Instrument<{ tools: string[] }, Record<string, number>> = {
+export const toolCalled: Instrument<ToolCalledConfig, ToolCalledValue> = {
   version: 1,
   async evaluate({ tools }, ctx) {
     const read = await ctx.toolCalls();

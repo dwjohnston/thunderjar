@@ -1,5 +1,6 @@
 import type { FileChanges } from "../../api/declarations.ts";
 import type { Instrument } from "../instrument.ts";
+import type { FilesChangedConfig, FilesChangedValue } from "./filesChanged.humans.ts";
 
 const START = "refs/thunderjar/start";
 
@@ -42,42 +43,11 @@ export function filterByGlob(changes: FileChanges, glob: string | undefined): Fi
 const fail = (reason: string) => ({ outcome: "erroredWhileMeasuring" as const, error: new Error(reason) });
 
 /**
- * @docs
- * @kind preset
- * @name filesChanged
- * @section declareMeasurement
- * @description
- * Everything changed since the container start, committed or not. Untracked files count as added; git-ignored ones are left
- * out. A rename is a deletion plus an addition. Fails in a workspace that isn't a git repository. A
- * metric needs a `score` of its own.
- *
- * **Value:** `{ added: string[]; modified: string[]; deleted: string[] }`
- *
- * ```ts
- * export default declareMeasurement({
- *   instrument: "filesChanged",
- *   config: { glob: "src/**" },
- *   metrics: {
- *     filesAdded: { score: (v) => v.added.length, stat: "mean" },
- *     fooChanged: { score: (v) => v.modified.includes("src/foo.ts"), stat: "rate" },
- *   },
- * });
- * ```
- */
-/**
- * @docs
- * @name glob
- * @type {string}
- * @default every path
- * @description
- * Only report paths matching this.
- */
-/**
  * Everything changed since `refs/thunderjar/start`, committed or not, as one `FileChanges`.
  * Untracked files count as added, ignored ones are left out. Fails in a workspace that isn't a
  * git repository, or has no start.
  */
-export const filesChanged: Instrument<{ glob?: string }, FileChanges> = {
+export const filesChanged: Instrument<FilesChangedConfig, FilesChangedValue> = {
   version: 1,
   async evaluate({ glob }, ctx) {
     const inside = await ctx.exec("git rev-parse --is-inside-work-tree");

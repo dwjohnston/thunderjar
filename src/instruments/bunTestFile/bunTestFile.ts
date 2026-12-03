@@ -1,5 +1,6 @@
 import type { MeasurementContext } from "../../api/declarations.ts";
 import { type Instrument, checkString } from "../instrument.ts";
+import type { BunTestFileConfig, BunTestFileValue } from "./bunTestFile.humans.ts";
 
 /** `text` as one `sh` word. */
 const shellWord = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
@@ -62,43 +63,6 @@ async function runTest(testPath: string, subject: string, reportPath: string, ct
 }
 
 /**
- * @docs
- * @kind preset
- * @name bunTestFile
- * @section declareMeasurement
- * @description
- * How many tests pass, of all of them, when `test` is run with `bun test` against each file
- * matching `subject`. The test finds the subject's absolute path in `Bun.env.THUNDERJAR_SUBJECT`.
- * `total` counts skipped and failed tests too. By default a metric's score is the pass rate,
- * `passed / total`, and a run of no tests doesn't apply.
- *
- * **Value:** `{ passed: number; total: number }`
- *
- * **Default score:** `passed / total`
- *
- * ```ts
- * export default declareMeasurement({
- *   instrument: "bunTestFile",
- *   config: { subject: "isPrime.ts", test: "./isPrime.test.ts" },
- *   metrics: { passRate: { stat: "mean", better: "higher" } },
- * });
- * ```
- */
-/**
- * @docs
- * @name subject
- * @type {string}
- * @description
- * A glob of the files to test.
- */
-/**
- * @docs
- * @name test
- * @type {string}
- * @description
- * A Bun test file, relative to the measurement's file.
- */
-/**
  * Runs `test`, a Bun test file on the host, against each file matching `subject` with
  * `bun test`, so the image must have `bun`. The test is written into the workdir, in
  * `.thunderjar-measure/`, removed once it has run, and finds the subject's absolute path in `THUNDERJAR_SUBJECT`. The value
@@ -107,7 +71,7 @@ async function runTest(testPath: string, subject: string, reportPath: string, ct
  * run, such as when the subject doesn't load. Its default score is the pass rate, and a run of no
  * tests doesn't apply.
  */
-export const bunTestFile: Instrument<{ subject: string; test: string }, { passed: number; total: number }> = {
+export const bunTestFile: Instrument<BunTestFileConfig, BunTestFileValue> = {
   version: 1,
   defaultScore: { kind: "number", score: ({ passed, total }) => (total === 0 ? undefined : passed / total) },
   async evaluate({ subject, test }, ctx) {

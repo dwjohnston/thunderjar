@@ -1,4 +1,5 @@
 import { type Instrument, checkString } from "../instrument.ts";
+import type { ShellConfig, ShellValue } from "./shell.humans.ts";
 
 /** How much of a `shell` command's stdout is stored: 64 KiB. */
 export const STDOUT_LIMIT = 64 * 1024;
@@ -12,35 +13,6 @@ function capped(text: string, limit: number): [text: string, truncated: boolean]
 }
 
 /**
- * @docs
- * @kind preset
- * @name shell
- * @section declareMeasurement
- * @description
- * What `command` did: its exit code, and its stdout, up to 64 KiB. It runs with `sh -c` in the
- * measurement container, in `workdir`, so it can use whatever the image has installed. By default a
- * metric's score is whether it exited 0.
- *
- * **Value:** `{ exitCode: number; stdout: string; stdoutTruncated: boolean }`
- *
- * **Default score:** `exitCode === 0`
- *
- * ```ts
- * export default declareMeasurement({
- *   instrument: "shell",
- *   config: { command: "bunx tsc --noEmit" },
- *   metrics: { typeChecks: { stat: "rate", better: "higher" } },
- * });
- * ```
- */
-/**
- * @docs
- * @name command
- * @type {string}
- * @description
- * Any shell command.
- */
-/**
  * What `command`, any shell command, did in the measurement container: its exit code, and its
  * stdout, as it is, up to 64 KiB. The escape hatch for whatever no other instrument measures,
  * such as `bunx tsc --noEmit`, or a command that prints JSON for metrics to read. Never `skipped`,
@@ -48,7 +20,7 @@ function capped(text: string, limit: number): [text: string, truncated: boolean]
  *
  * Version 2: version 1's value was whether it exited 0.
  */
-export const shell: Instrument<{ command: string }, { exitCode: number; stdout: string; stdoutTruncated: boolean }> = {
+export const shell: Instrument<ShellConfig, ShellValue> = {
   version: 2,
   defaultScore: { kind: "boolean", score: ({ exitCode }) => exitCode === 0 },
   async evaluate({ command }, ctx) {

@@ -14,6 +14,7 @@
 // a file not found is "no read Thunderjar recognises", not "never read".
 import type { ToolCall } from "../../api/declarations.ts";
 import { type Instrument, show } from "../instrument.ts";
+import type { FileReadConfig, FileReadValue } from "./fileRead.humans.ts";
 
 /** Programs that show the agent a file's content, or search it, when given its path. */
 const READERS = new Set(["cat", "head", "tail", "less", "more", "sed", "awk", "grep", "egrep", "fgrep", "rg", "ag", "nl", "bat", "batcat", "tac", "jq", "diff", "cut", "sort", "uniq", "xxd", "od", "strings"]);
@@ -81,40 +82,11 @@ export function filesRead(calls: ToolCall[], workdir: string): string[] {
 }
 
 /**
- * @docs
- * @kind preset
- * @name fileRead
- * @section declareMeasurement
- * @description
- * Whether the harness read a file matching each of `paths`, e.g. `{ "AGENTS.md": true }`. A file
- * counts as read when a `read` or `search` tool call names it, or a shell command reads it with a
- * program such as `cat`, `head`, `sed` or `grep`. A file the harness puts in context itself, such
- * as Claude Code's CLAUDE.md, or one a script opens, doesn't count. Skipped as `toolCalled` is. A
- * metric needs a `score` of its own.
- *
- * **Value:** `Record<string, boolean>`
- *
- * ```ts
- * export default declareMeasurement({
- *   instrument: "fileRead",
- *   config: { paths: ["AGENTS.md"] },
- *   metrics: { readAgentsMd: { score: (v) => v["AGENTS.md"], stat: "rate" } },
- * });
- * ```
- */
-/**
- * @docs
- * @name paths
- * @type {string[]}
- * @description
- * Paths or globs, relative to `workdir` or absolute.
- */
-/**
  * Whether the agent read a file matching each of `paths`, a path or glob, relative to the
  * workdir or absolute, as its harness's `collectToolCalls` read them: `{ [path]: boolean }`.
  * `skipped`, saying why, when the tool calls can't be read.
  */
-export const fileRead: Instrument<{ paths: string[] }, Record<string, boolean>> = {
+export const fileRead: Instrument<FileReadConfig, FileReadValue> = {
   version: 1,
   async evaluate({ paths }, ctx) {
     const read = await ctx.toolCalls();
