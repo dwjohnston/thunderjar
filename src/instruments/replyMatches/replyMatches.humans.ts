@@ -19,6 +19,14 @@
  *   metrics: { mentions: { stat: "rate" } },
  * });
  * ```
+ *
+ * The harness replies:
+ *
+ * ```md
+ * I added `isPrime` to `src/math.ts`, with tests for 2, 7 and 9.
+ * ```
+ *
+ * The reply matches `isPrime`, so the value is `true`.
  */
 /**
  * @docs
