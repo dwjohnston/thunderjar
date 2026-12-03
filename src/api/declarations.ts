@@ -160,6 +160,19 @@ export type BaseImageDeclaration<C = unknown, R = unknown> = Applies<C, ApplyPar
    * });
    * ```
    *
+   * They go into the agent's `docker run` as they are, after the variables passed by name and
+   * before the image:
+   *
+   * ```bash
+   * docker run --name <container> --pull <policy> \
+   *   -e ANTHROPIC_API_KEY \
+   *   --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
+   *   -e NAME=value \
+   *   --entrypoint sh <prerun image> -c 'sh /thunderjar/thunderjar-run.sh'
+   * ```
+   *
+   * Thunderjar's own `-e NAME=value` variables come after them, so win over any `runOptions` sets.
+   *
    * Some hosts forbid what no option can allow. Ubuntu 23.10 and later stop unconfined processes
    * making user namespaces until `sysctl kernel.apparmor_restrict_unprivileged_userns=0`.
    */
