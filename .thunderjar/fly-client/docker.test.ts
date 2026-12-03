@@ -1,6 +1,7 @@
 // 🤖 This file was created with AI. Harness: Claude Code. Session Id: session_01LCLeLidCEegntrXyRbJufD.
 // Supervising engineer: David Johnston. Humans: add your notes here.
 
+import { $ } from "bun";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { fixture, machineFixture, type Fixture, type Machine } from "./test/harness.ts";
 
@@ -13,6 +14,20 @@ afterEach(async () => {
 });
 
 describe("docker", () => {
+  test("gets a new certificate over a stale key and certificate, which fly won't overwrite", async () => {
+    await f.setMachines([await machineFixture({ state: "started" })]);
+    const key = `${f.env.FLY_CLIENT_DIR}/key`;
+    await Bun.write(key, "old key");
+    await Bun.write(`${key}-cert.pub`, "old certificate");
+    const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    await $`env touch -d ${dayAgo.toISOString()} ${key} ${key}-cert.pub`;
+
+    const result = await f.run(["docker", "ps"]);
+
+    expect(result.exitCode).toBe(0);
+    expect(await Bun.file(key).text()).toBe("fake key");
+  });
+
   test("forwards its arguments, stdin, output and exit code to the machine's daemon", async () => {
     await f.setMachines([await machineFixture({ state: "started" })]);
     await f.setExitCode(3);
