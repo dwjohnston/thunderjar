@@ -13,7 +13,7 @@
  *
  */
 
-import { codeStateGitCheckout } from "thunderjar";
+import { codeStateGitCheckout, declareCodeState } from "thunderjar";
 
 // This repository at tag tj-thunderjar-security-assessment: main as it was when the
 // security-assessment task was written, with dependencies installed, so the agent has no need of the
@@ -22,8 +22,10 @@ import { codeStateGitCheckout } from "thunderjar";
 //
 // Sealed: no origin, and the tag is on a commit from before the task and its measurement were added.
 // Keep it there, or the agent can read what's being measured.
-export default codeStateGitCheckout({
-  repo: "https://github.com/dwjohnston/thunderjar.git",
-  tag: "tj-thunderjar-security-assessment",
-  install: "bun install --frozen-lockfile",
-});
+export default declareCodeState(
+  codeStateGitCheckout({
+    repo: "https://github.com/dwjohnston/thunderjar.git",
+    tag: "tj-thunderjar-security-assessment",
+    install: "bun install --frozen-lockfile",
+  }),
+);
