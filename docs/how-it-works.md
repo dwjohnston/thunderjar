@@ -80,9 +80,9 @@ export default declareCodeState({
 ```
 
 > [!WARNING]
-> The string result of the `applyParameter` function, as well as some associated files, is hashed and is used to determine if a parameter can be considered the same as other runs. This way, we save of needless docker builds, and we can compare like for like. 
+> The string result of the `applyParameter` function, as well as some associated files, is hashed and is used to determine if a parameter can be considered the same as other runs. This way, we save on needless docker builds, and we can compare like for like. 
 >
-> **The golden rule**: When applied, the string result should be deterministic, it should always same effect on the docker image.
+> **The golden rule**: When applied, the string result should be deterministic, it should always have the same effect on the docker image.
 >
 > It should not, for example do `git checkout tag`. Instead the tag commit should be resolved in the `resolve` function, and this gets passed into the `applyParameter` function. 
 
