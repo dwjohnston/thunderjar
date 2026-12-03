@@ -77,7 +77,7 @@ Two transfers out of `a`, of 10 and of 20. `a` starts at 100 and `b` at 0. This 
 
 ### Across every order
 
-Those two transfers have 70 orders. Only 4 end correctly.
+There are 70 possible orderings the two transfers could take. Only 4 end correctly.
 
 | Ends with | Orders | What happened |
 |---|---|---|
