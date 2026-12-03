@@ -77,7 +77,7 @@ export default declareCodeState({
 ```
 
 > [!NOTE]
-> Code state tags follow the convention `thunderjar/codestate/<code-state-name>`, e.g. `thunderjar/codestate/before-is-prime`. The tj-codestate skill explains why.
+> Code state tags follow the convention `thunderjar/codestate/<code-state-name>`, e.g. `thunderjar/codestate/before-is-prime`. See the tj-codestate skill.
 
 
 For each permutation, the parameters are applied to create a _prerun_ docker image:
