@@ -70,7 +70,11 @@ export default defineConfig({
                 collapsed: false,
                 items: [
                   { text: "Initial prompt", link: "/configuration/reference/tasks/initial-prompt" },
-                  { text: "Measurement", link: "/configuration/reference/tasks/measurement" },
+                  {
+                    text: "Measurement",
+                    link: "/configuration/reference/tasks/measurement",
+                    items: [{ text: "Instruments", link: "/configuration/reference/tasks/instruments" }],
+                  },
                 ],
               },
               { text: "Test case", link: "/configuration/reference/test-case" },

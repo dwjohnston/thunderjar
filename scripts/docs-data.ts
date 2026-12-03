@@ -58,10 +58,10 @@ export async function docsData(root: string): Promise<DocsData> {
     const fragments = file(`${root}/src/api/files.ts`);
     let entries = [...parseDocsComments(await declarations.text()), ...((await fragments.exists()) ? parseDocsComments(await fragments.text()) : [])];
     // Presets are documented where they're defined: in src/helpers, then every other file in
-    // src/api, but tests. Older generators have no withPresets.
+    // src/api, then the instruments, but tests. Older generators have no withPresets.
     if (docgen.withPresets !== undefined) {
       const scan = (pattern: string) => [...new Bun.Glob(pattern).scanSync(root)].filter((path) => !path.endsWith("declarations.ts") && !path.endsWith("api/files.ts") && !path.endsWith(".test.ts")).sort();
-      const paths = [...scan("src/helpers/**/*.ts"), ...scan("src/api/*.ts")];
+      const paths = [...scan("src/helpers/**/*.ts"), ...scan("src/api/*.ts"), ...scan("src/instruments/*/*.ts")];
       const presetFiles = await Promise.all(paths.map(async (path) => parseDocsComments(await file(`${root}/${path}`).text())));
       entries = docgen.withPresets(entries, presetFiles);
     }

@@ -33,6 +33,27 @@ export function parseGitLog(output: string): Commit[] {
 }
 
 /**
+ * @docs
+ * @kind preset
+ * @name commits
+ * @section declareMeasurement
+ * @description
+ * The commits the harness made since the start, `refs/thunderjar/start` to `HEAD`, oldest first,
+ * each with its `sha`, `message` and `files`. Uncommitted changes aren't in it. Skipped when the
+ * workspace isn't a git repository, or has no `refs/thunderjar/start`. A metric needs a `score` of
+ * its own.
+ *
+ * **Value:** `{ sha: string; message: string; files: FileChanges }[]`
+ *
+ * ```ts
+ * export default declareMeasurement({
+ *   instrument: "commits",
+ *   config: {},
+ *   metrics: { committed: { score: (v) => v.length > 0, stat: "rate", better: "higher" } },
+ * });
+ * ```
+ */
+/**
  * The commits made since `refs/thunderjar/start`, oldest first. `skipped` when the workspace
  * isn't a git repository or has no such ref: a run with no start isn't "no commits".
  */

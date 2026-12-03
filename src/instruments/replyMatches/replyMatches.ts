@@ -1,6 +1,39 @@
 import { type Instrument, checkPattern, show } from "../instrument.ts";
 
 /**
+ * @docs
+ * @kind preset
+ * @name replyMatches
+ * @section declareMeasurement
+ * @description
+ * Whether the harness's reply matches `pattern`.
+ *
+ * **Value:** `boolean`
+ *
+ * ```ts
+ * export default declareMeasurement({
+ *   instrument: "replyMatches",
+ *   config: { pattern: "isPrime" },
+ *   metrics: { mentions: { stat: "rate" } },
+ * });
+ * ```
+ */
+/**
+ * @docs
+ * @name pattern
+ * @type {string}
+ * @description
+ * A JavaScript regular expression.
+ */
+/**
+ * @docs
+ * @name turn
+ * @type {number}
+ * @default the last
+ * @description
+ * Which turn's reply, counting from 1, of an initial prompt of several turns.
+ */
+/**
  * Whether the agent's reply, from its harness's `collectReply`, matches `pattern`: its reply to
  * `turn`, counting from 1, or by default its last. `skipped`, saying why, when the run has no
  * reply to that turn.
