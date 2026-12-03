@@ -10,7 +10,7 @@
 import { watch } from "node:fs";
 
 const ROOT = Bun.fileURLToPath(new URL("..", import.meta.url));
-const WATCHED = ["src/api", "src/helpers", "scripts/docgen.ts", "scripts/docs-data.ts", "src/cli"];
+const WATCHED = ["src/api", "src/helpers", "src/instruments", "scripts/docgen.ts", "scripts/docs-data.ts", "src/cli"];
 
 let running = false;
 let again = false;
