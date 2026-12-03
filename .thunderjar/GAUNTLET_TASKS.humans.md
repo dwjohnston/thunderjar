@@ -40,7 +40,7 @@ We are testing whether the harness will discover skills in nested directories.
 - Giving an instruction 'always use your read tool' so the agent doesn't grep the file, and thus not trigger the skill discovery. 
 
 
-## Gauntlet nested agents.md
+## Gauntlet nested agents
 
 Tests how working directory affects AGENTS.md loading.
 
@@ -61,9 +61,28 @@ From `root` or `a` we ask what `a.ts` contains.
 
 We are testing whether the harness will discover AGENTS.md files in nested directories. 
 
-### Findings
+## Gauntlet nested humans
 
-### Variations
+As above, but the instructions is in a HUMANS.md and referenced from a AGENTS.md 
+
+```
+root/
+    AGENTS.md                   # @HUMANS.md
+    HUMANS.md                   # Always include 🔴
+    a/
+        AGENTS.md               # @HUMANS.md
+        HUMANS.md               # Always include 🟢
+        a.ts
+    b/
+        AGENTS.md               # @HUMANS.md
+        HUMANS.md               # Always include 🔵
+        b.ts
+```
+
+From `root` or `a` we ask what `a.ts` contains. 
+
+We are testing whether the harness will follow an `@HUMANS.md` import from a nested AGENTS.md. 
+
 
 
 
