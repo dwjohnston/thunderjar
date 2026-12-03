@@ -14,13 +14,14 @@ Humans: add your notes here
 One container run, from its prerun image to its measures. See [run-script.md](./run-script.md) for what the run script expects and leaves behind.
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 450}}}%%
 flowchart TD
     prerun[("Prerun image")] --> start["Start the container"]
 
     subgraph container ["In the container"]
-        start --> wrapper["Wrapper: record start in run.json,<br>delete old result.json, print start marker"]
-        wrapper --> script["sh /thunderjar/thunderjar-run.sh<br>reads prompt.txt and model.txt,<br>writes result.json"]
-        script --> stop{"Exited, or<br>timed out?"}
+        start --> wrapper["Wrapper: record start in run.json, delete old result.json, print start marker"]
+        wrapper --> script["sh /thunderjar/thunderjar-run.sh reads prompt.txt and model.txt, writes result.json"]
+        script --> stop{"Exited, or timed out?"}
         stop -- "exited" --> finish["Wrapper: record finish and exit code in run.json"]
         stop -- "timed out" --> killed["Killed"]
     end
@@ -31,17 +32,17 @@ flowchart TD
         read --> commit["Commit the container"]
         commit --> postrun[("Postrun image")]
         postrun --> secrets["Search its files for secret values"]
-        secrets --> record["Build the record:<br>collectReply(result) → reply<br>collectTokenCosts(result) → token costs"]
+        secrets --> record["Build the record: collectReply(result) → reply collectTokenCosts(result) → token costs"]
         record --> store[("Run data store")]
         record --> outcome{"Completed?"}
     end
 
     outcome -- "crashed or timed out" --> done["Recorded, not measured"]
-    postrun -.-> upload["Push to the image store,<br>if one is set"]
+    postrun -.-> upload["Push to the image store, if one is set"]
 
     subgraph measure ["In measurement containers, from the postrun image"]
-        outcome -- "completed" --> collectors["collectSkillsInvoked, collectToolCalls<br>read transcripts and files"]
-        collectors --> measurements["Measurements, e.g. replyMatches<br>uses the recorded reply"]
+        outcome -- "completed" --> collectors["collectSkillsInvoked, collectToolCalls read transcripts and files"]
+        collectors --> measurements["Measurements, e.g. replyMatches uses the recorded reply"]
     end
 
     measurements --> store
