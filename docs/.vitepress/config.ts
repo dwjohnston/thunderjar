@@ -1,6 +1,7 @@
 import { defineConfig } from "vitepress";
 import data from "./data.generated.json" with { type: "json" };
 import type { DocsData } from "../../scripts/docs-data.ts";
+import { instrumentPages } from "../configuration/reference/tasks/instruments/instrumentPages.ts";
 
 // The docs never import src/: the CLI's TypeScript needs Bun, and VitePress runs under Node.
 // `bun run docs:data` (scripts/docs-data.ts) writes what they need from it to data.generated.json, which the
@@ -73,7 +74,14 @@ export default defineConfig({
                   {
                     text: "Measurement",
                     link: "/configuration/reference/tasks/measurement",
-                    items: [{ text: "Instruments", link: "/configuration/reference/tasks/instruments" }],
+                    items: [
+                      {
+                        text: "Instruments",
+                        link: "/configuration/reference/tasks/instruments",
+                        collapsed: true,
+                        items: instrumentPages().map(({ name }) => ({ text: name, link: `/configuration/reference/tasks/instruments/${name}` })),
+                      },
+                    ],
                   },
                 ],
               },
