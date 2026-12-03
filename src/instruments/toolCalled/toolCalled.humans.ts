@@ -8,9 +8,12 @@
  * @name toolCalled
  * @section declareMeasurement
  * @description
- * How many tool calls the harness made of each of `tools`, e.g. `{ shell: 4, Read: 2 }`. Read by
- * its harness's `collectToolCalls`, in the measurement container: a run whose harness has none, or
- * whose tool calls can't be read, is skipped. A metric needs a `score` of its own.
+ * How many tool calls the harness made of each of `tools`, e.g. `{ shell: 4, Read: 2 }`.
+ *
+ * Relies on the harness's [collectToolCalls](/configuration/reference/harness-models#collecttoolcalls).
+ * A run whose harness has none, or whose tool calls can't be read, is skipped.
+ *
+ * A metric needs a `score` of its own.
  *
  * **Value:** `Record<string, number>`
  *
