@@ -24,8 +24,13 @@ import type { Commit } from "../../api/declarations.ts";
  *   instrument: "commits",
  *   config: {},
  *   metrics: {
- *     committedFooBarBiz: {
- *       score: (v) => v.some((commit) => commit.message === "foo bar biz"),
+ *     singleCommit: {
+ *       score: (v) => v.length === 1,
+ *       stat: "rate",
+ *       better: "higher",
+ *     },
+ *     containsFooBarBiz: {
+ *       score: (v) => v.some((commit) => commit.message.includes("foo bar biz")),
  *       stat: "rate",
  *       better: "higher",
  *     },
