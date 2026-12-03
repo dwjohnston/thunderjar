@@ -237,32 +237,13 @@ export type HarnessApplyCtx = ApplyParameterCtx & {
  * How to install and run an agent. Takes the [shared options](/configuration/reference/shared-options) too.
  *
  * ```ts
- * import { declareHarness, writeModel, writeRunScript } from "thunderjar";
+ * import { declareHarness, opencode } from "thunderjar";
  *
- * export default declareHarness({
- *   version: "2.1.311",
- *   models: {
- *     "claude-opus-5-5": [],
- *     "claude-haiku-5-5": [{ effort: { values: ["low", "high"] } }],
- *   },
- *   applyParameter: (_config, ctx) =>
- *     [
- *       `RUN npm install -g @anthropic-ai/claude-code@${ctx.version}`,
- *       "RUN mkdir -p /thunderjar && chown -R node:node /workspace /thunderjar",
- *       writeModel(ctx.modelId),
- *       writeRunScript(
- *         `claude -p "$(cat /thunderjar/prompt.txt)" --model "$(cat /thunderjar/model.txt)"` +
- *           `${ctx.model.effort === undefined ? "" : ` --effort ${ctx.model.effort}`}` +
- *           " --output-format json --dangerously-skip-permissions > /thunderjar/result.json",
- *       ),
- *       "USER node",
- *     ].join("\n"),
- *   requiredEnv: [{ oneOf: ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"] }],
- * });
+ * export default declareHarness(opencode({ version: "1.19.5" }));
  * ```
  *
- * The [helpers](#helpers) below do all of this for Claude Code, Copilot and OpenCode, with each
- * agent's `collectReply` and other readers of its result.
+ * Most harnesses use one of the [helpers](#helpers) below, for Claude Code, Copilot or OpenCode.
+ * Write the declaration yourself for any other agent.
  */
 export type HarnessDeclaration<C = unknown, R = unknown> = Applies<C, HarnessApplyCtx, R> & {
   /**
