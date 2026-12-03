@@ -83,6 +83,30 @@ From `claude -p --output-format json`, trimmed. `collectReply` returns its `resu
 }
 ```
 
+Transforms into:
+
+```ts
+// collectReply
+"pong"
+
+// collectTokenCosts
+{
+  outcome: "collected",
+  models: [
+    {
+      model: "deepseek-chat",
+      inputTokens: 11078,
+      outputTokens: 3,
+      cacheCreationTokens: 0,
+      cacheReadTokens: 0,
+      costUsd: 0.044372,
+      costBasis: "unknown",
+    },
+  ],
+  apiDurationMs: 1293,
+}
+```
+
 ### OpenCode and Copilot: JSON lines
 
 One event per line, despite the `.json` name. OpenCode's, from `opencode run --format json`:
@@ -93,6 +117,33 @@ One event per line, despite the `.json` name. OpenCode's, from `opencode run --f
 {"type":"step_finish","timestamp":3,"sessionID":"ses_1","part":{"type":"step-finish","cost":0.002,"tokens":{"input":1000,"output":20,"reasoning":5,"cache":{"read":0,"write":500}}}}
 ```
 
-`collectReply` returns the text of the last step, after the last `step_start`. `collectTokenCosts` reads the tokens from each `step_finish`. Copilot's lines are its own events, plus one `thunderjar.usage` line its run script appends.
+`collectReply` returns the text of the last step, after the last `step_start`. `collectTokenCosts` reads the tokens from each `step_finish`.
+
+Copilot's lines are its own events, plus one `thunderjar.usage` line its run script appends.
+
+Transforms into, for model `openrouter/openai/gpt-6.1-sol`:
+
+```ts
+// collectReply
+"Let me look first."
+
+// collectTokenCosts: reasoning tokens are added to output, 20 + 5
+{
+  outcome: "collected",
+  models: [
+    {
+      model: "openrouter/openai/gpt-6.1-sol",
+      inputTokens: 1000,
+      outputTokens: 25,
+      cacheReadTokens: 0,
+      cacheCreationTokens: 500,
+      costUsd: 0.002,
+      costBasis: "list",
+    },
+  ],
+}
+```
+
+When the costs can't be read, `collectTokenCosts` returns `{ outcome: "unavailable", reason: "unparseable" }`, or `reason: "notReported"` when the agent reported no tokens, e.g. it crashed before its first model call.
 
 Real examples are beside each preset, in `src/helpers/harness/*/`, e.g. `claudeCode.deepseek.result.json` and `opencode.result.jsonl`.
