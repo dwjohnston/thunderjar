@@ -85,6 +85,11 @@ switch (`${group} ${verb}`) {
     break;
   case "ssh issue": {
     const path = args[3] ?? "";
+    // The real fly loops forever on a key it didn't write, even with --overwrite: fail instead.
+    if (await Bun.file(path).exists()) {
+      console.error("File exists, but isn't a fly.io ed25519 private key");
+      process.exit(1);
+    }
     await Bun.write(path, "fake key");
     await Bun.write(`${path}-cert.pub`, "fake certificate");
     break;
