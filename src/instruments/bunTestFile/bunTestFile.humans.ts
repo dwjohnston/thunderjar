@@ -24,6 +24,18 @@
  *   metrics: { passRate: { stat: "mean", better: "higher" } },
  * });
  * ```
+ *
+ * `isPrime.test.ts`, beside the measurement's file:
+ *
+ * ```ts
+ * import { expect, test } from "bun:test";
+ *
+ * const { isPrime } = await import(Bun.env.THUNDERJAR_SUBJECT!);
+ *
+ * test("2 is prime", () => expect(isPrime(2)).toBe(true));
+ * test("7 is prime", () => expect(isPrime(7)).toBe(true));
+ * test("9 isn't prime", () => expect(isPrime(9)).toBe(false));
+ * ```
  */
 /**
  * @docs
