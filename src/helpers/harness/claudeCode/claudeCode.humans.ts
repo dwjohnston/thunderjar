@@ -22,7 +22,7 @@ export type ClaudeCodeOptions = HelperOptions;
  * export default declareHarness(claudeCode({ version: "2.1.311" }));
  * ```
  *
- * Alternative providers can be used:
+ * Alternative [providers](/configuration/reference/harness-models/providers) can be used:
  *
  * ```ts
  * export default declareHarness(

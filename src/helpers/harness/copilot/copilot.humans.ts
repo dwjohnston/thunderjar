@@ -23,7 +23,7 @@ export type CopilotOptions = HelperOptions;
  * export default declareHarness(copilot({ version: "1.0.105" }));
  * ```
  *
- * Alternative providers can be used:
+ * Alternative [providers](/configuration/reference/harness-models/providers) can be used:
  *
  * ```ts
  * export default declareHarness(

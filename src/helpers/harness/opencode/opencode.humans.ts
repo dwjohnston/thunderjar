@@ -24,7 +24,7 @@ export type OpenCodeOptions = HelperOptions<OpenCodeModels, OpenCodeModelConfig>
  * export default declareHarness(opencode({ version: "1.19.5" }));
  * ```
  *
- * Alternative providers can be used. Model IDs take OpenCode's own form, provider first:
+ * Alternative [providers](/configuration/reference/harness-models/providers) can be used. Model IDs take OpenCode's own form, provider first:
  *
  * ```ts
  * export default declareHarness(
