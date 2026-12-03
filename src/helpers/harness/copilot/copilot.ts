@@ -178,6 +178,11 @@ const withUsage = (command: string, { usage, result }: CommandPaths) =>
   `exit $code`;
 
 /**
+ * @docs
+ * @kind helper
+ * @name copilot
+ * @section declareHarness
+ * @description
  * A complete harness declaration for GitHub Copilot CLI `version`. Its fragment installs Copilot
  * as root, and runs it once as `node`, so it unpacks itself into `~/.cache/copilot` in the image:
  * otherwise every run does, 500 MB in each postrun image. That's before the model is written, so
@@ -188,7 +193,7 @@ const withUsage = (command: string, { usage, result }: CommandPaths) =>
  *
  * ```ts
  * // harnessModels/copilot-1.0.105/index.ts
- * export default copilot({ version: "1.0.105" });
+ * export default declareHarness(copilot({ version: "1.0.105" }));
  * ```
  */
 export function copilot({ version, models = COPILOT_MODELS, provider, command = COPILOT_COMMAND, requiredEnv }: CopilotOptions): HarnessDeclaration<undefined, undefined> {

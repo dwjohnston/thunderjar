@@ -2,7 +2,7 @@
 // AI-generated script. Review before relying on it.
 //
 // Reruns scripts/docs-data.ts whenever what it reads changes: the `@docs` comments in
-// src/api, the docgen that renders them, and the CLI's commands. `bun --watch`
+// src/api and src/helpers, the docgen that renders them, and the CLI's commands. `bun --watch`
 // isn't enough: docs-data.ts reads declarations.ts as text, so bun never sees it as a dependency.
 //
 //   bun scripts/docs-data-watch.ts
@@ -10,7 +10,7 @@
 import { watch } from "node:fs";
 
 const ROOT = Bun.fileURLToPath(new URL("..", import.meta.url));
-const WATCHED = ["src/api", "scripts/docgen.ts", "scripts/docs-data.ts", "src/cli"];
+const WATCHED = ["src/api", "src/helpers", "scripts/docgen.ts", "scripts/docs-data.ts", "src/cli"];
 
 let running = false;
 let again = false;

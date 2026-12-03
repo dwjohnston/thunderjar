@@ -232,6 +232,11 @@ const providerEnv = (provider: CommandProvider): Record<string, string | EnvRef>
     : { ANTHROPIC_BASE_URL: provider.baseUrl, ANTHROPIC_AUTH_TOKEN: envRef(provider.apiKeyEnv), ANTHROPIC_API_KEY: "" };
 
 /**
+ * @docs
+ * @kind helper
+ * @name claudeCode
+ * @section declareHarness
+ * @description
  * A complete harness declaration for Claude Code `version`. Its fragment installs Claude Code as
  * root, writes the model ID and the run script, then switches to the image's non-root `node`
  * user, which a `node` base image has: Claude Code won't skip its permission prompts as root, and
@@ -243,7 +248,7 @@ const providerEnv = (provider: CommandProvider): Record<string, string | EnvRef>
  *
  * ```ts
  * // harnessModels/claude-code-2.1.311/index.ts
- * export default claudeCode({ version: "2.1.311" });
+ * export default declareHarness(claudeCode({ version: "2.1.311" }));
  * ```
  *
  * Given a `provider`, which must speak Anthropic's Messages API, it needs only the provider's
@@ -251,14 +256,16 @@ const providerEnv = (provider: CommandProvider): Record<string, string | EnvRef>
  * Anything else, e.g. `MAX_THINKING_TOKENS` or `--max-turns`, is bespoke: write it in `command`.
  *
  * ```ts
- * export default claudeCode({
- *   version: "2.1.311",
- *   provider: OPENROUTER,
- *   models: {
- *     "anthropic/claude-opus-5.5": [{ effort: { values: ["low", "high"] } }, { thinkingTokens: { values: [8000, 32000] } }],
- *   },
- *   command: (ctx) => `MAX_THINKING_TOKENS=${ctx.model.thinkingTokens} ${CLAUDE_CODE_COMMAND(ctx)}`,
- * });
+ * export default declareHarness(
+ *   claudeCode({
+ *     version: "2.1.311",
+ *     provider: OPENROUTER,
+ *     models: {
+ *       "anthropic/claude-opus-5.5": [{ effort: { values: ["low", "high"] } }, { thinkingTokens: { values: [8000, 32000] } }],
+ *     },
+ *     command: (ctx) => `MAX_THINKING_TOKENS=${ctx.model.thinkingTokens} ${CLAUDE_CODE_COMMAND(ctx)}`,
+ *   }),
+ * );
  * ```
  */
 export function claudeCode({ version, models = CLAUDE_CODE_MODELS, command = CLAUDE_CODE_COMMAND, provider, requiredEnv }: ClaudeCodeOptions): HarnessDeclaration<undefined, undefined> {

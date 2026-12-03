@@ -267,6 +267,11 @@ export const OPENCODE_COMMAND = ({ modelId, model, paths, provider }: CommandCon
 };
 
 /**
+ * @docs
+ * @kind helper
+ * @name opencode
+ * @section declareHarness
+ * @description
  * A complete harness declaration for OpenCode `version`. Its fragment installs OpenCode as root,
  * and its plugin package as `node`, where OpenCode looks for it: otherwise every run installs it
  * as it starts, 175 MB of ~/.config and ~/.npm in each postrun image. That's before the model is
@@ -282,13 +287,15 @@ export const OPENCODE_COMMAND = ({ modelId, model, paths, provider }: CommandCon
  *
  * ```ts
  * // harnessModels/opencode-1.19.5/index.ts
- * export default opencode({ version: "1.19.5" });
+ * export default declareHarness(opencode({ version: "1.19.5" }));
  *
- * export default opencode({
- *   version: "1.19.5",
- *   provider: OPENROUTER,
- *   models: { "openrouter/openai/gpt-5.5": [{ options: { reasoningEffort: { values: ["low", "high"] } } }] },
- * });
+ * export default declareHarness(
+ *   opencode({
+ *     version: "1.19.5",
+ *     provider: OPENROUTER,
+ *     models: { "openrouter/openai/gpt-5.5": [{ options: { reasoningEffort: { values: ["low", "high"] } } }] },
+ *   }),
+ * );
  * ```
  */
 export function opencode({ version, models = OPENCODE_MODELS, provider, command = OPENCODE_COMMAND, requiredEnv }: OpenCodeOptions): HarnessDeclaration<undefined, undefined> {

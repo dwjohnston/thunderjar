@@ -94,6 +94,46 @@ export function providerId(baseUrl: string): string {
 }
 
 /**
+ * @docs
+ * @kind helper
+ * @name Options every harness helper takes
+ * @section declareHarness
+ * @description
+ * `claudeCode`, `copilot` and `opencode` all take these.
+ */
+export type HelperOptions<M = HarnessModels, S = Record<string, SettingValue>> = {
+  /**
+   * @docs
+   * @name version
+   * @type {string}
+   * @description
+   * The version of the agent to install, e.g. `"2.1.311"`.
+   */
+  version: string;
+  /**
+   * @docs
+   * @name command
+   * @type {(ctx: CommandContext) => string}
+   * @default the helper's own
+   * @description
+   * The command the run script runs, given the model ID and its settings, the version, the files to
+   * read and write, and the provider. Wrap the helper's own to add to it, e.g.
+   * `` (ctx) => `MAX_THINKING_TOKENS=8000 ${CLAUDE_CODE_COMMAND(ctx)}` ``.
+   */
+  command?: (ctx: CommandContext<S>) => string;
+  /**
+   * @docs
+   * @name requiredEnv
+   * @type {(string | { oneOf: string[] })[]}
+   * @default the provider's key, or the agent's own
+   * @description
+   * The environment variables the agent needs, as `declareHarness`'s `requiredEnv`: each by name,
+   * or `{ oneOf: [...] }` for any one of several.
+   */
+  requiredEnv?: RequiredEnv[];
+} & ProviderAndModels<M>;
+
+/**
  * A helper's `provider` and `models`: with no provider, the agent's own, and `models` defaults to
  * its own IDs. With one, `models` is required, as the defaults wouldn't be the provider's IDs.
  */
@@ -105,18 +145,27 @@ export type ProviderAndModels<M = HarnessModels> =
       models?: M;
     }
   | {
-      /** Another provider, e.g. `OPENROUTER`. */
+      /**
+       * @docs
+       * @name provider
+       * @type {{ baseUrl: string; apiKeyEnv: string; name?: string; api?: "anthropic" }}
+       * @default the agent's own
+       * @description
+       * Another model provider, e.g. `OPENROUTER` or `ANTHROPIC`, both exported by `thunderjar`: its
+       * API's address, and the environment variable that holds its key. The agent then needs only
+       * that key.
+       */
       provider: Provider;
-      /** The models it runs, by the provider's IDs: required, as the defaults are the agent's own provider's. */
+      /**
+       * @docs
+       * @name models
+       * @type {Record<string, ModelSetting[]>}
+       * @default the helper's own list
+       * @description
+       * The models it runs, as `declareHarness`'s `models`: each model ID, and its settings, e.g.
+       * `{ "claude-opus-5-5": [{ effort: { values: ["low", "high"] } }] }`. Required with a
+       * `provider`, by the provider's IDs, as the defaults are the agent's own provider's.
+       */
       models: M;
     };
 
-/** The options every helper takes, with its `provider` and `models`. */
-export type HelperOptions<M = HarnessModels, S = Record<string, SettingValue>> = {
-  /** The version of the agent to install, e.g. `"0.166.0"`. */
-  version: string;
-  /** The command its run script runs, from the model, version, paths and provider. By default, the helper's own. */
-  command?: (ctx: CommandContext<S>) => string;
-  /** The variables it needs, as `declareHarness`'s `requiredEnv`. By default, the provider's key, or the agent's own. */
-  requiredEnv?: RequiredEnv[];
-} & ProviderAndModels<M>;
