@@ -57,17 +57,10 @@ const fail = (reason: string) => ({ outcome: "erroredWhileMeasuring" as const, e
  * export default declareMeasurement({
  *   instrument: "filesChanged",
  *   config: { glob: "src/**" },
- *   metrics: { filesAdded: { score: (v) => v.added.length, stat: "mean" } },
- * });
- * ```
- *
- * Whether the run changed `src/foo.ts`:
- *
- * ```ts
- * export default declareMeasurement({
- *   instrument: "filesChanged",
- *   config: {},
- *   metrics: { fooChanged: { score: (v) => v.modified.includes("src/foo.ts"), stat: "rate" } },
+ *   metrics: {
+ *     filesAdded: { score: (v) => v.added.length, stat: "mean" },
+ *     fooChanged: { score: (v) => v.modified.includes("src/foo.ts"), stat: "rate" },
+ *   },
  * });
  * ```
  */
