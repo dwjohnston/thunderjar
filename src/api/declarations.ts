@@ -242,7 +242,7 @@ export type HarnessApplyCtx = ApplyParameterCtx & {
  * export default declareHarness(opencode({ version: "1.19.5" }));
  * ```
  *
- * Most harnesses use one of the [helpers](#helpers) below, for Claude Code, Copilot or OpenCode.
+ * Most harnesses use one of the [helpers](/configuration/reference/helpers/harness-models), for Claude Code, Copilot or OpenCode.
  * Write the declaration yourself for any other agent.
  */
 export type HarnessDeclaration<C = unknown, R = unknown> = Applies<C, HarnessApplyCtx, R> & {

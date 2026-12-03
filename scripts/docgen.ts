@@ -63,23 +63,29 @@ function code(text: string): string {
 /**
  * The entries as Markdown: a `##` per heading, a `###` per option, each option after a `---`. A
  * section's helpers follow its options, under a `## Helpers`: a `###` per helper, and a `####` per
- * option of it.
+ * option of it. Helpers on their own, with no heading before them, are a `##` each, and their
+ * options a `###`, for a page of their own.
  */
 export function renderDocs(entries: DocsEntry[]): string {
   const out: string[] = [];
   let inHelpers = false;
+  let sawHeading = false;
   for (const entry of entries) {
     const heading = entry.kind === "heading";
     const helper = entry.kind === "helper";
-    if (heading) inHelpers = false;
+    if (heading) {
+      inHelpers = false;
+      sawHeading = true;
+    }
     if (helper && !inHelpers) {
-      out.push("## Helpers", "");
+      if (sawHeading) out.push("## Helpers", "");
       inHelpers = true;
     }
     const option = !heading && !helper;
     // Each option sits after a rule, in a smaller font: see .api-option in theme/custom.css.
     if (option) out.push("---", "", '<div class="api-option">', "");
-    const level = heading ? "##" : helper ? "###" : inHelpers ? "####" : "###";
+    const nested = inHelpers && sawHeading;
+    const level = heading ? "##" : helper ? (nested ? "###" : "##") : nested ? "####" : "###";
     out.push(`${level} ${entry.name ?? "(unnamed)"}`, "");
     const meta = [
       entry.type && `**Type:** ${code(entry.type)}`,

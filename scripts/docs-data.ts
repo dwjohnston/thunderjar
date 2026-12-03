@@ -15,6 +15,8 @@ export type DocsData = {
   declarationReference?: string;
   /** Each `@kind heading` section of it on its own, by heading name, e.g. `declareBaseImage`. */
   declarationSections?: Record<string, string>;
+  /** Each section's helpers on their own, by heading name, for sections that have any. */
+  declarationHelpers?: Record<string, string>;
 };
 
 const OUTPUT = "docs/.vitepress/data.generated.json";
@@ -68,8 +70,18 @@ export async function docsData(root: string): Promise<DocsData> {
       if (entry.kind === "heading") current = sections[entry.name ?? "(unnamed)"] = [];
       current?.push(entry);
     }
+    // A section's own entries, and its helpers, from its first helper on, which have a page of their own.
+    const firstHelper = (section: typeof entries) => {
+      const index = section.findIndex((entry) => entry.kind === "helper");
+      return index === -1 ? section.length : index;
+    };
     data.declarationSections = Object.fromEntries(
-      Object.entries(sections).map(([name, section]) => [name, renderDocs(section)]),
+      Object.entries(sections).map(([name, section]) => [name, renderDocs(section.slice(0, firstHelper(section)))]),
+    );
+    data.declarationHelpers = Object.fromEntries(
+      Object.entries(sections)
+        .filter(([, section]) => firstHelper(section) < section.length)
+        .map(([name, section]) => [name, renderDocs(section.slice(firstHelper(section)))]),
     );
   }
   return data;

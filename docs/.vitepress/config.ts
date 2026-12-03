@@ -50,9 +50,17 @@ export default defineConfig({
             items: [
               { text: "Shared parameter options", link: "/configuration/reference/shared-options" },
               { text: "Base image", link: "/configuration/reference/base-image" },
-              { text: "Code state", link: "/configuration/reference/code-state" },
+              {
+                text: "Code state",
+                link: "/configuration/reference/code-state",
+                items: [{ text: "Helpers", link: "/configuration/reference/helpers/code-state" }],
+              },
               { text: "Prompt set", link: "/configuration/reference/prompt-set" },
-              { text: "Harness models", link: "/configuration/reference/harness-models" },
+              {
+                text: "Harness models",
+                link: "/configuration/reference/harness-models",
+                items: [{ text: "Helpers", link: "/configuration/reference/helpers/harness-models" }],
+              },
               {
                 text: "Tasks",
                 collapsed: false,

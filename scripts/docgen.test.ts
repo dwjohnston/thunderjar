@@ -96,4 +96,11 @@ describe("helpers", () => {
     expect(markdown).toContain("## Helpers\n\n### codeStateGitCheckout\n\nChecks out.\n");
     expect(markdown).toContain('<div class="api-option">\n\n#### repo\n');
   });
+
+  test("renderDocs puts helpers with no heading before them a level up, for a page of their own", () => {
+    const markdown = renderDocs([{ kind: "helper", name: "codeStateGitCheckout" }, { name: "repo" }]);
+    expect(markdown).not.toContain("## Helpers");
+    expect(markdown).toStartWith("## codeStateGitCheckout\n");
+    expect(markdown).toContain('<div class="api-option">\n\n### repo\n');
+  });
 });
