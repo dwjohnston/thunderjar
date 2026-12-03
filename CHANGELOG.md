@@ -1,5 +1,11 @@
 # thunderjar
 
+## 0.6.1
+
+### Patch Changes
+
+- 2c14590: The docs site links to a live results viewer, at `/viewer/`, from the nav and the home page.
+
 ## 0.6.0
 
 ### Minor Changes
