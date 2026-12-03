@@ -1,6 +1,6 @@
 // A task's declarations, one page each: see ../[page].paths.ts.
 import { sectionPage } from "../sectionPage.ts";
-import { instrumentPages } from "./instruments/instrumentPages.ts";
+import { instrumentPages } from "../../../.vitepress/instrumentPages.ts";
 
 // The built-in instruments are documented as declareMeasurement's presets, in src/instruments.
 const INSTRUMENTS_INTRO = `# Instruments

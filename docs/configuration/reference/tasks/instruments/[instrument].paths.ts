@@ -1,6 +1,6 @@
 // One page per built-in instrument, from the @docs comments in src/instruments: they're
 // declareMeasurement's presets. See ../[page].paths.ts for the index.
-import { instrumentPages } from "./instrumentPages.ts";
+import { instrumentPages } from "../../../../.vitepress/instrumentPages.ts";
 
 export default {
   paths() {

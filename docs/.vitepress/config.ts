@@ -1,7 +1,7 @@
 import { defineConfig } from "vitepress";
 import data from "./data.generated.json" with { type: "json" };
 import type { DocsData } from "../../scripts/docs-data.ts";
-import { instrumentPages } from "../configuration/reference/tasks/instruments/instrumentPages.ts";
+import { instrumentPages } from "./instrumentPages.ts";
 
 // The docs never import src/: the CLI's TypeScript needs Bun, and VitePress runs under Node.
 // `bun run docs:data` (scripts/docs-data.ts) writes what they need from it to data.generated.json, which the
