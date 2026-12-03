@@ -19,7 +19,7 @@ flowchart TD
     prerun[("Prerun image")] --> start["Start the container"]
 
     subgraph container ["In the container"]
-        start --> wrapper["Wrapper: record start in run.json, delete old result.json, print start marker"]
+        start --> wrapper["Wrapper: record start in run.json, delete any existing result.json, print start marker"]
         wrapper --> script["sh /thunderjar/thunderjar-run.sh reads prompt.txt and model.txt, writes result.json"]
         script --> stop{"Exited, or timed out?"}
         stop -- "exited" --> finish["Wrapper: record finish and exit code in run.json"]
