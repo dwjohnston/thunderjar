@@ -237,23 +237,16 @@ const providerEnv = (provider: CommandProvider): Record<string, string | EnvRef>
  * @name claudeCode
  * @section declareHarness
  * @description
- * A complete harness declaration for Claude Code `version`. Its fragment installs Claude Code as
- * root, writes the model ID and the run script, then switches to the image's non-root `node`
- * user, which a `node` base image has: Claude Code won't skip its permission prompts as root, and
- * nobody is there to answer them. Its reply and token costs are read from its JSON result, and
- * the skills it invoked, for `skillInvoked`, from its session transcripts. It
- * needs `CLAUDE_CODE_OAUTH_TOKEN`, a subscription token from `claude setup-token`, or
- * `ANTHROPIC_API_KEY`: the token if both are set, and only the one, as Claude Code would pick the
- * key if given both.
+ * A complete harness declaration for Claude Code.
+ *
+ * It needs `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`.
  *
  * ```ts
  * // harnessModels/claude-code-2.1.311/index.ts
  * export default declareHarness(claudeCode({ version: "2.1.311" }));
  * ```
  *
- * Given a `provider`, which must speak Anthropic's Messages API, it needs only the provider's
- * key, and `models` by the provider's IDs. A model's `effort` setting is passed as `--effort`.
- * Anything else, e.g. `MAX_THINKING_TOKENS` or `--max-turns`, is bespoke: write it in `command`.
+ * Alternative providers can be used:
  *
  * ```ts
  * export default declareHarness(
