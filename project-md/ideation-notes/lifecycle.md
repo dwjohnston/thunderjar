@@ -58,3 +58,41 @@ flowchart TD
 | `collectToolCalls` | Measurement container | Anything in the postrun image |
 
 `collectReply` and `collectTokenCosts` run for every run that started, crashed and timed-out ones included. A failure in either is recorded as "unavailable", and doesn't fail the run.
+
+## What result.json looks like
+
+Whatever the agent writes: Thunderjar doesn't parse it, the harness's `collectReply` and `collectTokenCosts` do. The two shapes the presets read:
+
+### Claude Code: one JSON object
+
+From `claude -p --output-format json`, trimmed. `collectReply` returns its `result`; `collectTokenCosts` reads `modelUsage`.
+
+```json
+{
+  "type": "result",
+  "subtype": "success",
+  "is_error": false,
+  "num_turns": 1,
+  "result": "pong",
+  "total_cost_usd": 0.044372,
+  "usage": { "input_tokens": 11078, "output_tokens": 3, "cache_read_input_tokens": 0 },
+  "modelUsage": {
+    "deepseek-chat": { "inputTokens": 11078, "outputTokens": 3, "costUSD": 0.044372 }
+  },
+  "session_id": "c5a5115f-92c5-4a9d-80a3-d746259612b9"
+}
+```
+
+### OpenCode and Copilot: JSON lines
+
+One event per line, despite the `.json` name. OpenCode's, from `opencode run --format json`:
+
+```jsonl
+{"type":"step_start","timestamp":1,"sessionID":"ses_1","part":{"type":"step-start"}}
+{"type":"text","timestamp":2,"sessionID":"ses_1","part":{"type":"text","text":"Let me look first."}}
+{"type":"step_finish","timestamp":3,"sessionID":"ses_1","part":{"type":"step-finish","cost":0.002,"tokens":{"input":1000,"output":20,"reasoning":5,"cache":{"read":0,"write":500}}}}
+```
+
+`collectReply` returns the last text the main agent wrote; `collectTokenCosts` adds up each `step_finish`'s tokens. Copilot's lines are its own events, plus one `thunderjar.usage` line its run script appends.
+
+Real examples are beside each preset, in `src/helpers/harness/*/`, e.g. `claudeCode.deepseek.result.json` and `opencode.result.jsonl`.
