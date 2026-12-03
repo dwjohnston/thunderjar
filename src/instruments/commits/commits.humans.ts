@@ -10,10 +10,12 @@ import type { Commit } from "../../api/declarations.ts";
  * @name commits
  * @section declareMeasurement
  * @description
- * The commits the harness made since the start, `refs/thunderjar/start` to `HEAD`, oldest first,
- * each with its `sha`, `message` and `files`. Uncommitted changes aren't in it. Skipped when the
- * workspace isn't a git repository, or has no `refs/thunderjar/start`. A metric needs a `score` of
- * its own.
+ * The commits the harness made since container start.
+ * 
+ * Skipped when the
+ * workspace isn't a git repository, or has no `refs/thunderjar/start`.
+ * 
+ * Default score:** number of commits
  *
  * **Value:** `{ sha: string; message: string; files: FileChanges }[]`
  *
@@ -21,7 +23,13 @@ import type { Commit } from "../../api/declarations.ts";
  * export default declareMeasurement({
  *   instrument: "commits",
  *   config: {},
- *   metrics: { committed: { score: (v) => v.length > 0, stat: "rate", better: "higher" } },
+ *   metrics: {
+ *     committedFooBarBiz: {
+ *       score: (v) => v.some((commit) => commit.message === "foo bar biz"),
+ *       stat: "rate",
+ *       better: "higher",
+ *     },
+ *   },
  * });
  * ```
  */
