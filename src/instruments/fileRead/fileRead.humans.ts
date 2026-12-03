@@ -17,10 +17,11 @@
  * // .thunderjar/parameters/tasks/is-prime/measurements/readDocs.ts
  * export default declareMeasurement({
  *   instrument: "fileRead",
- *   config: { paths: ["AGENTS.md", "docs/*.md"] },
+ *   config: { paths: ["AGENTS.md", "docs/*.md", "docs/setup.md"] },
  *   metrics: {
  *     readAgentsMd: { score: (v) => v["AGENTS.md"], stat: "rate" },
  *     readAnyDoc: { score: (v) => v["docs/*.md"], stat: "rate" },
+ *     readSpecificDoc: { score: (v) => v["docs/setup.md"], stat: "rate" },
  *   },
  * });
  * ```
