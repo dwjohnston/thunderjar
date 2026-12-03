@@ -3,7 +3,7 @@
 
 <AiPlaceholder />
 
-By default, a harness preset sends its requests to its agent's own provider: Claude Code to Anthropic, Copilot to GitHub, OpenCode to OpenCode Zen. Pass `provider` to send them somewhere else, e.g. to run every harness on OpenRouter with one key.
+By default, a harness preset sends its requests to the harness's own provider: Claude Code to Anthropic, Copilot to GitHub, OpenCode to OpenCode Zen. Pass `provider` to send them somewhere else, e.g. to run every harness on OpenRouter with one key.
 
 ```ts
 import { OPENROUTER, claudeCode, declareHarness } from "thunderjar";
@@ -20,7 +20,7 @@ export default declareHarness(
 With a `provider`:
 
 - **`models` is required**, by the provider's own model IDs. The preset's default models are its own provider's.
-- **The agent needs only the provider's key.** The preset's `requiredEnv` becomes `[provider.apiKeyEnv]`, e.g. `OPENROUTER_API_KEY`.
+- **The harness needs only the provider's key.** The preset's `requiredEnv` becomes `[provider.apiKeyEnv]`, e.g. `OPENROUTER_API_KEY`.
 
 ## Built-in providers
 
@@ -39,7 +39,7 @@ A provider is a plain object:
 import { claudeCode, declareHarness, type Provider } from "thunderjar";
 
 const GATEWAY: Provider = {
-  name: "Gateway",                       // optional, shown by agents that show one
+  name: "Gateway",                       // optional, shown by harnesses that show one
   baseUrl: "https://gateway.example.com/v1",
   apiKeyEnv: "GATEWAY_API_KEY",          // passed into the container by name
   // api: "anthropic",                   // only if it speaks Anthropic's Messages API

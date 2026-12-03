@@ -41,7 +41,7 @@ export type HelperOptions<M = HarnessModels, S = Record<string, SettingValue>> =
    * @docs
    * @name requiredEnv
    * @type {(string | { oneOf: string[] })[]}
-   * @default the provider's key, or the agent's own
+   * @default the provider's key, or the harness's own
    * @description
    * The environment variables the harness needs.
    */
@@ -54,7 +54,7 @@ export type HelperOptions<M = HarnessModels, S = Record<string, SettingValue>> =
  */
 export type ProviderAndModels<M = HarnessModels> =
   | {
-    /** The agent's own provider. */
+    /** The harness's own provider. */
     provider?: undefined;
     /** The models it runs, as `declareHarness`'s `models`. By default, the helper's own list. */
     models?: M;
@@ -67,7 +67,7 @@ export type ProviderAndModels<M = HarnessModels> =
      * @default the harness's own
      * @description
      * Another model provider, e.g. `OPENROUTER` or `ANTHROPIC`, both exported by `thunderjar`: its
-     * API's address, and the environment variable that holds its key. The agent then needs only
+     * API's address, and the environment variable that holds its key. The harness then needs only
      * that key. See [Providers](/configuration/reference/harness-models/providers).
      */
     provider: Provider;
@@ -78,7 +78,7 @@ export type ProviderAndModels<M = HarnessModels> =
      * @default the helper's own list
      * @description
      * The models it runs: see [`declareHarness`'s `models`](/configuration/reference/harness-models#models).
-     * Required with a `provider`, by the provider's IDs, as the defaults are the agent's own provider's.
+     * Required with a `provider`, by the provider's IDs, as the defaults are the harness's own provider's.
      */
     models: M;
   };

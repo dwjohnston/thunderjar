@@ -11,36 +11,36 @@
  *
  *
  */
-// The options every out-of-the-box harness helper shares: `provider`, where the agent sends its
+// The options every out-of-the-box harness helper shares: `provider`, where the harness sends its
 // requests, and `command`, a function of `CommandContext` that gives the run script's command.
 import type { SettingValue } from "./declarations.ts";
 import { MODEL_PATH, PROMPT_PATH, RESULT_PATH, USAGE_PATH } from "./files.ts";
 
-/** A model provider other than the agent's own: its API's address, and the variable that holds its key. */
+/** A model provider other than the harness's own: its API's address, and the variable that holds its key. */
 export type Provider = {
   /** The API's address, e.g. `"https://openrouter.ai/api/v1"`. */
   baseUrl: string;
-  /** The environment variable that holds its key, e.g. `"OPENROUTER_API_KEY"`. Passed into the agent's container by name. */
+  /** The environment variable that holds its key, e.g. `"OPENROUTER_API_KEY"`. Passed into the container by name. */
   apiKeyEnv: string;
-  /** Its display name, for an agent that shows one, e.g. `"OpenRouter"`. By default, from its host. */
+  /** Its display name, for a harness that shows one, e.g. `"OpenRouter"`. By default, from its host. */
   name?: string;
   /** The API it speaks: `"anthropic"` for Anthropic's Messages API. By default, OpenAI-compatible. */
   api?: "anthropic";
 };
 
-/** OpenRouter, by its OpenAI-compatible address. Each helper adapts it to the API its agent speaks. */
+/** OpenRouter, by its OpenAI-compatible address. Each helper adapts it to the API its harness speaks. */
 export const OPENROUTER = { name: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", apiKeyEnv: "OPENROUTER_API_KEY" } as const satisfies Provider;
 
 /** Anthropic, on its own Messages API. */
 export const ANTHROPIC = { name: "Anthropic", baseUrl: "https://api.anthropic.com/v1", apiKeyEnv: "ANTHROPIC_API_KEY", api: "anthropic" } as const satisfies Provider;
 
-/** A provider's address without its trailing `/v1`, as agents that add it themselves take it. */
+/** A provider's address without its trailing `/v1`, as harnesses that add it themselves take it. */
 export const withoutV1 = (baseUrl: string) => baseUrl.replace(/\/v1\/?$/, "");
 
-/** The API an agent speaks to its provider: Anthropic's Messages, OpenAI's Responses, or Chat Completions. */
+/** The API a harness speaks to its provider: Anthropic's Messages, OpenAI's Responses, or Chat Completions. */
 export type WireApi = "anthropic" | "responses" | "chat";
 
-/** A provider as a helper gives it to `command`: `baseUrl` as its agent takes it, and the API it speaks. */
+/** A provider as a helper gives it to `command`: `baseUrl` as its harness takes it, and the API it speaks. */
 export type CommandProvider = Provider & { wireApi: WireApi };
 
 /** The files a run script reads and writes. */
@@ -50,14 +50,14 @@ export const COMMAND_PATHS: CommandPaths = { prompt: PROMPT_PATH, model: MODEL_P
 
 /** What a helper's `command` gets. */
 export type CommandContext<S = Record<string, SettingValue>> = {
-  /** The model ID, as the agent takes it, e.g. `"claude-haiku-5-5"`. */
+  /** The model ID, as the harness takes it, e.g. `"claude-haiku-5-5"`. */
   modelId: string;
   /** The model's settings, with each variant's value the pair names, e.g. `{ effort: "high" }`. */
   model: S;
-  /** The agent's version, e.g. `"2.1.311"`. */
+  /** The harness's version, e.g. `"2.1.311"`. */
   version: string;
   paths: CommandPaths;
-  /** The provider, or undefined for the agent's own. */
+  /** The provider, or undefined for the harness's own. */
   provider: CommandProvider | undefined;
 };
 
