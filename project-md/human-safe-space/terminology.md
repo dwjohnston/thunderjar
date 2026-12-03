@@ -1,6 +1,39 @@
 
 
-A Thunderjar **test case** is fundamentally made up of **permutations** of a five **parameters**: 
+## Test Case
+
+A Thunderjar **test case** is fundamentally made up of a single **task**, and any number of **permutations** of a five **parameters**. 
+
+It also includes an **iteration** number to determine how many times each permutation should run.
+
+### Test Case Execution Life Cycle 
+A test execution is an a single execution of a test case. 
+
+An execution has an **execution id** which is a ULID.
+
+A **container run** is a single instance of actually running an agent, in the prerun image. 
+
+A run has a **container run id** which has this format: `<execution id>-<permutation hash>-i<iteration number>`
+
+#### The execution life cycle
+
+- A cross product of all the test cases parameters is created to determine all of its permutations. 
+- A prerun docker image is built for each permutation, if it doesn't exist already. 
+    - The parameter layers are applied, in this order: 
+        - base image
+        - code state
+        - prompt set
+        - harness nmodel
+        - initial prompt 
+    - For each parameter
+        - The resolve function is called
+        - The apply function is called, and this determines the docker image layer 
+- Then: 
+    - For each iteration a **container run** occurs 
+    - When the container run finishes the container's state is serialised as a **postrun image** and push to the image registry. 
+    - For each post run images, a container is resumed the the measurments are run inside
+    - The measurements are recorded against the run data store. 
+
 
 ## Parameters
 
@@ -28,7 +61,34 @@ This is a combination of the coding harness and the model it is running. It also
 
 The value initially given to the harness. 
 
+---
 
+### Apply Function 
+
+Every parameter has an **apply function**. 
+
+An apply function is function that returns a string (an **apply function string**), and these strings builds up the layers of the **prerun image**.  
+
+
+### The Golden Rule 
+
+Any apply function return string _MUST_  create deterministic behaviour. Because a simple hash of the string that determines  the parameter hash, and thus determines comparisons, it is important that any apply function string will create the same same docker image. 
+
+### Resolve Function
+
+Dynamic behaviour in parameters is possible, the **resolve function** is for this purpose. A resolve function is run before the apply function generates its string, and is a way of feeding data into the apply function. 
+
+## Permutation, Parameter Hashes 
+
+
+A **test case** creates a cross product of all of its parameters to create several **permutations**. 
+
+A has of the value returned by the apply function is computed, this is the **parameter hash**. 
+
+A a combination of all of these hashes makes up a **permutation hash**. There is a one-to-one mapping of permutation hashes to pre run docker images. 
+
+
+## Tasks and Measurements
 
 A **task** is not a parameter. A task is a container for some initial prompt parameters and **measurements** 
 
@@ -36,77 +96,56 @@ Each **test case** has a single **task**. A test case may vary the initial promp
 
 A **measurement** is not parameter. 
 
-Every parameter has an **apply function**. An apply function is function that returns a string (an **apply function string**) , and these strings builds up the layers of the **prerun [docker] image**.  
 
-A **test case** create a cross product of all of its parameters to create several **permutations**. 
 
-A has of the value returned by the apply function is computed, this is the **parameter hash**. 
 
-A a combination of all of these hashes makes up a **permutation hash**. There is a one-to-one mapping of permutation hashes to pre run docker images. 
 
-**The golden rule** - The golden rule is that any apply function return string _MUST_  create deterministic behaviour. Because a simple hash of the string that determines  the parameter hash, and thus determines comparisons, it is important that any apply function string will create the same same docker image. 
-
-Dynamic behaviour in parameters is possible, the **resolve function** is for this purpose. A resolve function is run before the apply function generates its string, and is a way of feeding data into the apply function. 
-
-A test execution is an a single execution of a test case. 
-
-An execution has an **execution id** which is a ULID(?) 
-
-The execution life cycle
-
-- A cross product of all the test cases parameters is created to determine all of its permutations. 
-- A prerun docker image is built for each permutation, if it doesn't exist already. 
-    - The parameter layers are applied, in this order: 
-        - base image
-        - code state
-        - prompt set
-        - harness nmodel
-        - initial prompt 
-    - For each parameter
-        - The resolve function is called
-        - The apply function is called, and this determines the docker image layer 
-
-This creates the prerun docker image. 
-
-Then: 
- - For each iteration a **run** occurs 
-
-A **run** is a single instance of actually running an agent, in the prerun image. 
-
-A run has a **run id** which has this format: `<execution id>-<permutation hash>-i<iteration number>`
-
-When the run finishes, the container is serialised and this creates a **post run image**. There is a one to one mapping of run ids to post run images. 
-
-## Measurements 
+### Measurements 
 
 Measuring occurs after the postrun image is created. 
 
-The measurements occur **inside** the post run image, they're esessentially scripts in their own right. 
+The measurements occur **inside** the postrun image, they're esessentially scripts in their own right. 
 
 A **measuring instrument** is a helpful, precanned  tool shipped with Thunderjar. A measuring instrument returns data of any shape. This data can be turning into **metrics** - a metric is always a number or a boolean. 
 
+## Execution statuses
 
-!! IMPORTANT: execution vs run is not working for me. 
-A 'run' needs to be the full thing, and I need a new term for the individual executions. 
+**Failed container run** - if an individual container run exits non-zero for any reason, it is considered _failed_
 
-## Run statuses
-
-**Failed execution** - if an individual execution exits non-zero for any reason
-    - Common non-zero reaons are:
-         - Rate limited
-         - Trust/permissions issues ('workspace not trusted)
-         - Network issues
-         - Bad API key
-    
-
-- **Failed run** -  if _all_ of the individual executions of the run are failed. 
-- **Partially failed run** - at least one, but not all individual executions are failed. 
+- Common non-zero reaons are:
+    - Rate limited
+    - Trust/permissions issues ('workspace not trusted)
+    - Network issues
+    - Bad API key
 
 
 
+## Presets and Helpers
 
-## Also 
+### Presets
 
-- captures
-- runtimes
-- purge 
+Presets are functions that return a whole parameter declaration, ready-made.
+
+You configure them with a few options, and wrap the result in its `declareX` function.
+
+- `codeStateGitCheckout`: a code state from a git repository, at a commit, branch or tag
+- `claudeCode`, `copilot`, `opencode`: a harness for that agent, at a given version
+
+```ts
+export default declareHarness(opencode({ version: "1.19.5" }));
+
+
+### Fragment helpers
+
+Fragment helpers are functions that return a piece of Dockerfile text: an apply function string, or part of one. You use them inside your own `applyParameter`, when writing a declaration by hand.
+
+- `writeFile`: writes a file into the image
+- `writeModel`: writes the model ID to `/thunderjar/model.txt`
+- `writePrompt`: writes the prompt to `/thunderjar/prompt.txt`
+- `writeRunScript`: writes the script that runs the agent, `/thunderjar/thunderjar-run.sh`
+
+```ts
+applyParameter: () => writePrompt("Create isPrime.ts, exporting isPrime(n: number): boolean, and implement it."),
+```
+
+Presets are built from fragment helpers: `claudeCode`'s `applyParameter` uses `writeModel` and `writeRunScript`.

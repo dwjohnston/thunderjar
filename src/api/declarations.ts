@@ -65,8 +65,7 @@ export type Resolved = string | number | boolean | null | Resolved[] | { [key: s
  * @kind heading
  * @name Shared parameter options
  * @description
- * `declareBaseImage`, `declareCodeState`, `declarePromptSet`, `declareHarness` and
- * `declareInitialPrompt` all take these.
+ * Common configuration for all parameters. 
  */
 
 /**
@@ -88,7 +87,9 @@ type Applies<C, Ctx, R> = {
    * @type {C}
    * @default undefined
    * @description
-   * Values passed to `resolve` and `applyParameter`, as written.
+   * Arbitrary values, passed to `resolve` and `applyParameter`, as written.
+   * 
+   * This value is purely for developer ergonomics, so it can be easily referenced by the `resolve` and `applyParameter` functions.
    */
   config?: C;
   /**
@@ -96,9 +97,9 @@ type Applies<C, Ctx, R> = {
    * @name resolve
    * @type {(config: C, ctx: { exec(command: string): Promise<string> }) => Resolved | Promise<Resolved>}
    * @description
-   * Looks up what a floating parameter currently means, such as a branch's latest commit. Runs on
-   * the host once per `run`, and must only read. Its result is passed on as
-   * `ctx.resolved`, and recorded with each run.
+   * Runs before the `applyFunction` does. Resolves to any arbitrary value. 
+   * 
+   * Use this to resolve any non-determistic values that the `applyFunction` depends on. The commits that git refs refer for example.
    *
    * ```ts
    * resolve: (config, ctx) => ctx.exec(`git ls-remote ${config.repo} main | cut -f1`),
@@ -234,16 +235,52 @@ export type HarnessApplyCtx = ApplyParameterCtx & {
  * @name declareHarness
  * @file parameters/harnessModels/<harness>/index.ts
  * @description
- * How to install and run an agent. Takes the [shared options](/configuration/reference/shared-options) too.
+ * Make a harnessModel pair available. Takes the [shared options](/configuration/reference/shared-options) too.
  *
+ * For routine use, use the [presets](/configuration/reference/presets/harness-models) to configure this. 
  * ```ts
  * import { declareHarness, opencode } from "thunderjar";
  *
  * export default declareHarness(opencode({ version: "1.19.5" }));
  * ```
  *
- * Most harnesses use one of the [presets](/configuration/reference/presets/harness-models), for Claude Code, Copilot or OpenCode.
- * Write the declaration yourself for any other agent.
+ * If you want to write a custom harness model:
+ *
+ * ```ts
+ * import { declareHarness, writeModel, writeRunScript } from "thunderjar";
+ *
+ * export default declareHarness({
+ *   version: "2.1.311",
+ *   models: {
+ *     "claude-opus-5-5": [],
+ *     "claude-haiku-5-5": [],
+ *   },
+ *   applyParameter: (_config, ctx) =>
+ *     [
+ *       // Install the harness
+ *       `RUN npm install -g @anthropic-ai/claude-code@${ctx.version}`,
+ *        // Create the working directory for thunderjar itself to set some files into
+ *       "RUN mkdir -p /thunderjar && chown -R node:node /workspace /thunderjar",
+ *        // Writes the model id to a text file - the run script will refer to this 
+ *       writeModel(ctx.modelId),
+ * 
+ *       // Write the run script - note it references the model, as well as the prompt
+ *       // Thunderjar runs this script with 
+ *       // `sh /thunderjar/thunderjar-run.sh`
+ *       // This gives us a nice repeatable execution
+ *       // if thunderjar later changes, it doesn't change what 
+ *       // happens in the container 
+ *
+ *       writeRunScript(
+ *         `claude -p "$(cat /thunderjar/prompt.txt)" --model "$(cat /thunderjar/model.txt)"` +
+ *           `${ctx.model.effort === undefined ? "" : ` --effort ${ctx.model.effort}`}` +
+ *           " --output-format json --dangerously-skip-permissions > /thunderjar/result.json",
+ *       ),
+ *       "USER node",
+ *     ].join("\n"),
+ *   requiredEnv: [{ oneOf: ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"] }],
+ * });
+ * ```
  */
 export type HarnessDeclaration<C = unknown, R = unknown> = Applies<C, HarnessApplyCtx, R> & {
   /**
@@ -251,9 +288,9 @@ export type HarnessDeclaration<C = unknown, R = unknown> = Applies<C, HarnessApp
    * @name version
    * @type {string}
    * @description
-   * **Required.** The version of the agent this harness installs, e.g. `"2.1.311"`: `ctx.version` for its
-   * fragment. One harness folder pins one version, so name the folder after it, e.g.
-   * `claude-code-2.1.311/`, and copy the folder to try another.
+   * **Required.** The version of the agent this harness installs, e.g. `"2.1.311"`.
+   * 
+   *  Refer to `ctx.version` to access it in `applyParameter`
    */
   version: string;
   /**
@@ -261,11 +298,50 @@ export type HarnessDeclaration<C = unknown, R = unknown> = Applies<C, HarnessApp
    * @name models
    * @type {Record<string, ModelSetting[]>}
    * @description
-   * The models the agent runs, by their real IDs, each with its settings, one setting per entry. A
-   * fixed setting, e.g. `{ reasoningEffort: "low" }`, adds nothing to the pair's name. A variant
-   * setting, `{ reasoningEffort: { values: ["low", "high"] } }`, adds one required part, e.g.
-   * `opencode-1.19.5/openrouter/openai/gpt-6.1-sol/high`. Several make their cross product, parts in array
-   * order. A test case may only name these. `ctx.model` is the settings, each variant's value chosen.
+   * The keys of this object are the _models_ availabble for this harness. 
+   * 
+   * The array following is a list of _variants_. Use to specify things like effort. 
+   * 
+   * You will get a full cross product for every variant of that model. 
+   * 
+   *
+   * ```ts
+   * // harnessModels/opencode-1.19.5/index.ts
+   * models: {
+   *   // No settings: opencode-1.19.5/openrouter/openai/gpt-6.1-sol
+   *   "openrouter/openai/gpt-6.1-sol": [],
+   *   // A fixed setting: still just opencode-1.19.5/openrouter/anthropic/claude-haiku-5.5
+   *   "openrouter/anthropic/claude-haiku-5.5": [{ reasoningEffort: "low" }],
+   *   // Two variants, crossed: …/claude-opus-5.5/low/8000, …/low/32000, …/high/8000, …/high/32000
+   *   "openrouter/anthropic/claude-opus-5.5": [
+   *     { reasoningEffort: { values: ["low", "high"] } },
+   *     { thinkingTokens: { values: [8000, 32000] } },
+   *   ],
+   * },
+   * ```
+   *
+   * The model and variant become possible string literals in a test case declaration
+   *
+   * ```ts
+   * export default declareTestCase({
+   *   // ...
+   *   harnessModel: [
+   *     "opencode-1.19.5/openrouter/openai/gpt-6.1-sol",
+   *     "opencode-1.19.5/openrouter/anthropic/claude-opus-5.5/high/32000",
+   *   ],
+   * });
+   * ```
+   *
+   * and are passed into the `applyParameter` via `ctx.modelId` and `ctx.model`
+   *
+   * ```ts
+   * applyParameter: (_config, ctx) => {
+   *   // For opencode-1.19.5/openrouter/anthropic/claude-opus-5.5/high/32000:
+   *   // ctx.modelId is "openrouter/anthropic/claude-opus-5.5"
+   *   // ctx.model is { reasoningEffort: "high", thinkingTokens: 32000 }
+   *   return [writeModel(ctx.modelId), writeRunScript(`MAX_THINKING_TOKENS=${ctx.model.thinkingTokens} ...`)].join("\n");
+   * },
+   * ```
    */
   models: HarnessModels;
   /**
@@ -273,12 +349,12 @@ export type HarnessDeclaration<C = unknown, R = unknown> = Applies<C, HarnessApp
    * @name applyParameter
    * @type {(config, ctx: HarnessApplyCtx) => string}
    * @description
-   * **Required.** Installs the agent, and writes `/thunderjar/thunderjar-run.sh`, the script that
-   * runs it, e.g. with `writeRunScript`. The script runs in the image's working directory, reads the
-   * prompt from `/thunderjar/prompt.txt`, and must leave the agent's result at
-   * `/thunderjar/result.json`. `writeModel(ctx.modelId)` puts the model ID at
-   * `/thunderjar/model.txt`, for it to read. `ctx` has `dir`, `version`, `modelId`, and `resolved`,
-   * what `resolve` returned.
+   * **Required.** Dockerfile fragment to needs to install the harness and create `/thunderjar/thunderjar-run.sh`. 
+   * 
+   * 
+   * This script generally should refer to a `/thunderjar/prompt.txt` to recieve the prompt.
+   * 
+   * The script should write results of the run to /thunderjar/result.json
    */
   applyParameter(config: C, ctx: HarnessApplyCtx & { resolved: R }): string;
   /**
