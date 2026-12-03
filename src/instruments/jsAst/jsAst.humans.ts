@@ -21,6 +21,29 @@
  *   metrics: { anys: { score: (v) => v.reduce((n, f) => n + (f.matches.anys ?? 0), 0), stat: "mean", better: "lower" } },
  * });
  * ```
+ *
+ * ```ts
+ * // src/parse.ts
+ * export function parse(input: any): any {
+ *   return JSON.parse(input);
+ * }
+ * ```
+ *
+ * ```ts
+ * // src/format.ts
+ * export function format(value: unknown): string {
+ *   return String(value);
+ * }
+ * ```
+ *
+ * The value for these two files, and `anys` scores 2:
+ *
+ * ```ts
+ * [
+ *   { file: "src/format.ts", matches: { anys: 0 } },
+ *   { file: "src/parse.ts", matches: { anys: 2 } },
+ * ]
+ * ```
  */
 /**
  * @docs
