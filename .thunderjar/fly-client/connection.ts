@@ -91,6 +91,9 @@ export async function ensureConnection(settings: Settings, machineId: string): P
   await withLock(settings, "connection", async () => {
     const p = paths(settings);
     if (!(await certificateFresh(settings))) {
+      // fly won't replace a key it didn't just write, even with --overwrite: it loops forever on
+      // "File exists, but isn't a fly.io ed25519 private key". So remove the old pair first.
+      await Promise.all([p.key, p.certificate].map((path) => Bun.file(path).delete().catch(() => {})));
       await step("getting an SSH certificate", () => fly(["ssh", "issue", settings.org, p.key, "--hours", "24", "--overwrite"]));
     }
     await writeConfig(settings, machineId);
