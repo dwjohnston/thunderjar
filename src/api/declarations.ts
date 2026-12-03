@@ -150,9 +150,15 @@ export type BaseImageDeclaration<C = unknown, R = unknown> = Applies<C, ApplyPar
    * @description
    * More `docker run` options for the agent's containers, for agents that need more of the
    * kernel than Docker allows by default, e.g. Claude Code's bubblewrap sandbox, which needs user
-   * namespaces: `["--security-opt", "seccomp=unconfined", "--security-opt", "apparmor=unconfined"]`.
-   * Each option and value is its own string. Ask for the least you need: `--privileged` works, but
-   * gives the agent the whole machine.
+   * namespaces. Each option and value is its own string. Ask for the least you need: `--privileged`
+   * works, but gives the agent the whole machine.
+   *
+   * ```ts
+   * export default declareBaseImage({
+   *   applyParameter: () => `FROM node:20-bookworm`,
+   *   runOptions: ["--security-opt", "seccomp=unconfined", "--security-opt", "apparmor=unconfined"],
+   * });
+   * ```
    *
    * Some hosts forbid what no option can allow. Ubuntu 23.10 and later stop unconfined processes
    * making user namespaces until `sysctl kernel.apparmor_restrict_unprivileged_userns=0`.
