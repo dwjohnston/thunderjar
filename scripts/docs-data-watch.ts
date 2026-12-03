@@ -2,7 +2,7 @@
 // AI-generated script. Review before relying on it.
 //
 // Reruns scripts/docs-data.ts whenever what it reads changes: the `@docs` comments in
-// src/api and src/helpers, the docgen that renders them, and the CLI's commands. `bun --watch`
+// src/api, src/helpers and src/instruments, the docgen that renders them, and the CLI's commands. `bun --watch`
 // isn't enough: docs-data.ts reads declarations.ts as text, so bun never sees it as a dependency.
 //
 //   bun scripts/docs-data-watch.ts
