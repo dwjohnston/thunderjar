@@ -15,6 +15,6 @@ import { declareInitialPrompt, writePrompt } from "thunderjar";
 // hidden checks score. Paths are from the repository root, where the container run starts.
 export default declareInitialPrompt({
   applyParameter: () =>
-    writePrompt("`transfer` in src/gauntlet/bank-transfer/src/bank.js sometimes loses money. Fix it so it meets src/gauntlet/bank-transfer/SPEC.md."),
+    writePrompt("`transfer` in src/gauntlet/bank-transfer/src/bank.ts sometimes loses money. Fix it so it meets src/gauntlet/bank-transfer/SPEC.md."),
   timeoutSeconds: 900,
 });

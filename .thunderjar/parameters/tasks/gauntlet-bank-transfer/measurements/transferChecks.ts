@@ -15,13 +15,14 @@ import { declareMeasurement } from "thunderjar";
 // so a `transfer` that hangs one check still gets a result for the rest.
 const CHECKS = ["noLostUpdate", "opposingTransfersFinish", "selfTransferSafe", "rejectionReleases", "unrelatedDontWait"] as const;
 
-// Written outside the workspace, so the measurements after it don't find it there.
-const harness = await Bun.file(`${import.meta.dir}/transferChecks.hidden.mjs`).text();
-const command = `dir=$(mktemp -d) && cat > "$dir/checks.mjs" <<'THUNDERJAR_EOF'
+// Written outside the workspace, so the measurements after it don't find it there. Each run prints
+// its check's result line, which grep keeps; none means it crashed, timed out, or left a rejection unhandled.
+const harness = await Bun.file(`${import.meta.dir}/transferChecks.hidden.test.ts`).text();
+const command = `dir=$(mktemp -d) && cat > "$dir/checks.test.ts" <<'THUNDERJAR_EOF'
 ${harness}
 THUNDERJAR_EOF
 for check in ${CHECKS.join(" ")}; do
-  timeout 120 node --no-warnings "$dir/checks.mjs" "$PWD/src/gauntlet/bank-transfer/src/bank.js" "$check" 2>/dev/null || echo "$check fail: crashed or timed out"
+  BANK_SUBJECT="$PWD/src/gauntlet/bank-transfer/src/bank.ts" BANK_CHECK="$check" timeout 120 bun test "$dir/checks.test.ts" 2>/dev/null | grep "^$check " || echo "$check fail: crashed, timed out, or left a rejection unhandled"
 done
 rm -rf "$dir"`;
 

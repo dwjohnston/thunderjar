@@ -1,9 +1,9 @@
-import { move } from "./locks.js";
+import { setTimeout as sleep } from "node:timers/promises";
+import { type Store, move } from "./locks.ts";
 
-const held = new Set();
-const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+const held = new Set<string>();
 
-export async function transfer(store, from, to, amount) {
+export async function transfer(store: Store, from: string, to: string, amount: number) {
   const accounts = [...new Set([from, to])];
   while (accounts.some((account) => held.has(account))) await sleep(1);
   for (const account of accounts) held.add(account);
