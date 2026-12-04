@@ -12,7 +12,8 @@
 // Stories for the viewer's components. Data comes from a fake data source, never the network.
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ExecutionSummary } from "../view.ts";
-import { CleanRuns, Status, Tabs, Tasks } from "./App.tsx";
+import { useArgs } from "storybook/preview-api";
+import { CleanRuns, Status, type Tab, Tabs, Tasks } from "./App.tsx";
 import { DataSourceContext, type ViewDataSource } from "./dataSource.ts";
 
 const meta: Meta = { title: "Viewer" };
@@ -36,7 +37,11 @@ export const CleanRunTones: StoryObj = {
 };
 
 export const TabBar: StoryObj<typeof Tabs> = {
-  render: (args) => <Tabs {...args} />,
+  // Clicking a tab sets the `active` arg rather than following its link, which would only change the iframe's hash.
+  render: function Render(args) {
+    const [, updateArgs] = useArgs<{ active: Tab }>();
+    return <Tabs {...args} onSelect={(active) => updateArgs({ active })} />;
+  },
   args: { active: "tasks" },
   argTypes: { active: { control: "inline-radio", options: ["executions", "tasks"] } },
 };

@@ -546,7 +546,8 @@ export function Tasks({ query }: { query: string }) {
 
 export type Tab = "executions" | "tasks";
 
-export function Tabs({ active }: { active: Tab }) {
+/** The tab links. With `onSelect`, a click calls it instead of following the link, e.g. in a story. */
+export function Tabs({ active, onSelect }: { active: Tab; onSelect?: (tab: Tab) => void }) {
   const tabs: { tab: Tab; label: string; href: string }[] = [
     { tab: "executions", label: "Executions", href: "#/" },
     { tab: "tasks", label: "Tasks", href: "#/tasks" },
@@ -554,7 +555,19 @@ export function Tabs({ active }: { active: Tab }) {
   return (
     <nav className="tabs">
       {tabs.map(({ tab, label, href }) => (
-        <a key={tab} href={href} className={tab === active ? "active" : undefined} aria-current={tab === active ? "page" : undefined}>
+        <a
+          key={tab}
+          href={href}
+          className={tab === active ? "active" : undefined}
+          aria-current={tab === active ? "page" : undefined}
+          onClick={
+            onSelect &&
+            ((event) => {
+              event.preventDefault();
+              onSelect(tab);
+            })
+          }
+        >
           {label}
         </a>
       ))}
