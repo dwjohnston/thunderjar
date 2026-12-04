@@ -425,13 +425,14 @@ function Execution({ id }: { id: string }) {
   );
 }
 
-/** A task's executions, briefly: each one's ID, status, clean runs and matrix. */
+/** A task's executions, briefly: each one's ID, start time, status, clean runs and matrix. */
 function TaskExecutionsTable({ executions }: { executions: ExecutionListItem[] }) {
   return (
     <table>
       <thead>
         <tr>
           <th>Execution</th>
+          <th>Started (UTC)</th>
           <th>Status</th>
           <th>Clean runs</th>
           <th>Matrix</th>
@@ -445,6 +446,7 @@ function TaskExecutionsTable({ executions }: { executions: ExecutionListItem[] }
                 <code>{e.executionId}</code>
               </a>
             </td>
+            <td>{minute(e.startedAt)}</td>
             <td>
               <Status status={e.status} />
             </td>
