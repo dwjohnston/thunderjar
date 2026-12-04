@@ -182,3 +182,9 @@ tr.nested > td {
   margin-top: 8px;
   background: red;
 }
+/* A task's description, in the Detailed view of the Tasks tab. */
+.task-description {
+  margin: 8px 0 0;
+  font-weight: normal;
+  white-space: pre-wrap;
+}

@@ -12,6 +12,7 @@
 // Level 1: from the command line to a resolved test case, a mode and an output format.
 import { ConfigError, findThunderjarRoot } from "../../config/loader.ts";
 import { loadMeasurements } from "../../config/measurements.ts";
+import { loadTaskDescription } from "../../config/taskDescription.ts";
 import type { Overrides } from "../../config/overrides.ts";
 import { checkBuildSecrets, loadProjectConfig, registryHost } from "../../config/projectConfig.ts";
 import { checkRequiredEnv } from "../../config/requiredEnv.ts";
@@ -145,6 +146,7 @@ export async function resolveTestCase(testCaseName: string, given: Given, deps: 
   // The execution ID only names post-run images, which `plan` names itself.
   const { permutations } = await planExecution(root, testCase, "unplanned", imagePrefix);
   const measurements = await loadMeasurements(root, testCase.task);
+  const taskDescription = await loadTaskDescription(root, testCase.task);
   const { runtime } = project;
   return {
     ...testCase,
@@ -161,6 +163,7 @@ export async function resolveTestCase(testCaseName: string, given: Given, deps: 
     },
     permutations: permutations.map(({ iterations: _iterations, ...permutation }) => permutation),
     measurements,
+    ...(taskDescription !== undefined && { taskDescription }),
   };
 }
 

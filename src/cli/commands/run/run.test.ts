@@ -141,6 +141,7 @@ Recorded in <DATA>/runs.sqlite
       executionId: expect.stringMatching(/^[0-7][0-9a-z]{25}$/),
       testCase: "two-harnesses",
       task: "is-prime",
+      taskDescription: "Write an `isPrime` function, with tests.",
       startedAt: ISO,
       finishedAt: ISO,
       status: "complete",

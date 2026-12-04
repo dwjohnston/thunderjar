@@ -73,6 +73,8 @@ Two optional fields give the agent's containers environment variables.
 
 A task is a folder: `.thunderjar/parameters/tasks/<task>/`, with its initial prompt and measurements.
 
+An optional `description.md` beside them says what the task is. Each execution records it, and `thunderjar view` shows it in the Tasks tab's detailed view.
+
 ```ts
 // initial-prompts/plain.ts
 import { declareInitialPrompt, writePrompt } from "thunderjar";

@@ -36,6 +36,8 @@ export type ExecutionRecord = {
   executionId: string;
   testCase: string;
   task: string;
+  /** The task's `description.md` when it ran. Absent if it had none, and from executions recorded before descriptions were. */
+  taskDescription?: string;
   /** ISO timestamp of when it started running, once its prerun images were built. */
   startedAt: string;
   /** ISO timestamp of when it ended; absent while it's running. */
