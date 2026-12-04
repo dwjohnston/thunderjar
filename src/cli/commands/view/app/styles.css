@@ -113,7 +113,8 @@ button.link {
   color: var(--fg);
   font-weight: 500;
 }
-tr.permutation {
+tr.permutation,
+tr.expandable {
   cursor: pointer;
   font-weight: 500;
 }
@@ -123,7 +124,8 @@ tr.permutation {
   color: var(--muted);
   transition: transform 0.15s;
 }
-tr.permutation.open .chevron {
+tr.permutation.open .chevron,
+tr.expandable.open .chevron {
   transform: rotate(90deg);
 }
 tr.iteration td:first-child {
@@ -168,4 +170,8 @@ th.method {
 .tabs a.active {
   color: var(--fg);
   border-bottom-color: currentColor;
+}
+/* An expanded row's contents, e.g. a task's executions, indented beneath it. */
+tr.nested > td {
+  padding: 0 0 12px 28px;
 }

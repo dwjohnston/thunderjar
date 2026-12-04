@@ -1,14 +1,14 @@
 // The viewer: a list of executions, a list of tasks, and one execution's container runs. Routed by the
 // URL's hash, `#/`, `#/tasks` or `#/executions/<ID>`, so the server only ever serves one page.
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type { ContainerRunRecord, ExecutionRecord, RecordedMeasure } from "../../../../store/runDataStore.ts";
 import { agentEnd, dollars, duration, knownCost, minute, plural, type RunTotals, runTotals, showStat, thousands, totalTokens } from "../../../format.ts";
 import type { Axis } from "../../../../config/permutations.ts";
 import type { AggregatedMetric } from "../../../../execution/aggregate.ts";
 import type { ExecutionSummary, PermutationSummary, Spread } from "../../../../execution/executionSummary.ts";
-import type { ExecutionPage } from "../view.ts";
+import type { ExecutionPage, ExecutionSummary as ExecutionListItem } from "../view.ts";
 import { useDataSource, type ViewDataSource } from "./dataSource.ts";
-import { taskCounts } from "./tasks.ts";
+import { byTask } from "./tasks.ts";
 
 type Loaded<T> = { state: "loading" } | { state: "loaded"; data: T } | { state: "error"; message: string };
 
@@ -108,6 +108,58 @@ function CostCell({ run }: { run: ContainerRunRecord }) {
   return <td>{cost === undefined ? <Missing why={noCost(run)} /> : dollars(cost)}</td>;
 }
 
+/** A table of executions, each linking to its page. */
+function ExecutionsTable({ executions }: { executions: ExecutionListItem[] }) {
+  return (
+    <table>
+      <thead>
+        <tr>
+          <th>Execution</th>
+          <th>Test case</th>
+          <th>Task</th>
+          <th>Started (UTC)</th>
+          <th>Matrix</th>
+          <th>Duration</th>
+          <th>Tokens</th>
+          <th>Cost</th>
+          <th>Status</th>
+          <th>Clean runs</th>
+        </tr>
+      </thead>
+      <tbody>
+        {executions.map((e) => (
+          <tr key={e.executionId}>
+            <td>
+              <a href={`#/executions/${e.executionId}`}>
+                <code>{e.executionId}</code>
+              </a>
+            </td>
+            <td>{e.testCase}</td>
+            <td>{e.task}</td>
+            <td>{minute(e.startedAt)}</td>
+            <td>
+              {plural(e.matrix.permutations, "permutation")} × {plural(e.matrix.iterations, "iteration")}
+            </td>
+            <td>{executionDuration(e)}</td>
+            <td>
+              <TokensTotal totals={e.totals} />
+            </td>
+            <td>
+              <CostTotal totals={e.totals} />
+            </td>
+            <td>
+              <Status status={e.status} />
+            </td>
+            <td>
+              <CleanRuns totals={e.totals} />
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 function Executions() {
   const loaded = useLoaded((source) => source.listExecutions(), "executions");
   return (
@@ -118,52 +170,7 @@ function Executions() {
           executions.length === 0 ? (
             <p className="muted">No executions recorded.</p>
           ) : (
-            <table>
-              <thead>
-                <tr>
-                  <th>Execution</th>
-                  <th>Test case</th>
-                  <th>Task</th>
-                  <th>Started (UTC)</th>
-                  <th>Matrix</th>
-                  <th>Duration</th>
-                  <th>Tokens</th>
-                  <th>Cost</th>
-                  <th>Status</th>
-                  <th>Clean runs</th>
-                </tr>
-              </thead>
-              <tbody>
-                {executions.map((e) => (
-                  <tr key={e.executionId}>
-                    <td>
-                      <a href={`#/executions/${e.executionId}`}>
-                        <code>{e.executionId}</code>
-                      </a>
-                    </td>
-                    <td>{e.testCase}</td>
-                    <td>{e.task}</td>
-                    <td>{minute(e.startedAt)}</td>
-                    <td>
-                      {plural(e.matrix.permutations, "permutation")} × {plural(e.matrix.iterations, "iteration")}
-                    </td>
-                    <td>{executionDuration(e)}</td>
-                    <td>
-                      <TokensTotal totals={e.totals} />
-                    </td>
-                    <td>
-                      <CostTotal totals={e.totals} />
-                    </td>
-                    <td>
-                      <Status status={e.status} />
-                    </td>
-                    <td>
-                      <CleanRuns totals={e.totals} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <ExecutionsTable executions={executions} />
           )
         }
       </Pending>
@@ -418,9 +425,16 @@ function Execution({ id }: { id: string }) {
   );
 }
 
-/** Each distinct task, and how many executions ran it. */
+/** Each distinct task, and how many executions ran it, which expands to list them. */
 function Tasks() {
   const loaded = useLoaded((source) => source.listExecutions(), "executions");
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (task: string) =>
+    setOpen((current) => {
+      const next = new Set(current);
+      if (!next.delete(task)) next.add(task);
+      return next;
+    });
   return (
     <>
       <h1>Tasks</h1>
@@ -437,11 +451,22 @@ function Tasks() {
                 </tr>
               </thead>
               <tbody>
-                {taskCounts(executions).map(({ task, count }) => (
-                  <tr key={task}>
-                    <td>{task}</td>
-                    <td>{count}</td>
-                  </tr>
+                {byTask(executions).map(({ task, items }) => (
+                  <Fragment key={task}>
+                    <tr className={`expandable${open.has(task) ? " open" : ""}`} onClick={() => toggle(task)} aria-expanded={open.has(task)}>
+                      <td>
+                        <span className="chevron">▶</span> {task}
+                      </td>
+                      <td>{items.length}</td>
+                    </tr>
+                    {open.has(task) && (
+                      <tr className="nested">
+                        <td colSpan={2}>
+                          <ExecutionsTable executions={items} />
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
                 ))}
               </tbody>
             </table>

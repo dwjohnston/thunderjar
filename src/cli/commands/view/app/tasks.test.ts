@@ -1,17 +1,22 @@
 import { describe, expect, it } from "bun:test";
-import { taskCounts } from "./tasks.ts";
+import { byTask } from "./tasks.ts";
 
-describe(taskCounts, () => {
-  it("counts each task, most first, then by name", () => {
-    const items = [{ task: "wash" }, { task: "cook" }, { task: "dry" }, { task: "cook" }];
-    expect(taskCounts(items)).toEqual([
-      { task: "cook", count: 2 },
-      { task: "dry", count: 1 },
-      { task: "wash", count: 1 },
+describe(byTask, () => {
+  it("groups by task, most first, then by name, keeping each group's order", () => {
+    const items = [
+      { task: "wash", day: 1 },
+      { task: "cook", day: 2 },
+      { task: "dry", day: 3 },
+      { task: "cook", day: 4 },
+    ];
+    expect(byTask(items)).toEqual([
+      { task: "cook", items: [{ task: "cook", day: 2 }, { task: "cook", day: 4 }] },
+      { task: "dry", items: [{ task: "dry", day: 3 }] },
+      { task: "wash", items: [{ task: "wash", day: 1 }] },
     ]);
   });
 
   it("is empty for no items", () => {
-    expect(taskCounts([])).toEqual([]);
+    expect(byTask([])).toEqual([]);
   });
 });
