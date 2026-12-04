@@ -16,6 +16,7 @@ import { print } from "../../output.ts";
 import { loadProjectConfig } from "../../../config/projectConfig.ts";
 import { viewerSchema } from "../../../services/RunDataStore/migrations.ts";
 import type { SupabaseConfig, ViewConfig } from "./app/dataSource.ts";
+import { countTasks } from "./app/tasks.ts";
 
 export const DEFAULT_PORT = 4300;
 
@@ -34,6 +35,29 @@ export type DescriptionOf = (task: string) => Promise<string | undefined>;
 /** A task as its row shows it, from the project's config. */
 export type TaskInfo = { task: string; description?: string };
 
+/** A task and how many executions ran it, as the Tasks tab lists it. */
+export type TaskCount = { task: string; executions: number };
+
+/** One page of a list, and how many items the whole list has. */
+export type Page<T> = { items: T[]; total: number };
+
+/** Which page of executions to list: `limit` of them from `offset`, of `task` only if given. */
+export type ExecutionsQuery = { offset: number; limit: number; task?: string };
+
+export const DEFAULT_PAGE_SIZE = 25;
+const MAX_PAGE_SIZE = 200;
+
+/** The executions query in `url`'s search params, defaulting to the first page. */
+export function executionsQuery(url: URL): ExecutionsQuery {
+  const int = (name: string, fallback: number) => {
+    const n = Number(url.searchParams.get(name) ?? fallback);
+    return Number.isInteger(n) && n >= 0 ? n : fallback;
+  };
+  const task = url.searchParams.get("task") ?? undefined;
+  return { offset: int("offset", 0), limit: Math.min(int("limit", DEFAULT_PAGE_SIZE) || DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE), ...(task && { task }) };
+}
+
+
 /** What `read` returns, as JSON: a Response as it is, or the store's or the task's config error as a 500. */
 async function json(read: () => Promise<unknown>): Promise<Response> {
   try {
@@ -51,9 +75,12 @@ async function json(read: () => Promise<unknown>): Promise<Response> {
  * aggregated by `measurementsOf` its task, the project's as declared today, as `show` does.
  *
  *   GET /                                       the app
- *   GET /api/executions                         every ExecutionSummary, newest first
+ *   GET /api/executions?offset&limit&task       a Page of ExecutionSummary, newest first
  *   GET /api/executions/:id                     an ExecutionPage, or a 404
+ *   GET /api/tasks                              every TaskCount
  *   GET /api/tasks/:task                        a TaskInfo, from `descriptionOf`
+ *
+ * Only a page's executions have their container runs read, for their totals.
  */
 export function startViewServer(store: RunDataStore, port: number, measurementsOf: MeasurementsOf, descriptionOf: DescriptionOf, dev = false) {
   return Bun.serve({
@@ -62,13 +89,19 @@ export function startViewServer(store: RunDataStore, port: number, measurementsO
     routes: {
       "/": app,
       "/view-config.json": Response.json({ source: "api" } satisfies ViewConfig),
-      "/api/executions": () =>
-        json(async () => {
-          const executions = await store.listExecutions();
-          return Promise.all(
-            executions.map(async (e): Promise<ExecutionSummary> => ({ ...e, totals: runTotals(await store.containerRunsOf(e.executionId)) })),
+      "/api/executions": (req) =>
+        json(async (): Promise<Page<ExecutionSummary>> => {
+          const { offset, limit, task } = executionsQuery(new URL(req.url));
+          const all = await store.listExecutions();
+          const matching = task === undefined ? all : all.filter((e) => e.task === task);
+          const items = await Promise.all(
+            matching
+              .slice(offset, offset + limit)
+              .map(async (e): Promise<ExecutionSummary> => ({ ...e, totals: runTotals(await store.containerRunsOf(e.executionId)) })),
           );
+          return { items, total: matching.length };
         }),
+      "/api/tasks": () => json(async () => countTasks(await store.listExecutions())),
       "/api/executions/:id": (req) =>
         json(async () => {
           const { id } = req.params;

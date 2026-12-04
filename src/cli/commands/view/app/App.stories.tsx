@@ -15,6 +15,7 @@ import type { ExecutionSummary } from "../view.ts";
 import { useArgs } from "storybook/preview-api";
 import { CleanRuns, Status, type Tab, Tabs, Tasks } from "./App.tsx";
 import { DataSourceContext, type ViewDataSource } from "./dataSource.ts";
+import { countTasks } from "./tasks.ts";
 
 const meta: Meta = { title: "Viewer" };
 export default meta;
@@ -58,12 +59,18 @@ const execution = (executionId: string, task: string, status: ExecutionSummary["
 });
 
 /** A data source with a few executions, and a description for one task. */
+const executions = [
+  execution("01JDA0001", "write-a-todo-app", "complete", 6),
+  execution("01JDA0002", "write-a-todo-app", "failed", 2),
+  execution("01JDA0003", "fix-the-login-bug", "running", 0),
+];
+
 const fakeSource: ViewDataSource = {
-  listExecutions: async () => [
-    execution("01JDA0001", "write-a-todo-app", "complete", 6),
-    execution("01JDA0002", "write-a-todo-app", "failed", 2),
-    execution("01JDA0003", "fix-the-login-bug", "running", 0),
-  ],
+  listExecutions: async ({ offset, limit, task }) => {
+    const matching = executions.filter((e) => task === undefined || e.task === task);
+    return { items: matching.slice(offset, offset + limit), total: matching.length };
+  },
+  listTasks: async () => countTasks(executions),
   getExecution: async (id) => {
     throw new Error(`No execution ${id} in this story`);
   },

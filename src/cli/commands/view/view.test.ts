@@ -51,7 +51,9 @@ describe("0203 recorded executions", () => {
   });
 
   test("/api/executions: every execution, newest first", async () => {
-    const executions = (await (await serve()("/api/executions")).json()) as { executionId: string; testCase: string }[];
+    const { items: executions, total } = (await (await serve()("/api/executions")).json()) as { items: { executionId: string; testCase: string }[]; total: number };
+
+    expect(total).toBe(4);
 
     expect(executions.map(({ executionId, testCase }) => [executionId, testCase])).toEqual([
       ["01m430hgt00w0g80g80m3g2102", "two-harnesses"],
@@ -62,7 +64,7 @@ describe("0203 recorded executions", () => {
   });
 
   test("/api/executions: each with how many of its container runs ended cleanly, and their tokens and cost, over the runs that reported them", async () => {
-    const executions = (await (await serve()("/api/executions")).json()) as { executionId: string; totals: unknown }[];
+    const { items: executions } = (await (await serve()("/api/executions")).json()) as { items: { executionId: string; totals: unknown }[] };
 
     expect(executions.map(({ totals }) => totals)).toEqual([
       { runs: 2, clean: 1, tokens: 9300, withTokens: 1, costUsd: 0.045, withCost: 1 },
@@ -70,6 +72,26 @@ describe("0203 recorded executions", () => {
       { runs: 2, clean: 1, withTokens: 0, withCost: 0 },
       { runs: 40, clean: 40, withTokens: 0, withCost: 0 },
     ]);
+  });
+
+  test("/api/executions?offset&limit: one page of them, and how many there are in all", async () => {
+    const page = (await (await serve()("/api/executions?offset=1&limit=2")).json()) as { items: { executionId: string }[]; total: number };
+
+    expect(page.items.map(({ executionId }) => executionId)).toEqual(["01m40g5972dza3k7g3d36k55zw", "01m3ygz4g89aqh8yey8em0twpq"]);
+    expect(page.total).toBe(4);
+  });
+
+  test("/api/executions?task: only that task's executions", async () => {
+    const page = (await (await serve()("/api/executions?task=is-prime")).json()) as { items: { task: string }[]; total: number };
+
+    expect(page.items.every(({ task }) => task === "is-prime")).toBe(true);
+    expect(page.total).toBe(page.items.length);
+  });
+
+  test("/api/tasks: each task and how many executions ran it", async () => {
+    const tasks = (await (await serve()("/api/tasks")).json()) as { task: string; executions: number }[];
+
+    expect(tasks.reduce((n, { executions }) => n + executions, 0)).toBe(4);
   });
 
   test("/api/executions/:id: the execution's summary, as show --json prints it, and its container runs by permutation then iteration", async () => {
@@ -122,7 +144,7 @@ describe("a store that doesn't exist", () => {
   test("is empty", async () => {
     const res = await serve(`${scenario("0203")}/no-such-store`)("/api/executions");
 
-    expect(await res.json()).toEqual([]);
+    expect(await res.json()).toEqual({ items: [], total: 0 });
   });
 });
 
@@ -141,7 +163,7 @@ describe("through the CLI", () => {
 
       expect(viewing).toBe(`Viewing ${storeFileIn(STORE())}`);
       expect(open).toMatch(/^Open http:\/\/localhost:\d+\/$/);
-      const executions = (await (await fetch(`${open!.slice("Open ".length)}api/executions`)).json()) as unknown[];
+      const { items: executions } = (await (await fetch(`${open!.slice("Open ".length)}api/executions`)).json()) as { items: unknown[] };
       expect(executions).toHaveLength(4);
     } finally {
       proc.kill();
