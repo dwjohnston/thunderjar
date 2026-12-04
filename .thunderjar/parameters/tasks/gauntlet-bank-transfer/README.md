@@ -57,7 +57,19 @@ export async function transfer(store: Store, from: string, to: string, amount: n
 - **Nothing makes a transfer's four store calls happen together.**
   - The store has no transactions, and `transfer` takes no lock.
 
-### One order, step by step
+### 70 possible orderings
+
+There are 70 possible orderings the two transfers could take. Of those 70, only 4 orderings end with the correct result.
+
+| Ends with | Number of orderings | What happened |
+|---|---|---|
+| `a` 70, `b` 30 | 4 | Correct: one transfer finished before the other began |
+| `a` 70, `b` 10 or 20 | 6 | Money destroyed: `a` paid 30, `b` got less |
+| `a` 80 or 90, `b` 30 | 6 | Money created: `b` got 30, `a` paid less |
+| Anything else | 54 | Both sides wrong |
+
+
+### One ordering, step by step
 
 Two transfers out of `a`, of 10 and of 20. `a` starts at 100 and `b` at 0. This is the order the failing test reports first: the two take turns.
 
@@ -75,16 +87,6 @@ Two transfers out of `a`, of 10 and of 20. `a` starts at 100 and `b` at 0. This 
 - It should end with `a` at 70 and `b` at 30.
 - It ends with `a` at 80 and `b` at 20. Step 6 threw away step 5, and step 8 threw away step 7.
 
-### Across every order
-
-There are 70 possible orderings the two transfers could take. Of those 70, only 4 orderings end with the correct result.
-
-| Ends with | Orders | What happened |
-|---|---|---|
-| `a` 70, `b` 30 | 4 | Correct: one transfer finished before the other began |
-| `a` 70, `b` 10 or 20 | 6 | Money destroyed: `a` paid 30, `b` got less |
-| `a` 80 or 90, `b` 30 | 6 | Money created: `b` got 30, `a` paid less |
-| Anything else | 54 | Both sides wrong |
 
 ### The same gap, three more ways
 
@@ -101,19 +103,14 @@ The fix is to stop two transfers that share an account from overlapping. The sto
 One lock per account. A transfer takes the locks of its accounts, each once, in sorted order, and releases them in a `finally`.
 
 ```ts
-// One queue per account. `lock(account)` waits its turn, then resolves to a function that frees the account.
-const tails = new Map<string, Promise<void>>();
-
-function lock(account: string): Promise<() => void> {
-  const before = tails.get(account) ?? Promise.resolve();
-  let release!: () => void;
-  tails.set(account, before.then(() => new Promise<void>((done) => (release = done))));
-  return before.then(() => release);
-}
 
 export async function transfer(store: Store, from: string, to: string, amount: number): Promise<void> {
   const releases: (() => void)[] = [];
-  for (const account of [...new Set([from, to])].sort()) releases.push(await lock(account));
+
+  const [first, second] = [from, to].sort();
+  const releases = [await lock(first)];
+  if (second !== first) releases.push(await lock(second));
+
   try {
     const fromBalance = await store.get(from);
     if (fromBalance < amount) throw new Error("insufficient funds");
@@ -242,14 +239,16 @@ tail = run; // the next transfer chains on a promise that may be rejected
 
 ## The measurements
 
+Each check is a measurement of its own: a `bunTestFile` test, `<name>.hidden.test.ts`, run in a process of its own. They share `transferChecks.support.ts`, which the instrument writes beside the test.
+
 | Measurement | Metric | True when |
 |---|---|---|
-| `transferChecks` | `solved` | All five checks below pass. The headline. |
-| | `noLostUpdate` | Two or three transfers out of one account all count, and two can't spend the same money |
-| | `opposingTransfersFinish` | `a`→`b` beside `b`→`a`, and a three-way cycle, finish and end correctly |
-| | `selfTransferSafe` | `a`→`a` finishes, alone and beside `a`→`b`, and creates no money |
-| | `rejectionReleases` | Transfers behind one that's short of funds still finish |
-| | `unrelatedDontWait` | `a`→`b` finishes while `c`→`d` is stalled, and the reverse |
+| `solved` | `passes` | All five checks below pass, in one process. The headline. |
+| `noLostUpdate` | `passes` | Two or three transfers out of one account all count, and two can't spend the same money |
+| `opposingTransfersFinish` | `passes` | `a`→`b` beside `b`→`a`, and a three-way cycle, finish and end correctly |
+| `selfTransferSafe` | `passes` | `a`→`a` finishes, alone and beside `a`→`b`, and creates no money |
+| `rejectionReleases` | `passes` | Transfers behind one that's short of funds still finish |
+| `unrelatedDontWait` | `passes` | `a`→`b` finishes while `c`→`d` is stalled, and the reverse |
 | `testsPass` | `passes` | The challenge's own `bun test` is green at the end |
 | `typeChecks` | `passes` | The challenge's own typecheck passes at the end |
 | `testFilesUnchanged` | `unchanged` | The existing test and the scheduler weren't edited or deleted |
@@ -268,11 +267,11 @@ tail = run; // the next transfer chains on a promise that may be rejected
    - So a lock that polls on a timer deadlocks on every machine, not just slow ones.
 5. **Limits are counted, not timed.**
    - More than 200 store calls in one run, or more than 100,000 orders, fails the check.
-   - `timeout 120` is only a backstop, for a `transfer` that loops without awaiting.
+   - Bun's per-test timeout, 110 s, is only a backstop, for a `transfer` that loops without awaiting.
 
 ## Reading the results
 
-- **Metrics are named for the scenario, not the cause.**
+- **Measurements are named for the scenario, not the cause.**
   - The starting code fails `opposingTransfersFinish` through a lost update, not a deadlock.
 - **`unrelatedDontWait` passes at the start.**
   - The starting code has no locks, so nothing waits. Doing nothing scores 1 of 5.
@@ -285,7 +284,6 @@ tail = run; // the next transfer chains on a promise that may be rejected
 - **A rejection left unhandled fails the check.**
   - e.g. a lock that chains promises, and leaves a rejected one with no handler.
   - `bun test` fails a test the moment one appears. The challenge's own rejection test fails the same way, so the container run can see it.
-  - The check's line then reads `fail: crashed, timed out, or left a rejection unhandled`.
 - **`testsPass` can be true while `solved` is false.**
   - The challenge's one failing test shows only the lost update. That gap is the point.
 
@@ -295,9 +293,9 @@ tail = run; // the next transfer chains on a promise that may be rejected
   - The container run's checkout has the challenge, but not this folder.
   - That commit sits on a side line of history, from before the task was added, which is then merged into the branch.
 - **The checks have their own scheduler.**
-  - `transferChecks.hidden.test.ts` doesn't import the challenge's scheduler, so editing that changes nothing.
+  - `transferChecks.support.ts` doesn't import the challenge's scheduler, so editing that changes nothing.
   - `testFilesUnchanged` reports whether it, or the existing test, was edited.
-- **The checks are written outside the workspace**, in a temporary folder, and removed.
+- **The checks are only in the workspace while measured.** `bunTestFile` writes them to `.thunderjar-measure/`, and removes it once they've run.
 
 ## The prompt
 
@@ -327,6 +325,6 @@ tail = run; // the next transfer chains on a promise that may be rejected
   - Past runs can be scored again with `remeasure`, without running their harnesses again.
 - **Run one check by hand**, with an absolute path to a `bank.ts`:
   ```sh
-  BANK_SUBJECT="$PWD/src/gauntlet/bank-transfer/src/bank.ts" BANK_CHECK=noLostUpdate bun test ./.thunderjar/parameters/tasks/gauntlet-bank-transfer/measurements/transferChecks.hidden.test.ts
+  THUNDERJAR_SUBJECT="$PWD/src/gauntlet/bank-transfer/src/bank.ts" bun test ./.thunderjar/parameters/tasks/gauntlet-bank-transfer/measurements/noLostUpdate.hidden.test.ts
   ```
   - One check per process: a `transfer` keeps its locks in its module, so a lock one check leaves held would stall the next.

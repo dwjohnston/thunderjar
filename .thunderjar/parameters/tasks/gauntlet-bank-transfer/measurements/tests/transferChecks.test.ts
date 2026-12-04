@@ -15,7 +15,7 @@ import { describe, expect, test } from "bun:test";
 // Each fix a container run is likely to try, and the checks it should fail. `start` is the
 // challenge's own bank.ts, as the container run finds it.
 const CHECKS = ["noLostUpdate", "opposingTransfersFinish", "selfTransferSafe", "rejectionReleases", "unrelatedDontWait"];
-const HIDDEN = `${import.meta.dir}/../transferChecks.hidden.test.ts`;
+const hidden = (check: string) => `${import.meta.dir}/../${check}.hidden.test.ts`;
 const START = `${import.meta.dir}/../../../../../../src/gauntlet/bank-transfer/src/bank.ts`;
 const fixture = (name: string) => `${import.meta.dir}/fixtures/${name}.ts`;
 
@@ -32,14 +32,14 @@ const candidates: [name: string, path: string, fails: string[]][] = [
   ["correct", fixture("correct"), []],
 ];
 
-describe("transferChecks.hidden.test.ts", () => {
+describe("the hidden checks", () => {
   test.each(candidates)("%s", async (_name, path, fails) => {
+    const passes = async (check: string) =>
+      (await $`bun test ${hidden(check)}`.env({ ...Bun.env, THUNDERJAR_SUBJECT: path }).quiet().nothrow()).exitCode === 0;
+    // One process per check, as the measurements run them.
     const failed: string[] = [];
-    // One process per check, as the measurement runs them.
-    for (const check of CHECKS) {
-      const { stdout } = await $`bun test ${HIDDEN}`.env({ ...Bun.env, BANK_SUBJECT: path, BANK_CHECK: check }).quiet().nothrow();
-      if (!stdout.toString().split("\n").includes(`${check} pass`)) failed.push(check);
-    }
+    for (const check of CHECKS) if (!(await passes(check))) failed.push(check);
     expect(failed).toEqual(fails);
+    expect(await passes("solved")).toBe(fails.length === 0);
   });
 });
