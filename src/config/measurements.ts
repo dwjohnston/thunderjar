@@ -15,7 +15,7 @@ export type Measurement = {
    * The declaration's config, with each file its instrument brings, like a `bunTestFile`
    * test, as an absolute path on the host.
    */
-  config: Record<string, string>;
+  config: Record<string, string | string[]>;
   /**
    * Of its instrument, the version of that instrument's value, its config and the files its
    * instrument brings; not of its name or its metrics, which are read from its measures when
@@ -102,17 +102,32 @@ export async function checkMeasurements(root: string, task: string, problems: Pr
     const configProblems = checkConfig(config);
     for (const [field, message] of configProblems) problem(field, message);
 
-    const fields = { ...(config as Record<string, string>) };
-    const files: Record<string, string> = {};
+    const fields = { ...(config as Record<string, string | string[]>) };
+    const files: Record<string, string | string[]> = {};
     if (configProblems.length === 0) {
-      for (const key of bundledFiles) {
-        const path = normalize(`${dir}/${fields[key]}`);
+      // A bundled field is one path or a list of them, and an optional one may be absent.
+      const bundle = async (key: string, relative: string) => {
+        const path = normalize(`${dir}/${relative}`);
         if (!(await existsIn(root, path))) {
-          problem(`config.${key}`, `${show(fields[key])} has no matching ${FOLDER}/${path}`);
+          problem(`config.${key}`, `${show(relative)} has no matching ${FOLDER}/${path}`);
+          return undefined;
+        }
+        return { path: `${root}/${path}`, hash: sha256(await Bun.file(`${root}/${path}`).arrayBuffer()) };
+      };
+      for (const key of bundledFiles) {
+        const value = fields[key] as string | string[] | undefined;
+        if (value === undefined) continue;
+        if (typeof value === "string") {
+          const found = await bundle(key, value);
+          if (!found) continue;
+          fields[key] = found.path;
+          files[key] = found.hash;
           continue;
         }
-        fields[key] = `${root}/${path}`;
-        files[key] = sha256(await Bun.file(fields[key]).arrayBuffer());
+        const found = await Promise.all(value.map((relative) => bundle(key, relative)));
+        if (found.some((file) => file === undefined)) continue;
+        fields[key] = found.map((file) => file!.path);
+        files[key] = found.map((file) => file!.hash);
       }
     }
 

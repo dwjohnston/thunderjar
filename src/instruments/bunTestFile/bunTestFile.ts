@@ -1,5 +1,5 @@
 import type { MeasurementContext } from "../../api/declarations.ts";
-import { type Instrument, checkString } from "../instrument.ts";
+import { type Instrument, checkString, show } from "../instrument.ts";
 import type { BunTestFileConfig, BunTestFileValue } from "./bunTestFile.humans.ts";
 
 /** `text` as one `sh` word. */
@@ -64,7 +64,7 @@ async function runTest(testPath: string, subject: string, reportPath: string, ct
 
 /**
  * Runs `test`, a Bun test file on the host, against each file matching `subject` with
- * `bun test`, so the image must have `bun`. The test is written into the workdir, in
+ * `bun test`, so the image must have `bun`. The test, and any `files` it imports, are written into the workdir, in
  * `.thunderjar-measure/`, removed once it has run, and finds the subject's absolute path in `THUNDERJAR_SUBJECT`. The value
  * is how many tests passed, of how many, the total counting skipped and failed tests too, summed
  * over every match. `skipped` when nothing matches; `erroredWhileMeasuring` when the test doesn't
@@ -74,11 +74,13 @@ async function runTest(testPath: string, subject: string, reportPath: string, ct
 export const bunTestFile: Instrument<BunTestFileConfig, BunTestFileValue> = {
   version: 1,
   defaultScore: { kind: "number", score: ({ passed, total }) => (total === 0 ? undefined : passed / total) },
-  async evaluate({ subject, test }, ctx) {
+  async evaluate({ subject, test, files = [] }, ctx) {
     const subjects = await ctx.glob(subject);
     if (subjects.length === 0) return { outcome: "skipped", reason: `no file matches ${subject}` };
     const testPath = `${MEASURE_DIR}/${basename(test)}`;
     await ctx.writeFile(testPath, await Bun.file(test).text());
+    // Beside the test, by name, so it imports them as `./name.ts`.
+    for (const file of files) await ctx.writeFile(`${MEASURE_DIR}/${basename(file)}`, await Bun.file(file).text());
     const total = { passed: 0, total: 0 };
     try {
       for (const [i, path] of subjects.entries()) {
@@ -96,11 +98,13 @@ export const bunTestFile: Instrument<BunTestFileConfig, BunTestFileValue> = {
     return { outcome: "measured", data: total };
   },
   checkConfig(config) {
-    const { subject, test } = (config ?? {}) as { subject?: unknown; test?: unknown };
+    const { subject, test, files } = (config ?? {}) as { subject?: unknown; test?: unknown; files?: unknown };
+    const filesOk = files === undefined || (Array.isArray(files) && files.every((file) => typeof file === "string" && file !== ""));
     return [
       ...checkString("config.subject", subject, "a glob pattern"),
       ...checkString("config.test", test, "a path relative to the measurement's file"),
+      ...(filesOk ? [] : [["config.files", `must be a list of paths relative to the measurement's file, got ${show(files)}`] as [string, string]]),
     ];
   },
-  bundledFiles: ["test"],
+  bundledFiles: ["test", "files"],
 };

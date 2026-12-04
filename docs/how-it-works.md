@@ -72,10 +72,15 @@ export default declareCodeState({
   resolve: async (config, ctx) =>
     (await ctx.exec(`git ls-remote --exit-code ${config.repo} 'refs/tags/${config.tag}' 'refs/tags/${config.tag}^{}'`))
       .split("\n").find((line) => line.endsWith("^{}"))!.split("\t")[0]!,
-  applyParameter: (config, ctx) => `RUN git clone --quiet ${config.repo} /workspace \\
-  && git -C /workspace fetch --quiet origin ${ctx.resolved} \\
+  // Fetches only the commit, and commits the removal of .thunderjar/: `noHistory` and
+  // `removeThunderjar`, both true by default.
+  applyParameter: (config, ctx) => `RUN git init --quiet /workspace \\
+  && git -C /workspace remote add origin ${config.repo} \\
+  && git -C /workspace fetch --quiet --depth 1 origin ${ctx.resolved} \\
   && git -C /workspace checkout --quiet --detach ${ctx.resolved} \\
-  && git -C /workspace remote remove origin`,
+  && git -C /workspace remote remove origin \\
+  && if [ -e /workspace/.thunderjar ]; then git -C /workspace rm -r --quiet .thunderjar \\
+  && git -C /workspace -c user.name=thunderjar -c user.email=thunderjar@localhost commit --quiet -m "Remove .thunderjar"; fi`,
 });
 ```
 

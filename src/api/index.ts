@@ -1,6 +1,7 @@
 // The `thunderjar` library: what a project's `.thunderjar/` files import.
 export { CLAUDE_CODE_COMMAND, CLAUDE_CODE_EFFORTS, CLAUDE_CODE_MODELS, claudeCode, claudeCodeReply, claudeCodeSkillsInvoked, claudeCodeTokenCosts, claudeCodeToolCalls, collectClaudeCodeSkillsInvoked, collectClaudeCodeToolCalls, type ClaudeCodeOptions } from "../helpers/harness/claudeCode/claudeCode.ts";
 export { codeStateGitCheckout, resolveGitCheckout, type CodeStateGitCheckoutConfig } from "./codeStateGitCheckout.ts";
+export { PROMPT_FILE_PATTERN, promptSetGitCheckout, type PromptSetGitCheckoutConfig } from "./promptSetGitCheckout.ts";
 export { collectCopilotSkillsInvoked, collectCopilotToolCalls, COPILOT_COMMAND, COPILOT_MODELS, COPILOT_USAGE_TYPE, copilot, copilotReply, copilotSkillsInvoked, copilotTokenCosts, copilotToolCalls, type CopilotOptions } from "../helpers/harness/copilot/copilot.ts";
 export {
   collectOpenCodeSkillsInvoked,

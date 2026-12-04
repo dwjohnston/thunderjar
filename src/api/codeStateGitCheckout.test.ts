@@ -12,19 +12,37 @@ describe("codeStateGitCheckout with a commit", () => {
     expect(declaredBy(state)).toBe("declareCodeState");
   });
 
-  test("clones, fetches the commit directly, checks it out detached and removes origin", async () => {
+  test("by default, fetches only the commit, checks it out detached, removes origin, and commits the removal of .thunderjar/", async () => {
     const resolved = await state.resolve!(state.config!, { exec: async () => "" });
-    expect(state.applyParameter!(state.config!, { dir: "d", resolved })).toBe(`RUN git clone --quiet ${repo} /workspace \\
+    expect(state.applyParameter!(state.config!, { dir: "d", resolved })).toBe(`RUN git init --quiet /workspace \\
+  && git -C /workspace remote add origin ${repo} \\
+  && git -C /workspace fetch --quiet --depth 1 origin ${SHA} \\
+  && git -C /workspace checkout --quiet --detach ${SHA} \\
+  && git -C /workspace remote remove origin \\
+  && if [ -e /workspace/.thunderjar ]; then git -C /workspace rm -r --quiet .thunderjar \\
+  && git -C /workspace -c user.name=thunderjar -c user.email=thunderjar@localhost commit --quiet -m "Remove .thunderjar"; fi`);
+  });
+});
+
+test("noHistory: false clones the whole repository", async () => {
+  const state = codeStateGitCheckout({ repo, commit: SHA, noHistory: false, removeThunderjar: false });
+  const resolved = await state.resolve!(state.config!, { exec: async () => "" });
+  expect(state.applyParameter!(state.config!, { dir: "d", resolved })).toBe(`RUN git clone --quiet ${repo} /workspace \\
   && git -C /workspace fetch --quiet origin ${SHA} \\
   && git -C /workspace checkout --quiet --detach ${SHA} \\
   && git -C /workspace remote remove origin`);
-  });
+});
+
+test("removeThunderjar: false keeps .thunderjar/", async () => {
+  const state = codeStateGitCheckout({ repo, commit: SHA, removeThunderjar: false });
+  const resolved = await state.resolve!(state.config!, { exec: async () => "" });
+  expect(state.applyParameter!(state.config!, { dir: "d", resolved })).not.toContain(".thunderjar");
 });
 
 test("install runs its command in /workspace after the checkout", async () => {
   const state = codeStateGitCheckout({ repo, commit: SHA, install: "bun install --frozen-lockfile" });
   const resolved = await state.resolve!(state.config!, { exec: async () => "" });
-  expect(state.applyParameter!(state.config!, { dir: "d", resolved })).toEndWith(`&& git -C /workspace remote remove origin
+  expect(state.applyParameter!(state.config!, { dir: "d", resolved })).toEndWith(`; fi
 RUN bun install --frozen-lockfile`);
 });
 

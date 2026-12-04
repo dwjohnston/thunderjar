@@ -24,8 +24,10 @@ import type { HarnessDeclaration } from "../../../api/declarations.ts";
 import { PARAMETERS } from "../../../config/folders.ts";
 import { findThunderjarRoot, loadDeclaration, type Problem } from "../../../config/loader.ts";
 import { loadMeasurements } from "../../../config/measurements.ts";
+import { loadProjectConfig } from "../../../config/projectConfig.ts";
+import { remoteRuntime } from "../../../docker/docker.ts";
 import type { Collectors } from "../../../execution/measurementContext.ts";
-import { remeasureContainerRun, skipReason, withNewResult } from "../../../execution/remeasure.ts";
+import { remeasureContainerRun, remeasureRuntime, skipReason, withNewResult } from "../../../execution/remeasure.ts";
 import { runName } from "../../../execution/executionSummary.ts";
 import { moduleLogger } from "../../../log/logger.ts";
 import type { RecordedMeasure } from "../../../store/runDataStore.ts";
@@ -74,6 +76,9 @@ async function remeasure(cwd: string, target: string, { dataDir, imagePrefix, js
     process.exitCode = 1;
     return;
   }
+  // Through the configured runtime, as `run` measured them, so a postrun image on a remote Docker host can be remeasured too.
+  const { runtime: configured } = await loadProjectConfig(root);
+  const runtime = configured === null ? remeasureRuntime() : remoteRuntime(configured.command);
   const remeasured: RunAt[] = [];
   const skipped: (RunAt & { reason: string })[] = [];
   const failed: (RunAt & { error: string })[] = [];
@@ -90,7 +95,7 @@ async function remeasure(cwd: string, target: string, { dataDir, imagePrefix, js
       }
       let result: Record<string, RecordedMeasure>;
       try {
-        result = await remeasureContainerRun(run, measurements, imagePrefix, undefined, await collectorOf(run.harnessModel.harness));
+        result = await remeasureContainerRun(run, measurements, imagePrefix, runtime, await collectorOf(run.harnessModel.harness));
       } catch (error) {
         // Docker couldn't start its measurement container, e.g. its postrun image was deleted
         // without being marked purged: the others may still be measured.
