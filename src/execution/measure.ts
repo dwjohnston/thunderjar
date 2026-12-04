@@ -28,7 +28,7 @@ export async function measureContainerRun(
   now: () => Date = () => new Date(),
 ): Promise<Record<string, RecordedMeasure>> {
   const taken = new Map<string, RecordedMeasure>();
-  const instrumentOf = ({ declaration }: Measurement) => instruments[declaration.instrument] as Instrument<Record<string, string>, unknown>;
+  const instrumentOf = ({ declaration }: Measurement) => instruments[declaration.instrument] as Instrument<Record<string, string | string[]>, unknown>;
   const take = async (measurement: Measurement, ctx: OpenedMeasurementContext) => {
     const { name, declaration, config, contentHash } = measurement;
     let outcome: RecordedOutcome;
