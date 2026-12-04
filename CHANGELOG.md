@@ -1,5 +1,13 @@
 # thunderjar
 
+## 0.6.2
+
+### Patch Changes
+
+- d81bb17: A task can have a `description.md` in its folder. `thunderjar view` reads it from the project and shows it in the Tasks tab's detailed view. `view --supabase` doesn't show it.
+- daf9c8a: `view` pages its lists, loads only what a page shows, and loads a link's page when you hover it.
+- d81bb17: `thunderjar view` has tabs for Executions and Tasks. The Tasks tab lists each task and how many executions ran it.
+
 ## 0.6.1
 
 ### Patch Changes
