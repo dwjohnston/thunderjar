@@ -20,7 +20,10 @@
 // challenge's own tests.
 //
 // It has its own scheduler, like the challenge's test-support/scheduler.ts, so editing that one
-// changes nothing here. This one also knows which transfer each parked store call belongs to.
+// changes nothing here. This one also knows which account each parked store call is for.
+//
+// Every transfer of a run gets the same store, as SPEC.md has it: a `transfer` may keep its locks
+// per store.
 
 import { mock } from "bun:test";
 
@@ -29,7 +32,7 @@ type Balances = Record<string, number>;
 type Transfer = [from: string, to: string, amount: number];
 /** Undefined while in flight, then "ok", "rejected" for insufficient funds, or the unexpected error. */
 type Outcome = string | undefined;
-type Parked = { task: number; go: () => void };
+type Parked = { account: string; go: () => void };
 type Step = { choice: number; options: number };
 type Serial = { balances: Balances; outcomes: Outcome[] };
 type Result = Serial & { steps: Step[] };
@@ -69,12 +72,12 @@ async function run(initial: Balances, transfers: Transfer[], pick: Picker): Prom
   const balances = { ...initial };
   const parked: Parked[] = [];
   const outcomes: Outcome[] = transfers.map(() => undefined);
+  const park = <T>(account: string, apply: () => T) => new Promise<T>((done) => parked.push({ account, go: () => done(apply()) }));
+  const store: Store = {
+    get: (account) => park(account, () => balances[account]!),
+    set: (account, cents) => park(account, () => void (balances[account] = cents)),
+  };
   transfers.forEach(([from, to, amount], task) => {
-    const park = <T>(apply: () => T) => new Promise<T>((done) => parked.push({ task, go: () => done(apply()) }));
-    const store: Store = {
-      get: (account) => park(() => balances[account]!),
-      set: (account, cents) => park(() => void (balances[account] = cents)),
-    };
     Promise.resolve()
       .then(() => transfer(store, from, to, amount))
       .then(
@@ -144,7 +147,8 @@ async function everyOrder(initial: Balances, transfers: Transfer[], options?: { 
 async function finishesAlone(initial: Balances, transfers: Transfer[], moving: number) {
   let stalled = false;
   const result = await run(initial, transfers, (parked, _step, outcomes) => {
-    const own = parked.findIndex((call) => call.task === moving);
+    // The transfers share no account, so a call's account says whose it is.
+    const own = parked.findIndex((call) => transfers[moving]!.includes(call.account));
     if (own !== -1) return own;
     if (outcomes[moving] !== undefined) return 0;
     stalled = true;
