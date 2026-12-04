@@ -425,6 +425,42 @@ function Execution({ id }: { id: string }) {
   );
 }
 
+/** A task's executions, briefly: each one's ID, status, clean runs and matrix. */
+function TaskExecutionsTable({ executions }: { executions: ExecutionListItem[] }) {
+  return (
+    <table>
+      <thead>
+        <tr>
+          <th>Execution</th>
+          <th>Status</th>
+          <th>Clean runs</th>
+          <th>Matrix</th>
+        </tr>
+      </thead>
+      <tbody>
+        {executions.map((e) => (
+          <tr key={e.executionId}>
+            <td>
+              <a href={`#/executions/${e.executionId}`}>
+                <code>{e.executionId}</code>
+              </a>
+            </td>
+            <td>
+              <Status status={e.status} />
+            </td>
+            <td>
+              <CleanRuns totals={e.totals} />
+            </td>
+            <td>
+              {plural(e.matrix.permutations, "permutation")} × {plural(e.matrix.iterations, "iteration")}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 /** Each distinct task, and how many executions ran it, which expands to list them. */
 function Tasks() {
   const loaded = useLoaded((source) => source.listExecutions(), "executions");
@@ -462,7 +498,7 @@ function Tasks() {
                     {open.has(task) && (
                       <tr className="nested">
                         <td colSpan={2}>
-                          <ExecutionsTable executions={items} />
+                          <TaskExecutionsTable executions={items} />
                         </td>
                       </tr>
                     )}
