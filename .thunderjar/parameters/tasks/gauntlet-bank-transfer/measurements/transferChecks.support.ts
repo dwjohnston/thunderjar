@@ -9,23 +9,20 @@
  * Humans: add your notes here
  */
 
-// The hidden checks of src/gauntlet/bank-transfer, which the container run never sees.
-//
-//   BANK_SUBJECT=<absolute path to bank.ts> BANK_CHECK=<check> bun test transferChecks.hidden.test.ts
-//
-// Prints `<check> pass` or `<check> fail: <why>` on stdout. The test itself passes either way: the
-// line is the result. transferChecks.ts runs it once per check.
+// The hidden checks of src/gauntlet/bank-transfer, which the container run never sees. Each
+// `<check>.hidden.test.ts` runs one of them, and `solved.hidden.test.ts` runs all five. Each is
+// its own measurement, through `bunTestFile`, which writes this file beside the test.
 //
 // One check per process: a `transfer` keeps its locks in its module, so a lock one check leaves
-// held would stall the next.
+// held would stall the next. That doesn't matter to `solved`: it only passes if no check fails.
 //
-// No line at all means the check crashed or timed out. A rejection that `transfer` leaves unhandled
-// does that: `bun test` fails the test on the spot, here as in the challenge's own tests.
+// A rejection that `transfer` leaves unhandled fails the test: `bun test` does that, here as in the
+// challenge's own tests.
 //
 // It has its own scheduler, like the challenge's test-support/scheduler.ts, so editing that one
 // changes nothing here. This one also knows which transfer each parked store call belongs to.
 
-import { mock, test } from "bun:test";
+import { mock } from "bun:test";
 
 type Store = { get(account: string): Promise<number>; set(account: string, cents: number): Promise<void> };
 type Balances = Record<string, number>;
@@ -56,10 +53,11 @@ for (const name of ["node:timers", "timers"]) mock.module(name, () => ({ ...time
 for (const name of ["node:timers/promises", "timers/promises"]) mock.module(name, () => ({ ...timersPromises, default: timersPromises }));
 
 // The container run's bank.ts, or the correct fixture when run on its own.
-const subject = Bun.env.BANK_SUBJECT ?? `${import.meta.dir}/tests/fixtures/correct.ts`;
+const subject = Bun.env.THUNDERJAR_SUBJECT ?? `${import.meta.dir}/tests/fixtures/correct.ts`;
 const { transfer } = (await import(subject)) as { transfer: (store: Store, from: string, to: string, amount: number) => Promise<void> };
 
 class Failed extends Error {}
+
 
 /** A transfer that makes more store calls than this is looping. */
 const MAX_STEPS = 200;
@@ -156,7 +154,7 @@ async function finishesAlone(initial: Balances, transfers: Transfer[], moving: n
   expectSerial(result, initial, transfers);
 }
 
-const checks: Record<string, () => Promise<void>> = {
+const checks = {
   // Two transfers read the same balance, and the second write wins.
   async noLostUpdate() {
     await everyOrder({ a: 100, b: 0 }, [["a", "b", 10], ["a", "b", 20]]);
@@ -188,22 +186,15 @@ const checks: Record<string, () => Promise<void>> = {
   },
 };
 
-const name = Bun.env.BANK_CHECK ?? "";
-const check = checks[name];
-if (check === undefined) throw new Error(`BANK_CHECK must be one of ${Object.keys(checks).join(", ")}`);
+export type Check = keyof typeof checks;
 
-test(
-  name,
-  async () => {
-    try {
-      await check();
-      // Time for `bun test` to notice a rejection the last run left unhandled, before the line is written.
-      for (let tick = 0; tick < 3; tick++) await settle();
-      process.stdout.write(`${name} pass\n`);
-    } catch (error) {
-      if (!(error instanceof Failed)) throw error;
-      process.stdout.write(`${name} fail: ${error.message}\n`);
-    }
-  },
-  110_000,
-);
+/** Every check, in the order a fix tends to meet them. */
+export const CHECKS = Object.keys(checks) as Check[];
+
+/** Runs `name`'s check: throws if it fails. Long enough for `bun test`'s per-test timeout. */
+export const TIMEOUT = 110_000;
+export async function check(name: Check) {
+  await checks[name]();
+  // Time for `bun test` to notice a rejection the last run left unhandled, while the test still runs.
+  for (let tick = 0; tick < 3; tick++) await settle();
+}
