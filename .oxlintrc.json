@@ -19,6 +19,7 @@
   "ignorePatterns": [
     "node_modules",
     "dist",
+    ".storybook-static",
     "fixtures/.tmp",
     "src/gauntlet",
     ".thunderjar/parameters/tasks/*/measurements/tests/fixtures",

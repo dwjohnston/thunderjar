@@ -8,6 +8,7 @@ import { scenario } from "../../../testing/scenario.ts";
 import { $ } from "bun";
 import { copyScenarioProject, TMP_DIR, thunderjar } from "../../../testing/cli.ts";
 import { loadMeasurements } from "../../../config/measurements.ts";
+import { loadTaskDescription } from "../../../config/taskDescription.ts";
 import { type ExecutionPage, startViewServer } from "./view.ts";
 
 const STORE = () => `${scenario("0203")}/.thunderjar/.data`;
@@ -16,7 +17,12 @@ const servers: ReturnType<typeof startViewServer>[] = [];
 
 /** A viewer of `dataDir`'s store on a free port, stopped after the test. */
 function serve(dataDir = STORE()) {
-  const server = startViewServer(sqliteStore(storeFileIn(dataDir)), 0, (task) => loadMeasurements(`${scenario("0203")}/.thunderjar`, task));
+  const server = startViewServer(
+    sqliteStore(storeFileIn(dataDir)),
+    0,
+    (task) => loadMeasurements(`${scenario("0203")}/.thunderjar`, task),
+    (task) => loadTaskDescription(`${scenario("0203")}/.thunderjar`, task),
+  );
   servers.push(server);
   return (path: string) => fetch(new URL(path, server.url));
 }
@@ -34,6 +40,14 @@ describe("0203 recorded executions", () => {
     const html = await res.text();
     expect(html).toContain('<div id="root"></div>');
     expect(html).toMatch(/<script type="module"[^>]* src="[^"]+\.js"/);
+  });
+
+  test("/api/tasks/:task: the task's description, from the project's config", async () => {
+    expect(await (await serve()("/api/tasks/is-prime")).json()).toEqual({ task: "is-prime", description: "Write an `isPrime` function, with tests." });
+  });
+
+  test("/api/tasks/:task: no description for a task without one", async () => {
+    expect(await (await serve()("/api/tasks/no-such-task")).json()).toEqual({ task: "no-such-task" });
   });
 
   test("/api/executions: every execution, newest first", async () => {

@@ -1,13 +1,15 @@
-// The viewer: a list of executions, and one execution's container runs. Routed by the URL's hash,
-// `#/` or `#/executions/<ID>`, so the server only ever serves one page.
-import { useEffect, useState } from "react";
+// The viewer: a list of executions, a list of tasks, and one execution's container runs. Routed by the
+// URL's hash, `#/`, `#/tasks` (with its view and open tasks, e.g. `?view=detailed&open=a,b`) or
+// `#/executions/<ID>`, so the server only ever serves one page.
+import { Fragment, useEffect, useState } from "react";
 import type { ContainerRunRecord, ExecutionRecord, RecordedMeasure } from "../../../../store/runDataStore.ts";
 import { agentEnd, dollars, duration, knownCost, minute, plural, type RunTotals, runTotals, showStat, thousands, totalTokens } from "../../../format.ts";
 import type { Axis } from "../../../../config/permutations.ts";
 import type { AggregatedMetric } from "../../../../execution/aggregate.ts";
 import type { ExecutionSummary, PermutationSummary, Spread } from "../../../../execution/executionSummary.ts";
-import type { ExecutionPage } from "../view.ts";
+import type { ExecutionPage, ExecutionSummary as ExecutionListItem } from "../view.ts";
 import { useDataSource, type ViewDataSource } from "./dataSource.ts";
+import { byTask, parseTasksQuery, tasksHash, type TasksState } from "./tasks.ts";
 
 type Loaded<T> = { state: "loading" } | { state: "loaded"; data: T } | { state: "error"; message: string };
 
@@ -40,12 +42,12 @@ function useHash(): string {
   return hash;
 }
 
-function Status({ status }: { status: ExecutionRecord["status"] }) {
+export function Status({ status }: { status: ExecutionRecord["status"] }) {
   return <span className={`status-${status}`}>{status}</span>;
 }
 
 /** How many container runs ended cleanly: green if all did, orange if some, red if none. */
-function CleanRuns({ totals: { runs, clean } }: { totals: RunTotals }) {
+export function CleanRuns({ totals: { runs, clean } }: { totals: RunTotals }) {
   if (clean === undefined || runs === 0) return <span className="muted">—</span>;
   const tone = clean === runs ? "all" : clean === 0 ? "none" : "some";
   return <span className={`clean-${tone}`} title="Container runs that ended cleanly">{clean}/{runs}</span>;
@@ -107,6 +109,58 @@ function CostCell({ run }: { run: ContainerRunRecord }) {
   return <td>{cost === undefined ? <Missing why={noCost(run)} /> : dollars(cost)}</td>;
 }
 
+/** A table of executions, each linking to its page. */
+function ExecutionsTable({ executions }: { executions: ExecutionListItem[] }) {
+  return (
+    <table>
+      <thead>
+        <tr>
+          <th>Execution</th>
+          <th>Test case</th>
+          <th>Task</th>
+          <th>Started (UTC)</th>
+          <th>Matrix</th>
+          <th>Duration</th>
+          <th>Tokens</th>
+          <th>Cost</th>
+          <th>Status</th>
+          <th>Clean runs</th>
+        </tr>
+      </thead>
+      <tbody>
+        {executions.map((e) => (
+          <tr key={e.executionId}>
+            <td>
+              <a href={`#/executions/${e.executionId}`}>
+                <code>{e.executionId}</code>
+              </a>
+            </td>
+            <td>{e.testCase}</td>
+            <td>{e.task}</td>
+            <td>{minute(e.startedAt)}</td>
+            <td>
+              {plural(e.matrix.permutations, "permutation")} × {plural(e.matrix.iterations, "iteration")}
+            </td>
+            <td>{executionDuration(e)}</td>
+            <td>
+              <TokensTotal totals={e.totals} />
+            </td>
+            <td>
+              <CostTotal totals={e.totals} />
+            </td>
+            <td>
+              <Status status={e.status} />
+            </td>
+            <td>
+              <CleanRuns totals={e.totals} />
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 function Executions() {
   const loaded = useLoaded((source) => source.listExecutions(), "executions");
   return (
@@ -117,52 +171,7 @@ function Executions() {
           executions.length === 0 ? (
             <p className="muted">No executions recorded.</p>
           ) : (
-            <table>
-              <thead>
-                <tr>
-                  <th>Execution</th>
-                  <th>Test case</th>
-                  <th>Task</th>
-                  <th>Started (UTC)</th>
-                  <th>Matrix</th>
-                  <th>Duration</th>
-                  <th>Tokens</th>
-                  <th>Cost</th>
-                  <th>Status</th>
-                  <th>Clean runs</th>
-                </tr>
-              </thead>
-              <tbody>
-                {executions.map((e) => (
-                  <tr key={e.executionId}>
-                    <td>
-                      <a href={`#/executions/${e.executionId}`}>
-                        <code>{e.executionId}</code>
-                      </a>
-                    </td>
-                    <td>{e.testCase}</td>
-                    <td>{e.task}</td>
-                    <td>{minute(e.startedAt)}</td>
-                    <td>
-                      {plural(e.matrix.permutations, "permutation")} × {plural(e.matrix.iterations, "iteration")}
-                    </td>
-                    <td>{executionDuration(e)}</td>
-                    <td>
-                      <TokensTotal totals={e.totals} />
-                    </td>
-                    <td>
-                      <CostTotal totals={e.totals} />
-                    </td>
-                    <td>
-                      <Status status={e.status} />
-                    </td>
-                    <td>
-                      <CleanRuns totals={e.totals} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <ExecutionsTable executions={executions} />
           )
         }
       </Pending>
@@ -417,8 +426,164 @@ function Execution({ id }: { id: string }) {
   );
 }
 
+/** A task's executions, briefly: each one's ID, start time, status, clean runs and matrix. */
+function TaskExecutionsTable({ executions }: { executions: ExecutionListItem[] }) {
+  return (
+    <table>
+      <thead>
+        <tr>
+          <th>Execution</th>
+          <th>Started (UTC)</th>
+          <th>Status</th>
+          <th>Clean runs</th>
+          <th>Matrix</th>
+        </tr>
+      </thead>
+      <tbody>
+        {executions.map((e) => (
+          <tr key={e.executionId}>
+            <td>
+              <a href={`#/executions/${e.executionId}`}>
+                <code>{e.executionId}</code>
+              </a>
+            </td>
+            <td>{minute(e.startedAt)}</td>
+            <td>
+              <Status status={e.status} />
+            </td>
+            <td>
+              <CleanRuns totals={e.totals} />
+            </td>
+            <td>
+              {plural(e.matrix.permutations, "permutation")} × {plural(e.matrix.iterations, "iteration")}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** A task's details: its description, from the project's config. */
+function TaskDetail({ task }: { task: string }) {
+  const loaded = useLoaded((source) => source.getTask(task), task);
+  return (
+    <>
+      <Pending loaded={loaded}>
+        {({ description }) =>
+          description === undefined ? <p className="task-description muted">No description.</p> : <p className="task-description">{description}</p>
+        }
+      </Pending>
+      {/* A placeholder for more of the task's details. */}
+      <div className="task-detail" />
+    </>
+  );
+}
+
+/** Each distinct task, and how many executions ran it, which expands to list them. */
+export function Tasks({ query }: { query: string }) {
+  const loaded = useLoaded((source) => source.listExecutions(), "executions");
+  // Kept in the URL, so a reload or a shared link shows the same. Replaced, not pushed, so Back
+  // leaves the tab rather than undoing each click.
+  const { detailed, open } = parseTasksQuery(query);
+  const update = (state: TasksState) => location.replace(tasksHash(state));
+  const setDetailed = (detailed: boolean) => update({ detailed, open });
+  const toggle = (task: string) => {
+    const next = new Set(open);
+    if (!next.delete(task)) next.add(task);
+    update({ detailed, open: next });
+  };
+  return (
+    <>
+      <h1>Tasks</h1>
+      <p className="controls muted">
+        <label>
+          <input type="radio" name="density" checked={!detailed} onChange={() => setDetailed(false)} /> Compact
+        </label>{" "}
+        <label>
+          <input type="radio" name="density" checked={detailed} onChange={() => setDetailed(true)} /> Detailed
+        </label>
+      </p>
+      <Pending loaded={loaded}>
+        {(executions) =>
+          executions.length === 0 ? (
+            <p className="muted">No executions recorded.</p>
+          ) : (
+            <table>
+              <thead>
+                <tr>
+                  <th>Task</th>
+                  <th>Executions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {byTask(executions).map(({ task, items }) => (
+                  <Fragment key={task}>
+                    <tr className={`expandable${open.has(task) ? " open" : ""}`} onClick={() => toggle(task)} aria-expanded={open.has(task)}>
+                      <td>
+                        <span className="chevron">▶</span> {task}
+                        {detailed && <TaskDetail task={task} />}
+                      </td>
+                      <td>{items.length}</td>
+                    </tr>
+                    {open.has(task) && (
+                      <tr className="nested">
+                        <td colSpan={2}>
+                          <TaskExecutionsTable executions={items} />
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          )
+        }
+      </Pending>
+    </>
+  );
+}
+
+export type Tab = "executions" | "tasks";
+
+/** The tab links. With `onSelect`, a click calls it instead of following the link, e.g. in a story. */
+export function Tabs({ active, onSelect }: { active: Tab; onSelect?: (tab: Tab) => void }) {
+  const tabs: { tab: Tab; label: string; href: string }[] = [
+    { tab: "executions", label: "Executions", href: "#/" },
+    { tab: "tasks", label: "Tasks", href: "#/tasks" },
+  ];
+  return (
+    <nav className="tabs">
+      {tabs.map(({ tab, label, href }) => (
+        <a
+          key={tab}
+          href={href}
+          className={tab === active ? "active" : undefined}
+          aria-current={tab === active ? "page" : undefined}
+          onClick={
+            onSelect &&
+            ((event) => {
+              event.preventDefault();
+              onSelect(tab);
+            })
+          }
+        >
+          {label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
 export function App() {
   const hash = useHash();
   const match = /^#\/executions\/([^/]+)$/.exec(hash);
-  return <main>{match ? <Execution id={decodeURIComponent(match[1]!)} /> : <Executions />}</main>;
+  const [path, query = ""] = hash.split("?");
+  const tab: Tab = path === "#/tasks" ? "tasks" : "executions";
+  return (
+    <main>
+      <Tabs active={tab} />
+      {match ? <Execution id={decodeURIComponent(match[1]!)} /> : tab === "tasks" ? <Tasks query={query} /> : <Executions />}
+    </main>
+  );
 }

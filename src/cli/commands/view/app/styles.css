@@ -10,8 +10,10 @@
   --partial: #bc4c00;
   --running: #9a6700;
 }
+/* Dark when the system is, unless `data-theme="light"` forces light. The app never sets
+   `data-theme`; Storybook's theme toggle does. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --fg: #ececf0;
     --muted: #9a9aa3;
     --bg: #17171a;
@@ -22,6 +24,21 @@
     --partial: #f0883e;
     --running: #e3b341;
   }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --fg: #ececf0;
+  --muted: #9a9aa3;
+  --bg: #17171a;
+  --line: #2e2e34;
+  --hover: #222227;
+  --failed: #ff7b72;
+  --complete: #56d364;
+  --partial: #f0883e;
+  --running: #e3b341;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
 }
 body {
   margin: 0;
@@ -113,7 +130,8 @@ button.link {
   color: var(--fg);
   font-weight: 500;
 }
-tr.permutation {
+tr.permutation,
+tr.expandable {
   cursor: pointer;
   font-weight: 500;
 }
@@ -123,7 +141,8 @@ tr.permutation {
   color: var(--muted);
   transition: transform 0.15s;
 }
-tr.permutation.open .chevron {
+tr.permutation.open .chevron,
+tr.expandable.open .chevron {
   transform: rotate(90deg);
 }
 tr.iteration td:first-child {
@@ -146,5 +165,43 @@ th.method {
   padding: 0.75rem;
   border: 1px solid var(--line);
   font-size: 0.85em;
+  white-space: pre-wrap;
+}
+/* The tabs at the top of every page, e.g. Executions and Tasks. */
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 20px;
+  border-bottom: 1px solid var(--line);
+}
+.tabs a {
+  padding: 6px 12px;
+  text-decoration: none;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.tabs a:hover {
+  color: var(--fg);
+}
+.tabs a.active {
+  color: var(--fg);
+  border-bottom-color: currentColor;
+}
+/* An expanded row's contents, e.g. a task's executions, indented beneath it. */
+tr.nested > td {
+  padding: 0 0 12px 28px;
+}
+/* A placeholder for a task's details, in the Detailed view of the Tasks tab. */
+.task-detail {
+  width: 100px;
+  height: 100px;
+  margin-top: 8px;
+  background: red;
+}
+/* A task's description, in the Detailed view of the Tasks tab. */
+.task-description {
+  margin: 8px 0 0;
+  font-weight: normal;
   white-space: pre-wrap;
 }

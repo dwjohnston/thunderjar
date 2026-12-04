@@ -16,3 +16,7 @@ docs/.vitepress/data.generated.json
 # JUnit reports for the CI timing metrics
 junit*.xml
 .viewer-dist
+
+# Storybook build output
+.storybook-static
+*storybook.log
