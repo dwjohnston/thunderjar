@@ -9,6 +9,8 @@
 // Dockerfile names a SHA: a moved branch changes the hash, and a stale image is never reused. The
 // run records the commit. The commit is fetched directly, not cloned with its branch, so a commit
 // that no branch holds any more (squash-merged) still works, on hosts that allow it (GitHub does).
+// By default only that commit is fetched, and .thunderjar/ is removed, so the agent can't read
+// the experiment from the clone: `noHistory: false` and `removeThunderjar: false` turn those off.
 import { declareCodeState, type CodeStateDeclaration } from "./declarations.ts";
 
 /** A bare `ref` string would be ambiguous (`abc123` could be a branch), so there are three keys, one at a time. */
@@ -56,6 +58,24 @@ export type CodeStateGitCheckoutConfig = {
    * own image layer.
    */
   install?: string;
+  /**
+   * @docs
+   * @name noHistory
+   * @type {boolean}
+   * @description
+   * Default `true`: fetch only the commit, with `--depth 1`, so the agent can't read other
+   * branches or later commits from the clone. `false` clones the whole repository.
+   */
+  noHistory?: boolean;
+  /**
+   * @docs
+   * @name removeThunderjar
+   * @type {boolean}
+   * @description
+   * Default `true`: remove `.thunderjar/`, if the commit has one, and commit its removal, so the
+   * agent can't read the experiment's tasks and measurements. `false` keeps it.
+   */
+  removeThunderjar?: boolean;
 } & (
   /**
    * @docs
@@ -99,9 +119,22 @@ export function codeStateGitCheckout(config: CodeStateGitCheckoutConfig): CodeSt
   return declareCodeState<CodeStateGitCheckoutConfig, string>({
     config,
     resolve: resolveGitCheckout,
-    applyParameter: (config, ctx) => `RUN git clone --quiet ${config.repo} /workspace \\
-  && git -C /workspace fetch --quiet origin ${ctx.resolved} \\
-  && git -C /workspace checkout --quiet --detach ${ctx.resolved} \\
-  && git -C /workspace remote remove origin${config.install !== undefined ? `\nRUN ${config.install}` : ""}`,
+    applyParameter: (config, ctx) => {
+      const git = "git -C /workspace";
+      const steps = [
+        ...(config.noHistory === false
+          ? [`git clone --quiet ${config.repo} /workspace`, `${git} fetch --quiet origin ${ctx.resolved}`]
+          : ["git init --quiet /workspace", `${git} remote add origin ${config.repo}`, `${git} fetch --quiet --depth 1 origin ${ctx.resolved}`]),
+        `${git} checkout --quiet --detach ${ctx.resolved}`,
+        `${git} remote remove origin`,
+        ...(config.removeThunderjar === false
+          ? []
+          : [
+              `if [ -e /workspace/.thunderjar ]; then ${git} rm -r --quiet .thunderjar`,
+              `${git} -c user.name=thunderjar -c user.email=thunderjar@localhost commit --quiet -m "Remove .thunderjar"; fi`,
+            ]),
+      ];
+      return `RUN ${steps.join(" \\\n  && ")}${config.install !== undefined ? `\nRUN ${config.install}` : ""}`;
+    },
   });
 }
