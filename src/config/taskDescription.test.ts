@@ -4,7 +4,7 @@ import { loadTaskDescription } from "./taskDescription.ts";
 
 describe(loadTaskDescription, () => {
   it("reads the task's description.md, trimmed", async () => {
-    expect(await loadTaskDescription(`${scenario("0202")}/.thunderjar`, "is-prime")).toBe("Write an `isPrime` function, with tests.");
+    expect(await loadTaskDescription(`${scenario("0203")}/.thunderjar`, "is-prime")).toBe("Write an `isPrime` function, with tests.");
   });
 
   it("is undefined for a task without one", async () => {

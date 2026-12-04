@@ -61,7 +61,6 @@ export async function runManifest(manifest: Manifest, config: TestCaseConfig, de
     executionId: manifest.executionId,
     testCase: manifest.testCaseName,
     task: manifest.task,
-    ...(config.taskDescription !== undefined && { taskDescription: config.taskDescription }),
     startedAt,
     ...(finishedAt !== undefined && { finishedAt }),
     status,

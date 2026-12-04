@@ -3,13 +3,15 @@
 import { createContext, useContext } from "react";
 import type { ContainerRunRecord, ExecutionRecord } from "../../../../store/runDataStore.ts";
 import type { RunTotals } from "../../../format.ts";
-import type { ExecutionPage, ExecutionSummary } from "../view.ts";
+import type { ExecutionPage, ExecutionSummary, TaskInfo } from "../view.ts";
 
 export interface ViewDataSource {
   /** Every execution, newest first. */
   listExecutions(): Promise<ExecutionSummary[]>;
   /** One execution and its container runs. Rejects with a readable message if there's none. */
   getExecution(id: string): Promise<ExecutionPage>;
+  /** A task, from the project's config. Without the config, e.g. from Supabase, it has no description. */
+  getTask(task: string): Promise<TaskInfo>;
 }
 
 /** The JSON at `url`, or an Error with the API's `error` message. */
@@ -25,6 +27,7 @@ export function apiDataSource(base = ""): ViewDataSource {
   return {
     listExecutions: () => getJson(`${base}/api/executions`),
     getExecution: (id) => getJson(`${base}/api/executions/${encodeURIComponent(id)}`),
+    getTask: (task) => getJson(`${base}/api/tasks/${encodeURIComponent(task)}`),
   };
 }
 
@@ -61,6 +64,8 @@ export function supabaseDataSource({ url, anonKey, schema }: SupabaseConfig): Vi
       if (saved === undefined) throw new Error(`No summary saved for execution ${id}: it's still running, or ran before summaries were saved. Run \`thunderjar remeasure ${id}\` to save one.`);
       return { summary: saved.summary, containerRuns: runs.map(({ record }) => record) };
     },
+    // Supabase has only the run data, not the project's config.
+    getTask: async (task) => ({ task }),
   };
 }
 

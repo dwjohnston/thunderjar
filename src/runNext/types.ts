@@ -69,8 +69,6 @@ export type TestCaseConfig = TestCaseDeclaration & {
   permutations: ResolvedPermutation[];
   /** The task's measurements. */
   measurements: Measurement[];
-  /** The task's `description.md`, if it has one. */
-  taskDescription?: string;
 };
 
 /** Settings from the environment that `runNext` needs. Open: whether these move onto `Env`. */

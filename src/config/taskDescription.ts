@@ -1,5 +1,5 @@
-// A task's description: `tasks/<task>/description.md`, optional. Recorded on each execution of it,
-// so the viewer can show it wherever the run data is read from.
+// A task's description: `tasks/<task>/description.md`, optional. `thunderjar view` reads it from
+// the project as it is now, to show in the Tasks tab.
 import { file } from "bun";
 import { PARAMETERS } from "./folders.ts";
 

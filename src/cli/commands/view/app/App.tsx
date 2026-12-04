@@ -463,12 +463,16 @@ function TaskExecutionsTable({ executions }: { executions: ExecutionListItem[] }
   );
 }
 
-/** A task's details: its description, from its newest execution that recorded one. */
-function TaskDetail({ executions }: { executions: ExecutionListItem[] }) {
-  const description = executions.find((e) => e.taskDescription !== undefined)?.taskDescription;
+/** A task's details: its description, from the project's config. */
+function TaskDetail({ task }: { task: string }) {
+  const loaded = useLoaded((source) => source.getTask(task), task);
   return (
     <>
-      {description === undefined ? <p className="task-description muted">No description.</p> : <p className="task-description">{description}</p>}
+      <Pending loaded={loaded}>
+        {({ description }) =>
+          description === undefined ? <p className="task-description muted">No description.</p> : <p className="task-description">{description}</p>
+        }
+      </Pending>
       {/* A placeholder for more of the task's details. */}
       <div className="task-detail" />
     </>
@@ -515,7 +519,7 @@ function Tasks() {
                     <tr className={`expandable${open.has(task) ? " open" : ""}`} onClick={() => toggle(task)} aria-expanded={open.has(task)}>
                       <td>
                         <span className="chevron">▶</span> {task}
-                        {detailed && <TaskDetail executions={items} />}
+                        {detailed && <TaskDetail task={task} />}
                       </td>
                       <td>{items.length}</td>
                     </tr>

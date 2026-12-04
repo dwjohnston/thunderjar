@@ -4,6 +4,7 @@
 import { Command, Option } from "commander";
 import { ConfigError, findThunderjarRoot } from "../../../config/loader.ts";
 import { loadMeasurements, type Measurement } from "../../../config/measurements.ts";
+import { loadTaskDescription } from "../../../config/taskDescription.ts";
 import { type ExecutionSummary as Summary, summariseExecution } from "../../../execution/executionSummary.ts";
 import { type ContainerRunRecord, type ExecutionRecord, type RunDataStore, RunDataStoreError } from "../../../store/runDataStore.ts";
 import { painter } from "../../colour.ts";
@@ -27,6 +28,12 @@ export type ExecutionPage = { summary: Summary; containerRuns: ContainerRunRecor
 /** The measurements of `task`, as declared today. */
 export type MeasurementsOf = (task: string) => Promise<Measurement[]>;
 
+/** The description of `task`, its `description.md` as it is today, or undefined if it has none. */
+export type DescriptionOf = (task: string) => Promise<string | undefined>;
+
+/** A task as its row shows it, from the project's config. */
+export type TaskInfo = { task: string; description?: string };
+
 /** What `read` returns, as JSON: a Response as it is, or the store's or the task's config error as a 500. */
 async function json(read: () => Promise<unknown>): Promise<Response> {
   try {
@@ -46,8 +53,9 @@ async function json(read: () => Promise<unknown>): Promise<Response> {
  *   GET /                                       the app
  *   GET /api/executions                         every ExecutionSummary, newest first
  *   GET /api/executions/:id                     an ExecutionPage, or a 404
+ *   GET /api/tasks/:task                        a TaskInfo, from `descriptionOf`
  */
-export function startViewServer(store: RunDataStore, port: number, measurementsOf: MeasurementsOf, dev = false) {
+export function startViewServer(store: RunDataStore, port: number, measurementsOf: MeasurementsOf, descriptionOf: DescriptionOf, dev = false) {
   return Bun.serve({
     port,
     development: dev && { hmr: true },
@@ -69,6 +77,12 @@ export function startViewServer(store: RunDataStore, port: number, measurementsO
           const containerRuns = await store.containerRunsOf(id);
           const page: ExecutionPage = { summary: summariseExecution(execution, containerRuns, await measurementsOf(execution.task)), containerRuns };
           return page;
+        }),
+      "/api/tasks/:task": (req) =>
+        json(async () => {
+          const { task } = req.params;
+          const description = await descriptionOf(task);
+          return { task, ...(description !== undefined && { description }) } satisfies TaskInfo;
         }),
       "/api/*": () => Response.json({ error: "Not found." }, { status: 404 }),
     },
@@ -124,7 +138,7 @@ async function view(cwd: string, port: number, dataDir?: string, supabase = fals
   // Built into dist/, Bun finds the app's files relative to the working directory rather than to
   // the bundle, on every request. So serve from the bundle's folder. The store's path is absolute.
   process.chdir(import.meta.dir);
-  const server = startViewServer(store, port, (task) => loadMeasurements(root, task), dev);
+  const server = startViewServer(store, port, (task) => loadMeasurements(root, task), (task) => loadTaskDescription(root, task), dev);
   const paint = painter();
   print(`${paint.dim("Viewing")} ${paint.cyan(where)}`);
   print(`${paint.dim("Open")} ${paint.bold(paint.cyan(String(server.url)))}`);
