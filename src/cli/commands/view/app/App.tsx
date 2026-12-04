@@ -467,6 +467,7 @@ function TaskExecutionsTable({ executions }: { executions: ExecutionListItem[] }
 function Tasks() {
   const loaded = useLoaded((source) => source.listExecutions(), "executions");
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const [detailed, setDetailed] = useState(false);
   const toggle = (task: string) =>
     setOpen((current) => {
       const next = new Set(current);
@@ -476,6 +477,14 @@ function Tasks() {
   return (
     <>
       <h1>Tasks</h1>
+      <p className="controls muted">
+        <label>
+          <input type="radio" name="density" checked={!detailed} onChange={() => setDetailed(false)} /> Compact
+        </label>{" "}
+        <label>
+          <input type="radio" name="density" checked={detailed} onChange={() => setDetailed(true)} /> Detailed
+        </label>
+      </p>
       <Pending loaded={loaded}>
         {(executions) =>
           executions.length === 0 ? (
@@ -494,6 +503,8 @@ function Tasks() {
                     <tr className={`expandable${open.has(task) ? " open" : ""}`} onClick={() => toggle(task)} aria-expanded={open.has(task)}>
                       <td>
                         <span className="chevron">▶</span> {task}
+                        {/* A placeholder for the task's details. */}
+                        {detailed && <div className="task-detail" />}
                       </td>
                       <td>{items.length}</td>
                     </tr>

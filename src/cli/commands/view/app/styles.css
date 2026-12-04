@@ -175,3 +175,10 @@ th.method {
 tr.nested > td {
   padding: 0 0 12px 28px;
 }
+/* A placeholder for a task's details, in the Detailed view of the Tasks tab. */
+.task-detail {
+  width: 100px;
+  height: 100px;
+  margin-top: 8px;
+  background: red;
+}
