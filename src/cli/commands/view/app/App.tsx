@@ -1,5 +1,5 @@
-// The viewer: a list of executions, and one execution's container runs. Routed by the URL's hash,
-// `#/` or `#/executions/<ID>`, so the server only ever serves one page.
+// The viewer: a list of executions, a list of tasks, and one execution's container runs. Routed by the
+// URL's hash, `#/`, `#/tasks` or `#/executions/<ID>`, so the server only ever serves one page.
 import { useEffect, useState } from "react";
 import type { ContainerRunRecord, ExecutionRecord, RecordedMeasure } from "../../../../store/runDataStore.ts";
 import { agentEnd, dollars, duration, knownCost, minute, plural, type RunTotals, runTotals, showStat, thousands, totalTokens } from "../../../format.ts";
@@ -8,6 +8,7 @@ import type { AggregatedMetric } from "../../../../execution/aggregate.ts";
 import type { ExecutionSummary, PermutationSummary, Spread } from "../../../../execution/executionSummary.ts";
 import type { ExecutionPage } from "../view.ts";
 import { useDataSource, type ViewDataSource } from "./dataSource.ts";
+import { taskCounts } from "./tasks.ts";
 
 type Loaded<T> = { state: "loading" } | { state: "loaded"; data: T } | { state: "error"; message: string };
 
@@ -417,8 +418,66 @@ function Execution({ id }: { id: string }) {
   );
 }
 
+/** Each distinct task, and how many executions ran it. */
+function Tasks() {
+  const loaded = useLoaded((source) => source.listExecutions(), "executions");
+  return (
+    <>
+      <h1>Tasks</h1>
+      <Pending loaded={loaded}>
+        {(executions) =>
+          executions.length === 0 ? (
+            <p className="muted">No executions recorded.</p>
+          ) : (
+            <table>
+              <thead>
+                <tr>
+                  <th>Task</th>
+                  <th>Executions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {taskCounts(executions).map(({ task, count }) => (
+                  <tr key={task}>
+                    <td>{task}</td>
+                    <td>{count}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )
+        }
+      </Pending>
+    </>
+  );
+}
+
+type Tab = "executions" | "tasks";
+
+function Tabs({ active }: { active: Tab }) {
+  const tabs: { tab: Tab; label: string; href: string }[] = [
+    { tab: "executions", label: "Executions", href: "#/" },
+    { tab: "tasks", label: "Tasks", href: "#/tasks" },
+  ];
+  return (
+    <nav className="tabs">
+      {tabs.map(({ tab, label, href }) => (
+        <a key={tab} href={href} className={tab === active ? "active" : undefined} aria-current={tab === active ? "page" : undefined}>
+          {label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
 export function App() {
   const hash = useHash();
   const match = /^#\/executions\/([^/]+)$/.exec(hash);
-  return <main>{match ? <Execution id={decodeURIComponent(match[1]!)} /> : <Executions />}</main>;
+  const tab: Tab = hash === "#/tasks" ? "tasks" : "executions";
+  return (
+    <main>
+      <Tabs active={tab} />
+      {match ? <Execution id={decodeURIComponent(match[1]!)} /> : tab === "tasks" ? <Tasks /> : <Executions />}
+    </main>
+  );
 }

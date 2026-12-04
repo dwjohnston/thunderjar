@@ -148,3 +148,24 @@ th.method {
   font-size: 0.85em;
   white-space: pre-wrap;
 }
+/* The tabs at the top of every page, e.g. Executions and Tasks. */
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 20px;
+  border-bottom: 1px solid var(--line);
+}
+.tabs a {
+  padding: 6px 12px;
+  text-decoration: none;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.tabs a:hover {
+  color: var(--fg);
+}
+.tabs a.active {
+  color: var(--fg);
+  border-bottom-color: currentColor;
+}
