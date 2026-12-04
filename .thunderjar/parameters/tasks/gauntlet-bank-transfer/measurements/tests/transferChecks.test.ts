@@ -30,6 +30,8 @@ const candidates: [name: string, path: string, fails: string[]][] = [
   // One lock for everything, and an unhandled rejection wherever a transfer is short of funds.
   ["leaksARejection", fixture("leaksARejection"), ["noLostUpdate", "rejectionReleases", "unrelatedDontWait"]],
   ["correct", fixture("correct"), []],
+  // Also correct: its lock table is per store, which SPEC.md allows.
+  ["locksPerStore", fixture("locksPerStore"), []],
 ];
 
 describe("the hidden checks", () => {
