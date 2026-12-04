@@ -102,3 +102,16 @@ In the task's measurements folder, `.thunderjar/parameters/tasks/gauntlet-bank-t
 They're called hidden because they live in the task, which the container run never sees: its code state pins a commit from before the task existed.
 
 The challenge's own tests, which the container run can see, are in `src/gauntlet/bank-transfer/test/`, and those share one store correctly.
+
+---
+
+## Reply: links
+
+- [measurements/](../../.thunderjar/parameters/tasks/gauntlet-bank-transfer/measurements/): the task's measurements folder
+  - [transferChecks.support.ts](../../.thunderjar/parameters/tasks/gauntlet-bank-transfer/measurements/transferChecks.support.ts): the five checks and their scheduler. The bug is in `run()`.
+  - [noLostUpdate.hidden.test.ts](../../.thunderjar/parameters/tasks/gauntlet-bank-transfer/measurements/noLostUpdate.hidden.test.ts): one check's test file
+  - [noLostUpdate.ts](../../.thunderjar/parameters/tasks/gauntlet-bank-transfer/measurements/noLostUpdate.ts): that check's measurement
+  - [tests/fixtures/correct.ts](../../.thunderjar/parameters/tasks/gauntlet-bank-transfer/measurements/tests/fixtures/correct.ts): the reference solution, with its lock table in the module
+- [src/gauntlet/bank-transfer/test/](../../src/gauntlet/bank-transfer/test/): the challenge's own tests, which the container run sees
+  - [test-support/scheduler.ts](../../src/gauntlet/bank-transfer/test-support/scheduler.ts): their scheduler, which shares one store
+- [SPEC.md](../../src/gauntlet/bank-transfer/SPEC.md)
