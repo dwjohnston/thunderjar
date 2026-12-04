@@ -13,7 +13,8 @@ const RUNTIME_HELPERS = [`${DOCS_DIR}/.vitepress/instrumentPages.ts`];
 // The docs' data is generated from the CLI in src/ (which reads package.json), with
 // scripts/docs-data.ts, and the declaration reference with scripts/docgen.ts.
 const DATA_SCRIPT = "scripts/docs-data.ts";
-const SOURCE_DIRS = [DOCS_DIR, "src", "scripts/docgen.ts", DATA_SCRIPT];
+// project-md/human-safe-space holds the human-maintained pages the docs `@include`.
+const SOURCE_DIRS = [DOCS_DIR, "src", "scripts/docgen.ts", DATA_SCRIPT, "project-md/human-safe-space"];
 // Left out of the docs hash, because its version changes with every release.
 const SOURCE_FILES = ["package.json"];
 const TEST_FILE = /\.test\.ts$/;

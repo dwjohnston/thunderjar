@@ -1,6 +1,6 @@
 {
   "name": "thunderjar",
-  "version": "0.5.0",
+  "version": "0.6.1",
   "type": "module",
   "description": "Thunderjar",
   "license": "MIT",
@@ -54,6 +54,7 @@
     "docs:dev": "bun run docs:data && vitepress dev docs",
     "docs:build": "bun run docs:data && vitepress build docs",
     "docs:build:versions": "bun scripts/build-versioned-docs.ts",
+    "viewer:build": "bun scripts/build-viewer.ts",
     "docs:preview": "vitepress preview docs",
     "changeset": "changeset",
     "version": "changeset version",

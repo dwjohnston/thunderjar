@@ -1,5 +1,38 @@
 # thunderjar
 
+## 0.6.1
+
+### Patch Changes
+
+- 2c14590: The docs site links to a live results viewer, at `/viewer/`, from the nav and the home page.
+
+## 0.6.0
+
+### Minor Changes
+
+- ca57294: `claudeCode()` takes a `provider`, e.g. `OPENROUTER`, with `models` by the provider's IDs, and `requiredEnv`. A model's `effort` setting is passed as `--effort`, e.g. `{ effort: { values: CLAUDE_CODE_EFFORTS } }`. Breaking: `command` is now a function of a `CommandContext`, `{ modelId, model, version, paths, provider }`, not a string, and `CLAUDE_CODE_COMMAND` is that function.
+- a34a3c7: Add `thunderjar db migrate`, which brings a `postgresStore`'s tables up to date with versioned migrations, recorded in a `thunderjar_migrations` table. `db setup` is now another name for it. A store whose tables are missing or out of date stops, saying to run `db migrate`; existing databases need one `db migrate` after upgrading.
+- 28142a6: Drop Codex support. `init` no longer scaffolds a Codex starter harness, and `thunderjar capture` no longer takes `--harness codex`. To run Codex in a test case, declare it yourself with `declareHarness`.
+- c4c560b: Remove runner mode and `thunderjar attach`. Breaking: a config that gives `runtime.runner` is now a config error, and the `attach` command is gone. A remote runtime without a runner still works: `run` runs each Docker command on it.
+- e062d07: Add `thunderjar view --supabase`, which serves only the viewer's page: the browser reads the runs straight from Supabase, as the anon role, out of read-only views. Migration 2 adds a `thunderjar_execution_summaries` table and the `<schema>_viewer` schema of views; `run` saves each execution's summary as each container run is recorded, so the page shows a running execution as it goes; `remeasure` saves it too. Existing Postgres stores need `thunderjar db migrate`.
+
+### Patch Changes
+
+- 818ab9f: Add an `ANTHROPIC` provider, for running Copilot, OpenCode and Claude Code on Anthropic's own API with `ANTHROPIC_API_KEY`. A `Provider` takes `api: "anthropic"` to say it speaks Anthropic's Messages API.
+- 3c7c3c2: The `commits` instrument has a default score: the number of commits.
+- 3c7c3c2: Docs: examples for every `thunderjar.config.ts` option, clearer test case and harness descriptions, and no AI placeholder warnings on the reference pages.
+- d044ae4: Add `copilot()`, a whole GitHub Copilot CLI harness in one call, with `provider`, `models`, `command(ctx)` and `requiredEnv`, and its readers, `copilotReply` and `copilotTokenCosts`. A `provider` is passed as `COPILOT_PROVIDER_*` variables, on the Responses API for `openai/` models and Chat Completions otherwise; a model's `wireApi` setting overrides that. Any command is wrapped so Copilot's usage file is appended to its result. `init`'s Copilot starter uses it.
+- 0df4eff: Ctrl+C, or SIGTERM, now force quits `run` cleanly: the execution's containers are removed, runs not yet started are recorded as abandoned, measurements and pushes are stopped, and the runtime's `afterExecution` hook runs. An interrupted `run` exits 130, or 143 for SIGTERM.
+- 3c7c3c2: Docs: Getting started explains how to install the Thunderjar skills.
+- 0051acc: `run` sends a trace of each execution to Honeycomb when `HONEYCOMB_API_KEY` is set: a span for setup, for inspecting images, for each prerun image (build, pull, push), for each container run (agent, collect, commit, secret search, measure, record) and for each record of the execution.
+- 160b9e6: Add `opencode()`, a whole OpenCode harness in one call, with `provider`, `models`, `command(ctx)` and `requiredEnv`, and its readers, `opencodeReply` and `opencodeTokenCosts`. A model's settings are OpenCode's own per-model config, `options` and `limit`, e.g. `{ options: { reasoningEffort: { values: ["low", "high"] } } }`, written into `OPENCODE_CONFIG_CONTENT`. A `provider` is set up there as an OpenAI-compatible one, its key as `{env:…}`. `init`'s OpenCode starter uses it.
+- 3c7c3c2: Docs: the sidebar scrolls on its own again.
+- ae2f989: `copilot()` and `opencode()` read the skills their agent invoked, for `skillInvoked`: Copilot from its skill tool's calls, sub-agents' included, and OpenCode from its skill tool's calls, exporting each sub-agent's session with `opencode export`.
+- 98a11d2: A `skillInvoked` instrument, `{ skills }`: for each skill, whether the agent invoked it. A harness tells it how with `collectSkillsInvoked`, which reads the skills in the measurement container; `claudeCode()` reads them from Claude Code's session transcripts. A run whose skills can't be read is skipped. Breaking: `MeasurementContext` has `skillsInvoked()`.
+- 3c7c3c2: Docs: the splash page says Docker and either ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN are needed.
+- 818ab9f: Add the `toolCalled` and `fileRead` instruments, and `declareHarness`'s `collectToolCalls`, which `claudeCode()`, `copilot()` and `opencode()` set. Each tool call keeps the harness's own name for its tool, e.g. `Read` or `view`, and has a kind every harness shares, e.g. `read` or `shell`. `fileRead` counts read tools and shell commands such as `cat` or `grep` given the file.
+- e062d07: `thunderjar view` shows how many of an execution's container runs ended cleanly, e.g. `11/12`: green if all, orange if some, red if none.
+
 ## 0.5.0
 
 ### Minor Changes
