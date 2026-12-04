@@ -1,14 +1,10 @@
-/** `items` grouped by their `task`, most first, then by name. Each group keeps its items' order. */
-export function byTask<T extends { task: string }>(items: readonly T[]): { task: string; items: T[] }[] {
-  const groups = new Map<string, T[]>();
-  for (const item of items) {
-    const group = groups.get(item.task);
-    if (group) group.push(item);
-    else groups.set(item.task, [item]);
-  }
-  return [...groups]
-    .map(([task, items]) => ({ task, items }))
-    .sort((a, b) => b.items.length - a.items.length || a.task.localeCompare(b.task));
+import type { TaskCount } from "../view.ts";
+
+/** Each task in `executions` and how many ran it, most first, then by name. */
+export function countTasks(executions: readonly { task: string }[]): TaskCount[] {
+  const counts = new Map<string, number>();
+  for (const { task } of executions) counts.set(task, (counts.get(task) ?? 0) + 1);
+  return [...counts].map(([task, executions]) => ({ task, executions })).sort((a, b) => b.executions - a.executions || a.task.localeCompare(b.task));
 }
 
 /** The Tasks tab's state: whether it's detailed, and which tasks are open. */

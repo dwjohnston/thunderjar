@@ -3,11 +3,14 @@
 import { createContext, useContext } from "react";
 import type { ContainerRunRecord, ExecutionRecord } from "../../../../store/runDataStore.ts";
 import type { RunTotals } from "../../../format.ts";
-import type { ExecutionPage, ExecutionSummary, TaskInfo } from "../view.ts";
+import { countTasks } from "./tasks.ts";
+import type { ExecutionPage, ExecutionsQuery, ExecutionSummary, Page, TaskCount, TaskInfo } from "../view.ts";
 
 export interface ViewDataSource {
-  /** Every execution, newest first. */
-  listExecutions(): Promise<ExecutionSummary[]>;
+  /** A page of executions, newest first, and how many match in all. */
+  listExecutions(query: ExecutionsQuery): Promise<Page<ExecutionSummary>>;
+  /** Each task and how many executions ran it, most first. */
+  listTasks(): Promise<TaskCount[]>;
   /** One execution and its container runs. Rejects with a readable message if there's none. */
   getExecution(id: string): Promise<ExecutionPage>;
   /** A task, from the project's config. Without the config, e.g. from Supabase, it has no description. */
@@ -25,7 +28,11 @@ async function getJson<T>(url: string): Promise<T> {
 /** Reads `thunderjar view`'s JSON API, served at `base`, by default the page's own server. */
 export function apiDataSource(base = ""): ViewDataSource {
   return {
-    listExecutions: () => getJson(`${base}/api/executions`),
+    listExecutions: ({ offset, limit, task }) => {
+      const params = new URLSearchParams({ offset: String(offset), limit: String(limit), ...(task !== undefined && { task }) });
+      return getJson(`${base}/api/executions?${params}`);
+    },
+    listTasks: () => getJson(`${base}/api/tasks`),
     getExecution: (id) => getJson(`${base}/api/executions/${encodeURIComponent(id)}`),
     getTask: (task) => getJson(`${base}/api/tasks/${encodeURIComponent(task)}`),
   };
@@ -39,20 +46,32 @@ export type SupabaseConfig = { url: string; anonKey: string; schema: string };
  * The schema must be exposed, and granted to anon: see the tj-config skill.
  */
 export function supabaseDataSource({ url, anonKey, schema }: SupabaseConfig): ViewDataSource {
-  const rows = async <T>(view: string, query: string): Promise<T[]> => {
-    const res = await fetch(`${url.replace(/\/$/, "")}/rest/v1/${view}?${query}`, {
-      headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}`, "Accept-Profile": schema },
-    });
+  /** The rows, and with `count`, how many match in all, from the Content-Range header, e.g. `0-24/310`. */
+  const counted = async <T>(view: string, query: string, count = false): Promise<{ rows: T[]; total?: number }> => {
+    const headers: Record<string, string> = { apikey: anonKey, Authorization: `Bearer ${anonKey}`, "Accept-Profile": schema };
+    if (count) headers.Prefer = "count=exact";
+    const res = await fetch(`${url.replace(/\/$/, "")}/rest/v1/${view}?${query}`, { headers });
     const body = await res.json();
     if (!res.ok) throw new Error(`Supabase: ${body.message ?? res.statusText}${body.hint ? ` (${body.hint})` : ""}`);
-    return body as T[];
+    const total = Number(res.headers.get("Content-Range")?.split("/")[1]);
+    return { rows: body as T[], ...(Number.isFinite(total) && { total }) };
   };
+  const rows = async <T>(view: string, query: string): Promise<T[]> => (await counted<T>(view, query)).rows;
   return {
-    async listExecutions() {
-      const executions = await rows<{ record: ExecutionRecord; totals: RunTotals | null }>("executions", "select=record,totals&order=execution_id.desc");
+    async listExecutions({ offset, limit, task }) {
+      const filter = task === undefined ? "" : `&record->>task=eq.${encodeURIComponent(task)}`;
+      const { rows: executions, total } = await counted<{ record: ExecutionRecord; totals: RunTotals | null }>(
+        "executions",
+        `select=record,totals${filter}&order=execution_id.desc&offset=${offset}&limit=${limit}`,
+        true,
+      );
       // Totals are saved with the summary, when the execution finishes.
       const none: RunTotals = { runs: 0, withTokens: 0, withCost: 0 };
-      return executions.map(({ record, totals }) => ({ ...record, totals: totals ?? none }));
+      return { items: executions.map(({ record, totals }) => ({ ...record, totals: totals ?? none })), total: total ?? offset + executions.length };
+    },
+    async listTasks() {
+      // Only each execution's task, not its record, so this stays small.
+      return countTasks(await rows<{ task: string }>("executions", "select=task:record->>task"));
     },
     async getExecution(id) {
       const eq = `execution_id=eq.${encodeURIComponent(id)}`;
@@ -72,9 +91,44 @@ export function supabaseDataSource({ url, anonKey, schema }: SupabaseConfig): Vi
 /** How the page should read its data, as its server's `view-config.json` says. */
 export type ViewConfig = { source: "api" } | ({ source: "supabase" } & SupabaseConfig);
 
-/** The data source `config` names. */
-export const dataSourceFor = (config: ViewConfig): ViewDataSource => (config.source === "supabase" ? supabaseDataSource(config) : apiDataSource());
+/** A data source that also loads ahead, e.g. when a link is hovered, so the click finds it loaded. */
+export type CachedDataSource = ViewDataSource & { prefetch(load: (source: ViewDataSource) => Promise<unknown>): void };
+
+/**
+ * `source`, each answer kept for `ttlMs` and shared by whoever asks for it meanwhile, so a hover's
+ * prefetch and the click after it make one request. A failed answer isn't kept.
+ */
+export function cachedDataSource(source: ViewDataSource, ttlMs = 30_000, now = () => Date.now()): CachedDataSource {
+  const cache = new Map<string, { at: number; answer: Promise<unknown> }>();
+  const cached = <T>(key: string, ask: () => Promise<T>): Promise<T> => {
+    const hit = cache.get(key);
+    if (hit && now() - hit.at < ttlMs) return hit.answer as Promise<T>;
+    const answer = ask();
+    cache.set(key, { at: now(), answer });
+    answer.catch(() => cache.get(key)?.answer === answer && cache.delete(key));
+    return answer;
+  };
+  const self: CachedDataSource = {
+    listExecutions: (query) => cached(`executions:${JSON.stringify([query.offset, query.limit, query.task])}`, () => source.listExecutions(query)),
+    listTasks: () => cached("tasks", () => source.listTasks()),
+    getExecution: (id) => cached(`execution:${id}`, () => source.getExecution(id)),
+    getTask: (task) => cached(`task:${task}`, () => source.getTask(task)),
+    prefetch: (load) => void load(self).catch(() => {}),
+  };
+  return self;
+}
+
+/** The data source `config` names, cached. */
+export const dataSourceFor = (config: ViewConfig): CachedDataSource => cachedDataSource(config.source === "supabase" ? supabaseDataSource(config) : apiDataSource());
 
 export const DataSourceContext = createContext<ViewDataSource>(apiDataSource());
+
+/** Loads ahead what `load` asks for, if the data source caches; otherwise does nothing. */
+export function usePrefetch(): (load: (source: ViewDataSource) => Promise<unknown>) => void {
+  const source = useContext(DataSourceContext);
+  return (load) => {
+    if ("prefetch" in source) (source as CachedDataSource).prefetch(load);
+  };
+}
 
 export const useDataSource = () => useContext(DataSourceContext);

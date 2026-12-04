@@ -1,15 +1,21 @@
 // The viewer: a list of executions, a list of tasks, and one execution's container runs. Routed by the
 // URL's hash, `#/`, `#/tasks` (with its view and open tasks, e.g. `?view=detailed&open=a,b`) or
-// `#/executions/<ID>`, so the server only ever serves one page.
+// `#/executions/<ID>`, so the server only ever serves one page. Lists are paged, and hovering a
+// link loads what it leads to, so the click usually finds it loaded.
 import { Fragment, useEffect, useState } from "react";
 import type { ContainerRunRecord, ExecutionRecord, RecordedMeasure } from "../../../../store/runDataStore.ts";
 import { agentEnd, dollars, duration, knownCost, minute, plural, type RunTotals, runTotals, showStat, thousands, totalTokens } from "../../../format.ts";
 import type { Axis } from "../../../../config/permutations.ts";
 import type { AggregatedMetric } from "../../../../execution/aggregate.ts";
 import type { ExecutionSummary, PermutationSummary, Spread } from "../../../../execution/executionSummary.ts";
-import type { ExecutionPage, ExecutionSummary as ExecutionListItem } from "../view.ts";
-import { useDataSource, type ViewDataSource } from "./dataSource.ts";
-import { byTask, parseTasksQuery, tasksHash, type TasksState } from "./tasks.ts";
+import type { ExecutionPage, ExecutionsQuery, ExecutionSummary as ExecutionListItem } from "../view.ts";
+import { useDataSource, usePrefetch, type ViewDataSource } from "./dataSource.ts";
+import { parseTasksQuery, tasksHash, type TasksState } from "./tasks.ts";
+
+/** How many executions a page lists. */
+export const PAGE_SIZE = 25;
+/** How many of a task's executions its row lists at a time. */
+export const TASK_PAGE_SIZE = 10;
 
 type Loaded<T> = { state: "loading" } | { state: "loaded"; data: T } | { state: "error"; message: string };
 
@@ -51,6 +57,42 @@ export function CleanRuns({ totals: { runs, clean } }: { totals: RunTotals }) {
   if (clean === undefined || runs === 0) return <span className="muted">—</span>;
   const tone = clean === runs ? "all" : clean === 0 ? "none" : "some";
   return <span className={`clean-${tone}`} title="Container runs that ended cleanly">{clean}/{runs}</span>;
+}
+
+/** A link to an execution's page, which loads that page when hovered or focused. */
+function ExecutionLink({ id }: { id: string }) {
+  const prefetch = usePrefetch();
+  const warm = () => prefetch((source) => source.getExecution(id));
+  return (
+    <a href={`#/executions/${encodeURIComponent(id)}`} onMouseEnter={warm} onFocus={warm}>
+      <code>{id}</code>
+    </a>
+  );
+}
+
+/** Previous and next controls for `page` (from 0) of `total` items, `size` a page. Hovering one loads its page. */
+export function Pager({ page, size, total, onPage, prefetchPage }: { page: number; size: number; total: number; onPage: (page: number) => void; prefetchPage?: (page: number) => void }) {
+  const pages = Math.max(1, Math.ceil(total / size));
+  if (pages === 1) return null;
+  const button = (to: number, label: string) => (
+    <button
+      type="button"
+      className="link"
+      disabled={to < 0 || to >= pages}
+      onClick={(e) => {
+        e.stopPropagation();
+        onPage(to);
+      }}
+      onMouseEnter={() => to >= 0 && to < pages && prefetchPage?.(to)}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <p className="controls muted pager">
+      {button(page - 1, "← Previous")} · Page {page + 1} of {pages} ({total}) · {button(page + 1, "Next →")}
+    </p>
+  );
 }
 
 function Pending<T>({ loaded, children }: { loaded: Loaded<T>; children: (data: T) => React.ReactNode }) {
@@ -131,9 +173,7 @@ function ExecutionsTable({ executions }: { executions: ExecutionListItem[] }) {
         {executions.map((e) => (
           <tr key={e.executionId}>
             <td>
-              <a href={`#/executions/${e.executionId}`}>
-                <code>{e.executionId}</code>
-              </a>
+              <ExecutionLink id={e.executionId} />
             </td>
             <td>{e.testCase}</td>
             <td>{e.task}</td>
@@ -161,17 +201,33 @@ function ExecutionsTable({ executions }: { executions: ExecutionListItem[] }) {
   );
 }
 
-function Executions() {
-  const loaded = useLoaded((source) => source.listExecutions(), "executions");
+const executionsPage = (page: number, size = PAGE_SIZE, task?: string): ExecutionsQuery => ({ offset: page * size, limit: size, ...(task !== undefined && { task }) });
+
+/** The page, from 0, in the Executions tab's hash query, e.g. `?page=2` for the second. */
+export const parsePage = (query: string) => Math.max(0, (Number(new URLSearchParams(query).get("page")) || 1) - 1);
+
+export function Executions({ query = "" }: { query?: string }) {
+  const page = parsePage(query);
+  const prefetch = usePrefetch();
+  const loaded = useLoaded((source) => source.listExecutions(executionsPage(page)), `executions:${page}`);
   return (
     <>
       <h1>Executions</h1>
       <Pending loaded={loaded}>
-        {(executions) =>
-          executions.length === 0 ? (
+        {({ items, total }) =>
+          total === 0 ? (
             <p className="muted">No executions recorded.</p>
           ) : (
-            <ExecutionsTable executions={executions} />
+            <>
+              <ExecutionsTable executions={items} />
+              <Pager
+                page={page}
+                size={PAGE_SIZE}
+                total={total}
+                onPage={(to) => (location.hash = to === 0 ? "#/" : `#/?page=${to + 1}`)}
+                prefetchPage={(to) => prefetch((source) => source.listExecutions(executionsPage(to)))}
+              />
+            </>
           )
         }
       </Pending>
@@ -443,9 +499,7 @@ function TaskExecutionsTable({ executions }: { executions: ExecutionListItem[] }
         {executions.map((e) => (
           <tr key={e.executionId}>
             <td>
-              <a href={`#/executions/${e.executionId}`}>
-                <code>{e.executionId}</code>
-              </a>
+              <ExecutionLink id={e.executionId} />
             </td>
             <td>{minute(e.startedAt)}</td>
             <td>
@@ -461,6 +515,29 @@ function TaskExecutionsTable({ executions }: { executions: ExecutionListItem[] }
         ))}
       </tbody>
     </table>
+  );
+}
+
+/** A page at a time of `task`'s executions, newest first. */
+function TaskExecutions({ task }: { task: string }) {
+  const [page, setPage] = useState(0);
+  const prefetch = usePrefetch();
+  const loaded = useLoaded((source) => source.listExecutions(executionsPage(page, TASK_PAGE_SIZE, task)), `${task}:${page}`);
+  return (
+    <Pending loaded={loaded}>
+      {({ items, total }) => (
+        <>
+          <TaskExecutionsTable executions={items} />
+          <Pager
+            page={page}
+            size={TASK_PAGE_SIZE}
+            total={total}
+            onPage={setPage}
+            prefetchPage={(to) => prefetch((source) => source.listExecutions(executionsPage(to, TASK_PAGE_SIZE, task)))}
+          />
+        </>
+      )}
+    </Pending>
   );
 }
 
@@ -482,7 +559,8 @@ function TaskDetail({ task }: { task: string }) {
 
 /** Each distinct task, and how many executions ran it, which expands to list them. */
 export function Tasks({ query }: { query: string }) {
-  const loaded = useLoaded((source) => source.listExecutions(), "executions");
+  const loaded = useLoaded((source) => source.listTasks(), "tasks");
+  const prefetch = usePrefetch();
   // Kept in the URL, so a reload or a shared link shows the same. Replaced, not pushed, so Back
   // leaves the tab rather than undoing each click.
   const { detailed, open } = parseTasksQuery(query);
@@ -505,8 +583,8 @@ export function Tasks({ query }: { query: string }) {
         </label>
       </p>
       <Pending loaded={loaded}>
-        {(executions) =>
-          executions.length === 0 ? (
+        {(tasks) =>
+          tasks.length === 0 ? (
             <p className="muted">No executions recorded.</p>
           ) : (
             <table>
@@ -517,19 +595,24 @@ export function Tasks({ query }: { query: string }) {
                 </tr>
               </thead>
               <tbody>
-                {byTask(executions).map(({ task, items }) => (
+                {tasks.map(({ task, executions }) => (
                   <Fragment key={task}>
-                    <tr className={`expandable${open.has(task) ? " open" : ""}`} onClick={() => toggle(task)} aria-expanded={open.has(task)}>
+                    <tr
+                      className={`expandable${open.has(task) ? " open" : ""}`}
+                      onClick={() => toggle(task)}
+                      onMouseEnter={() => !open.has(task) && prefetch((source) => source.listExecutions(executionsPage(0, TASK_PAGE_SIZE, task)))}
+                      aria-expanded={open.has(task)}
+                    >
                       <td>
                         <span className="chevron">▶</span> {task}
                         {detailed && <TaskDetail task={task} />}
                       </td>
-                      <td>{items.length}</td>
+                      <td>{executions}</td>
                     </tr>
                     {open.has(task) && (
                       <tr className="nested">
                         <td colSpan={2}>
-                          <TaskExecutionsTable executions={items} />
+                          <TaskExecutions task={task} />
                         </td>
                       </tr>
                     )}
@@ -548,6 +631,8 @@ export type Tab = "executions" | "tasks";
 
 /** The tab links. With `onSelect`, a click calls it instead of following the link, e.g. in a story. */
 export function Tabs({ active, onSelect }: { active: Tab; onSelect?: (tab: Tab) => void }) {
+  const prefetch = usePrefetch();
+  const warm = (tab: Tab) => prefetch((source) => (tab === "tasks" ? source.listTasks() : source.listExecutions(executionsPage(0))));
   const tabs: { tab: Tab; label: string; href: string }[] = [
     { tab: "executions", label: "Executions", href: "#/" },
     { tab: "tasks", label: "Tasks", href: "#/tasks" },
@@ -560,6 +645,7 @@ export function Tabs({ active, onSelect }: { active: Tab; onSelect?: (tab: Tab) 
           href={href}
           className={tab === active ? "active" : undefined}
           aria-current={tab === active ? "page" : undefined}
+          onMouseEnter={() => warm(tab)}
           onClick={
             onSelect &&
             ((event) => {
@@ -583,7 +669,7 @@ export function App() {
   return (
     <main>
       <Tabs active={tab} />
-      {match ? <Execution id={decodeURIComponent(match[1]!)} /> : tab === "tasks" ? <Tasks query={query} /> : <Executions />}
+      {match ? <Execution id={decodeURIComponent(match[1]!)} /> : tab === "tasks" ? <Tasks query={query} /> : <Executions query={query} />}
     </main>
   );
 }
