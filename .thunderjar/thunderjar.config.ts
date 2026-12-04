@@ -21,7 +21,12 @@ export default declareConfig(
     ? {
       // Prerun images are built on the Fly daemon and pushed here from it, as are postrun images.
       // Needs `docker login ghcr.io` with a token that can write packages.
-      imageStore: { repository: Bun.env.THUNDERJAR_IMAGE_REPOSITORY || "ghcr.io/dwjohnston/thunderjar-images" },
+      // ghcr refuses deletes through the registry API, so `purge image` deletes through GitHub's, as
+      // the package's owner, with a token that has the delete:packages scope.
+      imageStore: {
+        repository: Bun.env.THUNDERJAR_IMAGE_REPOSITORY || "ghcr.io/dwjohnston/thunderjar-images",
+        deleteCommand: ["bun", "./.thunderjar/ghcr-delete-image.ts"],
+      },
       // Supabase Postgres. Use its pooler URL: the direct one is IPv6 only, and GitHub's runners aren't.
       runDataStore: localRunData ? sqlite : postgresStore({ urlEnv: "THUNDERJAR_DB_URL" }),
       // Containers run on a Docker daemon on the Fly machine in FLY_APP. Every docker command goes
