@@ -380,6 +380,18 @@ ${CASES}`);
     expect(await ctx.glob("**")).toEqual(["src/isPrime.ts"]);
   }, 20_000);
 
+  test("writes the files it's given beside the test, so the test can import them, and removes them once it has run", async () => {
+    const folder = await folderWith({
+      "isPrime.test.ts": `import { expect, test } from "bun:test";\nimport { cases } from "./cases.ts";\n\nconst { isPrime } = await import(Bun.env.THUNDERJAR_SUBJECT!);\n\nfor (const [n, prime] of cases) test(\`\${n}\`, () => expect(isPrime(n)).toBe(prime));\n`,
+      "cases.ts": "export const cases = [[2, true], [9, false], [1, false]] as const;\n",
+    });
+    const ctx = await contextWith({ "isPrime.ts": BUGGY });
+    const config = { subject: "isPrime.ts", test: `${folder}/isPrime.test.ts`, files: [`${folder}/cases.ts`] };
+
+    expect(await bunTestFile.evaluate(config, ctx)).toEqual({ outcome: "measured", data: { passed: 2, total: 3 } });
+    expect(await ctx.glob("**")).toEqual(["isPrime.ts"]);
+  }, 20_000);
+
   test("is erroredWhileMeasuring, saying why, when the subject doesn't load", async () => {
     const ctx = await contextWith({ "src/isPrime.ts": "export const isPrime = (\n" });
     expect(await erroredWith(bunTestFile.evaluate({ subject: "**/isPrime.ts", test: await testFile() }, ctx))).toBe(
@@ -409,6 +421,13 @@ ${CASES}`);
 
   test("checks its config is a subject glob and a test path", () => {
     expect(bunTestFile.checkConfig({ subject: "**/isPrime.ts", test: "./isPrime.test.ts" })).toEqual([]);
+    expect(bunTestFile.checkConfig({ subject: "**/isPrime.ts", test: "./isPrime.test.ts", files: ["./cases.ts"] })).toEqual([]);
+    expect(bunTestFile.checkConfig({ subject: "**/isPrime.ts", test: "./isPrime.test.ts", files: "./cases.ts" })).toEqual([
+      ["config.files", 'must be a list of paths relative to the measurement\'s file, got "./cases.ts"'],
+    ]);
+    expect(bunTestFile.checkConfig({ subject: "**/isPrime.ts", test: "./isPrime.test.ts", files: [""] })).toEqual([
+      ["config.files", 'must be a list of paths relative to the measurement\'s file, got [""]'],
+    ]);
     expect(bunTestFile.checkConfig({ subject: "**/isPrime.ts" })).toEqual([
       ["config.test", "must be a path relative to the measurement's file, got undefined"],
     ]);
