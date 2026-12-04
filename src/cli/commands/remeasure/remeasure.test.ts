@@ -191,3 +191,33 @@ describe("remeasure", () => {
     });
   });
 });
+
+describe("remeasure's runtime", () => {
+  /** The `run` commands among `commands`: one per measurement container. */
+  const runs = (commands: string[]) => commands.filter((command) => ` ${command} `.includes(" run "));
+
+  test("with a runtime in the config: its measurement containers run through the runtime's command", async () => {
+    const copy = await project();
+    const config = `${copy.dir}/.thunderjar/thunderjar.config.ts`;
+    await Bun.write(config, (await Bun.file(config).text()).replace("imageStore: null,", 'imageStore: { repository: "ghcr.io/acme/thunderjar-images" },\n  runtime: { command: [process.env.THUNDERJAR_DOCKER ?? "docker", "--context", "cloud"] },'));
+    const fake = await docker([postrun(TWO_HARNESSES, "1-1"), postrun(TWO_HARNESSES, "2-1")]);
+
+    const { stdout, stderr, exitCode } = await thunderjar(copy.dir, ["remeasure", TWO_HARNESSES], { env: fake.env });
+
+    expect({ stdout, stderr, exitCode }).toEqual({ stdout: "remeasured 2 runs\n", stderr: "", exitCode: 0 });
+    const started = runs(await fake.commands());
+    expect(started.length).toBeGreaterThan(0);
+    expect(started.filter((command) => !command.startsWith("docker --context cloud run "))).toEqual([]);
+  });
+
+  test("without one: they run on the local daemon, pulling a postrun image it doesn't have", async () => {
+    const copy = await project();
+    const fake = await docker([postrun(TWO_HARNESSES, "1-1"), postrun(TWO_HARNESSES, "2-1")]);
+
+    await thunderjar(copy.dir, ["remeasure", TWO_HARNESSES], { env: fake.env });
+
+    const started = runs(await fake.commands());
+    expect(started.length).toBeGreaterThan(0);
+    expect(started.filter((command) => !(command.startsWith("docker run ") && command.includes("--pull missing")))).toEqual([]);
+  });
+});
