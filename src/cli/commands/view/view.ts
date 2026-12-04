@@ -47,10 +47,10 @@ async function json(read: () => Promise<unknown>): Promise<Response> {
  *   GET /api/executions                         every ExecutionSummary, newest first
  *   GET /api/executions/:id                     an ExecutionPage, or a 404
  */
-export function startViewServer(store: RunDataStore, port: number, measurementsOf: MeasurementsOf) {
+export function startViewServer(store: RunDataStore, port: number, measurementsOf: MeasurementsOf, dev = false) {
   return Bun.serve({
     port,
-    development: false,
+    development: dev && { hmr: true },
     routes: {
       "/": app,
       "/view-config.json": Response.json({ source: "api" } satisfies ViewConfig),
@@ -80,10 +80,10 @@ export function startViewServer(store: RunDataStore, port: number, measurementsO
  * Serves only the viewer's page on `port`, 0 for any free one: the browser reads the data from
  * Supabase itself, as `config` says, never from this server.
  */
-export function startSupabaseViewServer(config: SupabaseConfig, port: number) {
+export function startSupabaseViewServer(config: SupabaseConfig, port: number, dev = false) {
   return Bun.serve({
     port,
-    development: false,
+    development: dev && { hmr: true },
     routes: {
       "/": app,
       "/view-config.json": Response.json({ source: "supabase", ...config } satisfies ViewConfig),
@@ -107,13 +107,14 @@ async function supabaseConfig(root: string): Promise<SupabaseConfig> {
 /**
  * Serves the viewer on `port`. Like `show`, it needs the project's `.thunderjar/` folder, in `cwd`
  * or above it, for the measurements that aggregate an execution's measures, even with `dataDir`.
+ * With `dev`, Bun rebuilds the app when its files change and reloads the page.
  */
-async function view(cwd: string, port: number, dataDir?: string, supabase = false): Promise<void> {
+async function view(cwd: string, port: number, dataDir?: string, supabase = false, dev = false): Promise<void> {
   const root = await findThunderjarRoot(cwd);
   if (supabase) {
     const config = await supabaseConfig(root);
     process.chdir(import.meta.dir); // as below
-    const server = startSupabaseViewServer(config, port);
+    const server = startSupabaseViewServer(config, port, dev);
     const paint = painter();
     print(`${paint.dim("Viewing")} ${paint.cyan(`the ${config.schema} schema at ${config.url}`)}`);
     print(`${paint.dim("Open")} ${paint.bold(paint.cyan(String(server.url)))}`);
@@ -123,7 +124,7 @@ async function view(cwd: string, port: number, dataDir?: string, supabase = fals
   // Built into dist/, Bun finds the app's files relative to the working directory rather than to
   // the bundle, on every request. So serve from the bundle's folder. The store's path is absolute.
   process.chdir(import.meta.dir);
-  const server = startViewServer(store, port, (task) => loadMeasurements(root, task));
+  const server = startViewServer(store, port, (task) => loadMeasurements(root, task), dev);
   const paint = painter();
   print(`${paint.dim("Viewing")} ${paint.cyan(where)}`);
   print(`${paint.dim("Open")} ${paint.bold(paint.cyan(String(server.url)))}`);
@@ -139,14 +140,16 @@ export function createViewCommand(): Command {
         "serve only the page, which reads the postgresStore's read-only viewer schema from Supabase as the anon role, with SUPABASE_URL and SUPABASE_ANON_KEY",
       ).conflicts("dataDir"),
     )
+    // For working on the viewer itself, via `bun run view:dev`: hidden from users.
+    .addOption(new Option("--dev", "rebuild the app and reload the page when its files change").hideHelp())
     .addOption(new Option("--port <port>", "the port to serve on, 0 for any free one").default(DEFAULT_PORT).argParser((value) => {
       const port = Number(value);
       if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error(`Invalid port: ${value}`);
       return port;
     }))
     .action(
-      reportingConfigErrors(async (options: { dataDir?: string; port: number; supabase?: boolean }) => {
-        await view(process.cwd(), options.port, options.dataDir, options.supabase);
+      reportingConfigErrors(async (options: { dataDir?: string; port: number; supabase?: boolean; dev?: boolean }) => {
+        await view(process.cwd(), options.port, options.dataDir, options.supabase, options.dev);
       }),
     );
 }
