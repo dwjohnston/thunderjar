@@ -307,15 +307,16 @@ Each check is a measurement of its own: a `bunTestFile` test, `<name>.hidden.tes
 ## Changing it
 
 - **Changed a file in the challenge?**
-  - The code state must pin a commit that has the change but no task folder.
+  - The code state's tag must name a commit that has the change but no task folder.
   - e.g.
     ```sh
-    git checkout --detach 351d18c        # the commit the code state pins now
+    T=thunderjar/codestate/thunderjar-gauntlet-bank-transfer
+    git checkout --detach $T             # the commit the code state checks out now
     # edit src/gauntlet/bank-transfer, then commit
+    git tag -f $T && git push -f origin $T
     git checkout -                       # back to your branch
-    git merge <the new commit>
+    git merge $T
     ```
-  - Then put the new commit in the `thunderjar-gauntlet-bank-transfer` code state.
 - **Changed a check?**
   - `measurements/tests/` runs the checks against the starting code and seven candidate fixes.
   - e.g.
