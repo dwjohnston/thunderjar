@@ -200,3 +200,15 @@ bun run fixture 0201 plan two-pairs
 ```
 
 
+
+## Storybook for the viewer
+
+The `thunderjar view` app's components and design system (`src/cli/commands/view/app/styles.css`) have stories, beside the components, in `*.stories.tsx`. Config is in `.storybook/`.
+
+```sh
+bun run storybook         # dev server on http://localhost:6006
+bun run storybook:build   # static build to .storybook-static/
+```
+
+- Stories that need data pass a fake `ViewDataSource` through `DataSourceContext.Provider`, never the network.
+- The toolbar's Theme toggle sets `data-theme` on the root, which `styles.css` reads to force light or dark. The app never sets it, so it follows the system.

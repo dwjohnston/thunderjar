@@ -10,8 +10,10 @@
   --partial: #bc4c00;
   --running: #9a6700;
 }
+/* Dark when the system is, unless `data-theme="light"` forces light. The app never sets
+   `data-theme`; Storybook's theme toggle does. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --fg: #ececf0;
     --muted: #9a9aa3;
     --bg: #17171a;
@@ -22,6 +24,21 @@
     --partial: #f0883e;
     --running: #e3b341;
   }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --fg: #ececf0;
+  --muted: #9a9aa3;
+  --bg: #17171a;
+  --line: #2e2e34;
+  --hover: #222227;
+  --failed: #ff7b72;
+  --complete: #56d364;
+  --partial: #f0883e;
+  --running: #e3b341;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
 }
 body {
   margin: 0;

@@ -42,12 +42,12 @@ function useHash(): string {
   return hash;
 }
 
-function Status({ status }: { status: ExecutionRecord["status"] }) {
+export function Status({ status }: { status: ExecutionRecord["status"] }) {
   return <span className={`status-${status}`}>{status}</span>;
 }
 
 /** How many container runs ended cleanly: green if all did, orange if some, red if none. */
-function CleanRuns({ totals: { runs, clean } }: { totals: RunTotals }) {
+export function CleanRuns({ totals: { runs, clean } }: { totals: RunTotals }) {
   if (clean === undefined || runs === 0) return <span className="muted">—</span>;
   const tone = clean === runs ? "all" : clean === 0 ? "none" : "some";
   return <span className={`clean-${tone}`} title="Container runs that ended cleanly">{clean}/{runs}</span>;
@@ -481,7 +481,7 @@ function TaskDetail({ task }: { task: string }) {
 }
 
 /** Each distinct task, and how many executions ran it, which expands to list them. */
-function Tasks({ query }: { query: string }) {
+export function Tasks({ query }: { query: string }) {
   const loaded = useLoaded((source) => source.listExecutions(), "executions");
   // Kept in the URL, so a reload or a shared link shows the same. Replaced, not pushed, so Back
   // leaves the tab rather than undoing each click.
@@ -544,9 +544,9 @@ function Tasks({ query }: { query: string }) {
   );
 }
 
-type Tab = "executions" | "tasks";
+export type Tab = "executions" | "tasks";
 
-function Tabs({ active }: { active: Tab }) {
+export function Tabs({ active }: { active: Tab }) {
   const tabs: { tab: Tab; label: string; href: string }[] = [
     { tab: "executions", label: "Executions", href: "#/" },
     { tab: "tasks", label: "Tasks", href: "#/tasks" },
