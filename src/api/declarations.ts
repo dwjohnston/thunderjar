@@ -676,10 +676,11 @@ export type InstrumentTypes = {
    * How many tests pass, of all of them, when `test`, a Bun test file at a path relative to the
    * measurement's file, is run with `bun test` against each file matching `subject`? The test
    * finds the subject's absolute path in `Bun.env.THUNDERJAR_SUBJECT`. `total` counts skipped
-   * and failed tests too. By default, a metric's score is the pass rate, `passed / total`, and a
+   * and failed tests too. `files`, other files the test imports, relative to the measurement's file,
+   * are written beside it. By default, a metric's score is the pass rate, `passed / total`, and a
    * run of no tests doesn't apply.
    */
-  bunTestFile: { config: { subject: string; test: string }; value: { passed: number; total: number }; defaultScore: number };
+  bunTestFile: { config: { subject: string; test: string; files?: string[] }; value: { passed: number; total: number }; defaultScore: number };
   /**
    * Does the agent's reply match `pattern`, a JavaScript regular expression? Its reply to `turn`,
    * counting from 1, of an initial prompt of several turns, or by default its last.
