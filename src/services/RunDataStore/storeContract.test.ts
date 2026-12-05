@@ -89,6 +89,12 @@ const scoresFor = (run: ContainerRunRecord, pass: number, metricsHash: string, v
   ],
 });
 
+/** richRuns.remeasured, its latest pass read with its harness's collectors at version 2. */
+const atVersion2: ContainerRunRecord = {
+  ...richRuns.remeasured,
+  result: Object.fromEntries(Object.entries(richRuns.remeasured.result).map(([name, measure]) => [name, { ...measure, collectorsVersion: 2 }])),
+};
+
 /** A scoring of the is-prime task's runs. */
 const scoring = (runs: RunScores[]): Scoring => ({
   task: "is-prime",
@@ -227,7 +233,7 @@ for (const [name, kind, create] of stores) {
     test("compares a task's runs by their metrics hash: groups newest first, the shown group's metrics, the description and collectors versions", async () => {
       const store = await create();
       const later = "01KCCCCCCCCCCCCCCCCCCCCCCC";
-      const [a, b, c] = [richRuns.plain, richRuns.remeasured, { ...richRuns.plain, executionId: later }];
+      const [a, b, c] = [richRuns.plain, atVersion2, { ...richRuns.plain, executionId: later }];
       for (const run of [a, b, c, richRuns.severalTurns]) await store.recordContainerRun(run);
       const definitions = (hash: string) =>
         ["passes", "slow"].map((metric) => ({ task: "is-prime", measurement: "tests", metric, metricHash: `${hash}-${metric}`, measurementHash: "m".repeat(64), stat: "rate" as const, scoreSource: "<default score>" }));
@@ -252,12 +258,12 @@ for (const [name, kind, create] of stores) {
 
     test("a harness's collectors version is the highest seen: a run recorded with a lower one doesn't lower it", async () => {
       const store = await create();
-      await store.recordContainerRun(richRuns.remeasured);
+      await store.recordContainerRun(atVersion2);
       const lower: ContainerRunRecord = { ...richRuns.plain, result: { tests: { ...richRuns.plain.result.tests!, collectorsVersion: 1 } } };
       await store.recordContainerRun(lower);
 
       expect((await store.comparisonOf("is-prime")).collectorsVersions).toEqual({ alpha: 2 });
-      expect((await store.containerRunsOf(EXECUTION_ID))[0]).toEqual(lower);
+      expect(await store.containerRunsOf(EXECUTION_ID)).toEqual([lower, atVersion2]);
     });
 
     test("scores of a run not recorded are ignored", async () => {

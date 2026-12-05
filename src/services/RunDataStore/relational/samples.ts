@@ -74,8 +74,7 @@ export const richRuns = {
   remeasured: {
     ...plain,
     iteration: 2,
-    // Its latest pass read its harness's collectors at version 2.
-    result: { tests: { ...measure(3, "2026-11-03T00:00:00.000Z"), collectorsVersion: 2 }, todos: { ...measure(0, "2026-11-03T00:00:00.000Z"), collectorsVersion: 2 } },
+    result: { tests: measure(3, "2026-11-03T00:00:00.000Z"), todos: measure(0, "2026-11-03T00:00:00.000Z") },
     earlierResults: [{ tests: measure(1, "2026-11-01T00:00:00.000Z") }, { tests: measure(2, "2026-11-02T00:00:00.000Z") }],
   },
   timedOut: {
