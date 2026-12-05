@@ -77,7 +77,7 @@ async function project(repository: string, deleteCommand?: string[]): Promise<Pr
     `import { declareConfig, sqliteStore } from "thunderjar";\n\nexport default declareConfig({\n  imageStore: ${store},\n  runDataStore: sqliteStore({ path: "./.thunderjar/.data/runs.sqlite" }),\n});\n`,
   );
   const db = new Database(`${copy.dir}/.thunderjar/.data/runs.sqlite`, { strict: true });
-  db.query("UPDATE container_runs SET record = json_set(record, '$.postrunImage', $repository || ':postrun-' || permutation || '-' || iteration) WHERE execution_id = $id").run({
+  db.query("UPDATE container_runs_v2 SET postrun_image = $repository || ':postrun-' || permutation || '-' || iteration WHERE execution_id = $id").run({
     repository,
     id: TWO_HARNESSES,
   });
