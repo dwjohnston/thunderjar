@@ -271,6 +271,23 @@ for (const [name, kind, create] of stores) {
         ]);
         db.close();
       });
+
+      test("a bare definition is added, but never replaces a full one", async () => {
+        const file = sqliteFile();
+        const store = relationalSqliteStore(file);
+        await store.recordExecution(richExecutions[0]!);
+        const full = scoring([]).measurements[0]!;
+        const { config: _config, ...bare } = full;
+        await store.recordScores({ ...scoring([]), measurements: [full] });
+        await store.recordScores({ ...scoring([]), measurements: [bare, { ...bare, measurementHash: "old" }] });
+
+        const db = new Database(file, { readonly: true });
+        expect(db.query("SELECT measurement_hash, config FROM measurement_definitions ORDER BY measurement_hash").all()).toEqual([
+          { measurement_hash: "m".repeat(64), config: '{"command":"bun test"}' },
+          { measurement_hash: "old", config: null },
+        ]);
+        db.close();
+      });
     }
   });
 }

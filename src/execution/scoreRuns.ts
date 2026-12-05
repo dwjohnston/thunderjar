@@ -15,7 +15,7 @@
 // if it has a measure of every measurement, by the measurement as it is now: else its data needs a
 // container, a remeasure, not a rescore.
 import type { Measurement } from "../config/measurements.ts";
-import type { ContainerRunRecord, MetricValue, RunScores, Scoring } from "../services/RunDataStore/RunDataStore.ts";
+import type { ContainerRunRecord, MeasurementDefinition, MetricValue, RunScores, Scoring } from "../services/RunDataStore/RunDataStore.ts";
 import { containerRunId } from "./containerRunId.ts";
 import { completeMetricsHash, metricHashes, scoreSource } from "./metricHash.ts";
 import { scoreOf } from "./scoreOf.ts";
@@ -49,7 +49,23 @@ function unscorable(run: ContainerRunRecord, measurements: Measurement[]): strin
   return undefined;
 }
 
-export function scoreRuns({ task, description, measurements, runs, scoredAt }: ScoreRunsInput): { scoring: Scoring; unscored: Unscored[] } {
+/**
+ * Bare definitions, hash and instrument only, of the measures of `unscored` runs taken by a
+ * measurement edited since, or gone: the store keeps a row for every measurement hash it's seen.
+ */
+function bareDefinitions(task: string, measurements: Measurement[], unscored: Unscored[]): MeasurementDefinition[] {
+  const current = new Set(measurements.map((m) => `${m.name}\0${m.contentHash}`));
+  const bare = new Map<string, MeasurementDefinition>();
+  for (const { run } of unscored) {
+    for (const [measurement, { contentHash, instrument }] of Object.entries(run.result)) {
+      const key = `${measurement}\0${contentHash}`;
+      if (!current.has(key)) bare.set(key, { task, measurement, measurementHash: contentHash, instrument });
+    }
+  }
+  return [...bare.values()];
+}
+
+export function scoreRuns({ task, description, measurements, runs, scoredAt }: ScoreRunsInput): { scoring: Scoring; unscored: Unscored[]; metricsHash: string } {
   const hashes = measurements.map((m) => ({ measurement: m.name, metrics: metricHashes(m.contentHash, m.declaration.metrics) }));
   const metricsHash = completeMetricsHash(hashes);
 
@@ -80,7 +96,10 @@ export function scoreRuns({ task, description, measurements, runs, scoredAt }: S
     scoring: {
       task,
       ...(description === undefined ? {} : { description }),
-      measurements: measurements.map((m) => ({ task, measurement: m.name, measurementHash: m.contentHash, instrument: m.declaration.instrument, config: m.declaration.config })),
+      measurements: [
+        ...measurements.map((m): MeasurementDefinition => ({ task, measurement: m.name, measurementHash: m.contentHash, instrument: m.declaration.instrument, config: m.declaration.config })),
+        ...bareDefinitions(task, measurements, unscored),
+      ],
       metrics: measurements.flatMap((m, index) =>
         Object.entries(m.declaration.metrics).map(([metric, declared]) => ({
           task,
@@ -96,5 +115,6 @@ export function scoreRuns({ task, description, measurements, runs, scoredAt }: S
       runs: scored,
     },
     unscored,
+    metricsHash,
   };
 }

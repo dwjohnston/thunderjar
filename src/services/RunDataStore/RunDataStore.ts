@@ -249,8 +249,12 @@ export async function pageOf(
   return { items, total: matching.length };
 }
 
-/** A measurement as defined when its runs were scored: by task, name and measurement hash. */
-export type MeasurementDefinition = { task: string; measurement: string; measurementHash: string; instrument: string; config: unknown };
+/**
+ * A measurement as defined when its runs were scored: by task, name and measurement hash. One with
+ * no `config` is bare: of a measure taken by a measurement edited since, known by its hash and
+ * instrument only. A bare definition never replaces a full one.
+ */
+export type MeasurementDefinition = { task: string; measurement: string; measurementHash: string; instrument: string; config?: unknown };
 
 /** A metric as defined when its runs were scored: by task, measurement and metric hash. */
 export type MetricDefinition = {

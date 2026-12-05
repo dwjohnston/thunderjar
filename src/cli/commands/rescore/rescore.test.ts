@@ -95,6 +95,8 @@ describe("rescore", () => {
 
     const json = JSON.parse(stdout.slice(stdout.indexOf("{"))) as { rescored: unknown[]; notRescored: { executionId: string; run: string; reason: string }[] };
     expect(json.rescored).toEqual([]);
+    // The task's metrics hash as it is now, though no run has it.
+    expect((json as { metricsHash?: string }).metricsHash).toMatch(/^[0-9a-f]{64}$/);
     expect(json.notRescored).toHaveLength(44);
     expect(json.notRescored).toContainEqual({ executionId: "<ULID>", run: "1-1", reason: "tsIgnoreCount has changed since it was measured" });
   });

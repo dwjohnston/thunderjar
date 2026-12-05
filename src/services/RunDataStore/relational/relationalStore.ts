@@ -224,12 +224,11 @@ function operations(d: Dialect, summaries: string) {
     const current = scoring.runs.filter((r) => passes.get(r.containerRunId) === r.pass);
 
     await upsert(db, d, T.tasks, { task: scoring.task, description: scoring.description }, scoring.description === undefined);
-    await upsertMany(
-      db,
-      d,
-      T.measurementDefinitions,
-      scoring.measurements.map((m) => ({ task: m.task, measurement: m.measurement, measurement_hash: m.measurementHash, instrument: m.instrument, config: m.config })),
-    );
+    const [full, bare] = [scoring.measurements.filter((m) => "config" in m), scoring.measurements.filter((m) => !("config" in m))];
+    const definitionRow = (m: Scoring["measurements"][number]) => ({ task: m.task, measurement: m.measurement, measurement_hash: m.measurementHash, instrument: m.instrument, config: m.config });
+    await upsertMany(db, d, T.measurementDefinitions, full.map(definitionRow));
+    // A bare definition never replaces a full one.
+    await upsertMany(db, d, T.measurementDefinitions, bare.map(definitionRow), true);
     await upsertMany(
       db,
       d,

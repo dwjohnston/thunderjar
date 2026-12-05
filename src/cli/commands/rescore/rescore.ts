@@ -48,7 +48,7 @@ async function rescore(cwd: string, task: string, { dataDir, json = false }: Opt
   const runs = [];
   for (const execution of executions) runs.push(...(await store.containerRunsOf(execution.executionId)));
 
-  const { scoring, unscored } = scoreRuns({
+  const { scoring, unscored, metricsHash } = scoreRuns({
     task,
     ...(description === undefined ? {} : { description }),
     measurements,
@@ -62,7 +62,7 @@ async function rescore(cwd: string, task: string, { dataDir, json = false }: Opt
   const not = notRescored.length === 0 ? "" : `, not ${notRescored.length} (${reasons(notRescored)})`;
   print(`rescored ${plural(rescored.length, "run")}${not}`);
   if (notRescored.some(({ reason }) => reason !== "never measured")) print("Remeasure them with `thunderjar remeasure <test case | execution>`.");
-  if (json) printJson({ metricsHash: scoring.runs[0]?.metricsHash, rescored, notRescored });
+  if (json) printJson({ metricsHash, rescored, notRescored });
 }
 
 export function createRescoreCommand(): Command {

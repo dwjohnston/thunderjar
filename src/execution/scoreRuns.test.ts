@@ -125,4 +125,19 @@ describe(scoreRuns, () => {
       [3, "words wasn't measured"],
     ]);
   });
+
+  test("records a bare definition, hash and instrument only, of a measure taken by a measurement edited since", () => {
+    const { scoring } = scoreRuns({
+      task: "notes",
+      measurements: [words],
+      runs: [run({ words: measured("3", "old") }), run({ words: measured("3", "old") }, { iteration: 2 }), run({ gone: measured("3", "g") }, { iteration: 3 })],
+      scoredAt: SCORED_AT,
+    });
+
+    expect(scoring.measurements).toEqual([
+      { task: "notes", measurement: "words", measurementHash: words.contentHash, instrument: "shell", config: { command: "wc -w notes.txt" } },
+      { task: "notes", measurement: "words", measurementHash: "old", instrument: "shell" },
+      { task: "notes", measurement: "gone", measurementHash: "g", instrument: "shell" },
+    ]);
+  });
 });
