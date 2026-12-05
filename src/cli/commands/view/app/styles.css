@@ -205,3 +205,22 @@ tr.nested > td {
   font-weight: normal;
   white-space: pre-wrap;
 }
+/* A small label beside a run, e.g. that its postrun image was purged. */
+.badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 11px;
+  color: var(--muted);
+}
+/* A run outside the group of metrics shown: its metrics are blank, its costs and timings shown. */
+tr.outdated td.measure {
+  color: var(--muted);
+  font-style: italic;
+}
+/* Measured with older collectors than its harness's latest. */
+.older-collectors {
+  color: var(--partial);
+}

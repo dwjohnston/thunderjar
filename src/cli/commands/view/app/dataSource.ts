@@ -120,7 +120,7 @@ export function supabaseDataSource({ url, anonKey, schema }: SupabaseConfig): Vi
     const description = tasks[0]?.description;
     return {
       task,
-      ...(description == null ? {} : { description }),
+      ...(description === null || description === undefined ? {} : { description }),
       groups: sorted,
       ...(shown === undefined ? {} : { shown }),
       metrics: sortedMetrics(metrics),
@@ -176,7 +176,8 @@ export function supabaseDataSource({ url, anonKey, schema }: SupabaseConfig): Vi
     },
     async getTask(task) {
       const [found] = await rows<{ description: string | null }>("tasks", `select=description&task=eq.${encodeURIComponent(task)}`);
-      return { task, ...(found?.description == null ? {} : { description: found.description }) };
+      const description = found?.description ?? undefined;
+      return { task, ...(description === undefined ? {} : { description }) };
     },
   };
 }
