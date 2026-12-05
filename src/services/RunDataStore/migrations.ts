@@ -1,10 +1,12 @@
-// The Postgres store's schema, as an ordered list of migrations. `thunderjar db migrate` applies
-// the ones a database hasn't had, with an admin URL; the store itself only checks that its
-// database is up to date, so its own URL never needs the right to create or alter anything.
+// Both stores' schemas, as one ordered list of migrations, each with a Postgres step and a SQLite
+// step. `thunderjar db migrate` applies the ones a Postgres database hasn't had, with an admin URL;
+// the Postgres store itself only checks that its database is up to date, so its own URL never needs
+// the right to create or alter anything. The SQLite store applies them itself, when it first writes.
 //
 // Migrations only go forward. Never edit or remove one that has been released: a database that
 // has it applied won't run it again. Fix a mistake with a new migration.
 import { SQL, type TransactionSQL } from "bun";
+import type { Database } from "bun:sqlite";
 
 type Transaction = TransactionSQL;
 
@@ -15,6 +17,11 @@ export type Migration = {
   name: string;
   /** Applies it to the tables in `schema`, already quoted, inside a transaction. `name` is the schema's name unquoted. */
   up: (tx: Transaction, schema: string, name: string) => Promise<void>;
+  /**
+   * Applies it to a SQLite file, inside a transaction. Its tables have no `thunderjar_` prefix, and
+   * it has no viewer schema. Every migration in `migrations` has one; a test's may not.
+   */
+  sqlite?: (db: Database) => void;
 };
 
 /** `name` as a quoted SQL identifier. */
@@ -52,6 +59,8 @@ const migration2: Migration = {
     await tx.unsafe(`CREATE VIEW ${viewer}.execution_summaries AS SELECT execution_id, summary FROM ${schema}.thunderjar_execution_summaries`);
     await tx.unsafe(`CREATE VIEW ${viewer}.container_runs AS SELECT execution_id, permutation, iteration, record FROM ${schema}.thunderjar_container_runs`);
   },
+  // IF NOT EXISTS: files written before SQLite had migrations already have it.
+  sqlite: (db) => db.run("CREATE TABLE IF NOT EXISTS execution_summaries (execution_id TEXT PRIMARY KEY, saved TEXT NOT NULL)"),
 };
 
 export const migrations: readonly Migration[] = [
@@ -66,6 +75,17 @@ export const migrations: readonly Migration[] = [
         permutation INTEGER NOT NULL,
         iteration INTEGER NOT NULL,
         record JSONB NOT NULL,
+        PRIMARY KEY (execution_id, permutation, iteration)
+      )`);
+    },
+    // IF NOT EXISTS: files written before SQLite had migrations already have these tables.
+    sqlite: (db) => {
+      db.run("CREATE TABLE IF NOT EXISTS executions (execution_id TEXT PRIMARY KEY, record TEXT NOT NULL)");
+      db.run(`CREATE TABLE IF NOT EXISTS container_runs (
+        execution_id TEXT NOT NULL,
+        permutation INTEGER NOT NULL,
+        iteration INTEGER NOT NULL,
+        record TEXT NOT NULL,
         PRIMARY KEY (execution_id, permutation, iteration)
       )`);
     },
@@ -116,5 +136,29 @@ export async function migratePostgres(url: string, schema: string, list: readonl
     }
   } finally {
     await sql.close();
+  }
+}
+
+/**
+ * Brings the SQLite file `db` up to the latest migration of `list`. Each migration is applied in its
+ * own transaction with its record in MIGRATIONS_TABLE, so a failure leaves the file at the last one
+ * that worked, and throws. Safe to run again.
+ */
+export function migrateSqlite(db: Database, list: readonly Migration[] = migrations): MigrateResult {
+  db.run(`CREATE TABLE IF NOT EXISTS ${MIGRATIONS_TABLE} (id INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
+  const current = () => (db.query(`SELECT coalesce(max(id), 0) AS version FROM ${MIGRATIONS_TABLE}`).get() as { version: number }).version;
+  const record = db.query(`INSERT INTO ${MIGRATIONS_TABLE} (id, name) VALUES (?, ?)`);
+  const applied: Migration[] = [];
+  for (;;) {
+    const version = current();
+    const migration = list.find((m) => m.id === version + 1);
+    if (migration === undefined) return { applied, version };
+    if (migration.sqlite === undefined) throw new Error(`Migration ${migration.id}, ${migration.name}, has no SQLite step.`);
+    const step = migration.sqlite;
+    db.transaction(() => {
+      step(db);
+      record.run(migration.id, migration.name);
+    })();
+    applied.push(migration);
   }
 }

@@ -88,6 +88,8 @@ export async function runManifest(manifest: Manifest, config: TestCaseConfig, de
       },
       recordSummary: (executionId, saved) => runStore.recordSummary(executionId, saved),
       listExecutions: () => runStore.listExecutions(),
+      getExecution: (executionId) => runStore.getExecution(executionId),
+      executionsPage: (query) => runStore.executionsPage(query),
       containerRunsOf: (executionId) => runStore.containerRunsOf(executionId),
       markPostrunsPurged: (executionId, purge, runs) => runStore.markPostrunsPurged(executionId, purge, runs),
       check: () => runStore.check(),

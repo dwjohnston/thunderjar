@@ -3,7 +3,10 @@
 import {
   type ContainerRunRecord,
   type ExecutionRecord,
+  type ExecutionsPage,
+  type ExecutionsPageQuery,
   markedRuns,
+  pageOf,
   type RunDataStore,
   type RunDataStoreError,
   type SavedSummary,
@@ -54,6 +57,16 @@ export class FakeRunDataStore implements RunDataStore {
     this.throwIfFailing();
     // ULIDs sort by time.
     return [...this.executions.values()].sort((a, b) => (a.executionId < b.executionId ? 1 : a.executionId > b.executionId ? -1 : 0)).map(copy);
+  }
+
+  async getExecution(executionId: string): Promise<ExecutionRecord | undefined> {
+    this.throwIfFailing();
+    const record = this.executions.get(executionId);
+    return record === undefined ? undefined : copy(record);
+  }
+
+  async executionsPage(query: ExecutionsPageQuery): Promise<ExecutionsPage> {
+    return pageOf(await this.listExecutions(), query, (id) => this.containerRunsOf(id));
   }
 
   async containerRunsOf(executionId: string): Promise<ContainerRunRecord[]> {

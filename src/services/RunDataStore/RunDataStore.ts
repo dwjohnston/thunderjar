@@ -6,7 +6,8 @@
 //   postgresStore  a shared Postgres database, by `Bun.sql`, so CI and developers see the same runs;
 //                  its tables are created and updated by `db migrate` (migrations.ts), never on first use
 //
-// Both have the same two tables (Postgres's prefixed `thunderjar_`):
+// Both have the same tables (Postgres's prefixed `thunderjar_`), made by one list of migrations
+// (migrations.ts): SQLite's applied by the store as it first writes, Postgres's by `db migrate`:
 //
 //   executions      (execution_id PRIMARY KEY, record)                      its ExecutionRecord
 //   container_runs  (execution_id, permutation, iteration PRIMARY KEY, record)  a ContainerRunRecord each
@@ -20,10 +21,10 @@ import { Database } from "bun:sqlite";
 import type { Reply, Resolved, TokenCosts } from "../../api/declarations.ts";
 import type { Overrides } from "../../config/overrides.ts";
 import type { Axis } from "../../config/permutations.ts";
-import type { RunTotals } from "../../cli/format.ts";
 import type { ExecutionSummary } from "../../execution/executionSummary.ts";
 import { moduleLogger } from "../../log/logger.ts";
-import { LATEST_VERSION, MIGRATIONS_TABLE, migratePostgres } from "./migrations.ts";
+import { runTotals, type RunTotals } from "../../cli/format.ts";
+import { LATEST_VERSION, MIGRATIONS_TABLE, migratePostgres, migrateSqlite } from "./migrations.ts";
 
 const log = moduleLogger("store");
 
@@ -222,6 +223,28 @@ export type FoundSecret = { name: string; files: number; paths: string[] };
  */
 export type SavedSummary = { summary: ExecutionSummary; totals: RunTotals };
 
+/** Which page of executions to read: `limit` of them from `offset`, newest first, of `task` only if given. */
+export type ExecutionsPageQuery = { offset: number; limit: number; task?: string };
+
+/** An execution with the totals of its container runs. */
+export type ExecutionWithTotals = ExecutionRecord & { totals: RunTotals };
+
+/** A page of executions, and how many match the query in all. */
+export type ExecutionsPage = { items: ExecutionWithTotals[]; total: number };
+
+/** `executions`, already newest first, paged by `query`, with `runsOf` read only for the page's. */
+export async function pageOf(
+  executions: ExecutionRecord[],
+  query: ExecutionsPageQuery,
+  runsOf: (executionId: string) => Promise<ContainerRunRecord[]>,
+): Promise<ExecutionsPage> {
+  const matching = query.task === undefined ? executions : executions.filter((e) => e.task === query.task);
+  const items = await Promise.all(
+    matching.slice(query.offset, query.offset + query.limit).map(async (e) => ({ ...e, totals: runTotals(await runsOf(e.executionId)) })),
+  );
+  return { items, total: matching.length };
+}
+
 export interface RunDataStore {
   /** Records `record`, replacing any recorded for the same execution. */
   recordExecution(record: ExecutionRecord): Promise<void>;
@@ -231,6 +254,10 @@ export interface RunDataStore {
   recordSummary(executionId: string, saved: SavedSummary): Promise<void>;
   /** Every execution recorded, newest first. */
   listExecutions(): Promise<ExecutionRecord[]>;
+  /** Execution `executionId`, or undefined if none is recorded. */
+  getExecution(executionId: string): Promise<ExecutionRecord | undefined>;
+  /** A page of executions, newest first, each with its container runs' totals, and how many match. */
+  executionsPage(query: ExecutionsPageQuery): Promise<ExecutionsPage>;
   /** The container runs recorded for `executionId`, by permutation then iteration. Empty if none. */
   containerRunsOf(executionId: string): Promise<ContainerRunRecord[]>;
   /**
@@ -260,23 +287,6 @@ export class RunDataStoreError extends Error {
   }
 }
 
-const SCHEMA = `
-  CREATE TABLE IF NOT EXISTS executions (
-    execution_id TEXT PRIMARY KEY,
-    record TEXT NOT NULL
-  );
-  CREATE TABLE IF NOT EXISTS container_runs (
-    execution_id TEXT NOT NULL,
-    permutation INTEGER NOT NULL,
-    iteration INTEGER NOT NULL,
-    record TEXT NOT NULL,
-    PRIMARY KEY (execution_id, permutation, iteration)
-  );
-  CREATE TABLE IF NOT EXISTS execution_summaries (
-    execution_id TEXT PRIMARY KEY,
-    saved TEXT NOT NULL
-  );
-`;
 
 /**
  * The SQLite store in the file at `path`. Reading a missing file is an empty store, and doesn't
@@ -297,7 +307,7 @@ export function sqliteStore(path: string): RunDataStore {
     await Bun.$`mkdir -p ${path.slice(0, path.lastIndexOf("/")) || "/"}`.quiet();
     try {
       const db = new Database(path, { create: true, strict: true });
-      db.exec(SCHEMA);
+      migrateSqlite(db);
       writer = db;
       return db;
     } catch (error) {
@@ -352,6 +362,13 @@ export function sqliteStore(path: string): RunDataStore {
       // ULIDs sort by time.
       const rows = await read<{ execution_id: string; record: string }>("SELECT execution_id, record FROM executions ORDER BY execution_id DESC");
       return rows.map((row) => parse<ExecutionRecord>(`execution ${row.execution_id}`, row.record));
+    },
+    async getExecution(executionId) {
+      const [row] = await read<{ record: string }>("SELECT record FROM executions WHERE execution_id = $id", { id: executionId });
+      return row === undefined ? undefined : parse<ExecutionRecord>(`execution ${executionId}`, row.record);
+    },
+    async executionsPage(query) {
+      return pageOf(await this.listExecutions(), query, (id) => this.containerRunsOf(id));
     },
     async containerRunsOf(executionId) {
       const rows = await read<{ permutation: number; iteration: number; record: string }>(
@@ -479,6 +496,13 @@ export function postgresStore(url: string, label: string, { schema, adminUrlEnv 
       const rows = await run(() => sql`SELECT record FROM ${sql(executions)} ORDER BY execution_id DESC`);
       return (rows as { record: ExecutionRecord }[]).map((row) => row.record);
     },
+    async getExecution(executionId) {
+      const [row] = (await run(() => sql`SELECT record FROM ${sql(executions)} WHERE execution_id = ${executionId}`)) as { record: ExecutionRecord }[];
+      return row?.record;
+    },
+    async executionsPage(query) {
+      return pageOf(await this.listExecutions(), query, (id) => this.containerRunsOf(id));
+    },
     async containerRunsOf(executionId) {
       const rows = await run(
         () => sql`SELECT record FROM ${sql(containerRuns)} WHERE execution_id = ${executionId} ORDER BY permutation, iteration`,
@@ -520,6 +544,8 @@ export function lazyRunDataStore(open: () => Promise<RunDataStore>): RunDataStor
     recordContainerRun: async (record) => (await store()).recordContainerRun(record),
     recordSummary: async (executionId, saved) => (await store()).recordSummary(executionId, saved),
     listExecutions: async () => (await store()).listExecutions(),
+    getExecution: async (executionId) => (await store()).getExecution(executionId),
+    executionsPage: async (query) => (await store()).executionsPage(query),
     containerRunsOf: async (executionId) => (await store()).containerRunsOf(executionId),
     markPostrunsPurged: async (executionId, purge, runs) => (await store()).markPostrunsPurged(executionId, purge, runs),
     check: async () => (await store()).check(),
