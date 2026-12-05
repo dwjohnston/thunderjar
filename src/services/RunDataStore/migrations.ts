@@ -149,16 +149,16 @@ export function migrateSqlite(db: Database, list: readonly Migration[] = migrati
   const current = () => (db.query(`SELECT coalesce(max(id), 0) AS version FROM ${MIGRATIONS_TABLE}`).get() as { version: number }).version;
   const record = db.query(`INSERT INTO ${MIGRATIONS_TABLE} (id, name) VALUES (?, ?)`);
   const applied: Migration[] = [];
-  for (;;) {
-    const version = current();
-    const migration = list.find((m) => m.id === version + 1);
-    if (migration === undefined) return { applied, version };
+  // IMMEDIATE takes the write lock before reading the version, so two processes opening one file
+  // at once can't both apply the same migration.
+  const step = db.transaction((): Migration | undefined => {
+    const migration = list.find((m) => m.id === current() + 1);
+    if (migration === undefined) return undefined;
     if (migration.sqlite === undefined) throw new Error(`Migration ${migration.id}, ${migration.name}, has no SQLite step.`);
-    const step = migration.sqlite;
-    db.transaction(() => {
-      step(db);
-      record.run(migration.id, migration.name);
-    })();
-    applied.push(migration);
-  }
+    migration.sqlite(db);
+    record.run(migration.id, migration.name);
+    return migration;
+  });
+  for (let migration = step.immediate(); migration !== undefined; migration = step.immediate()) applied.push(migration);
+  return { applied, version: current() };
 }

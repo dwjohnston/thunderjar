@@ -1,6 +1,7 @@
 // The migration runner against a SQLite file: the same list of migrations Postgres has.
 import { describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
+import { TMP_DIR } from "../../testing/cli.ts";
 import { LATEST_VERSION, type Migration, migrateSqlite, migrations } from "./migrations.ts";
 
 const notes: Migration = { id: 1, name: "notes", up: async () => {}, sqlite: (db) => db.run("CREATE TABLE notes (id INTEGER PRIMARY KEY)") };
@@ -58,5 +59,17 @@ describe(migrateSqlite, () => {
     expect(migrateSqlite(db).version).toBe(LATEST_VERSION);
     expect(db.query("SELECT execution_id FROM executions").all()).toEqual([{ execution_id: "01A" }]);
     expect(db.query("SELECT count(*) AS n FROM container_runs").get()).toEqual({ n: 0 });
+  });
+});
+
+describe("migrateSqlite on one file from two connections", () => {
+  test("the second finds the file already migrated", () => {
+    const path = `${TMP_DIR}/migrate-${crypto.randomUUID()}.sqlite`;
+    const first = new Database(path, { create: true });
+    const second = new Database(path);
+
+    migrateSqlite(first, [notes, titles]);
+
+    expect(migrateSqlite(second, [notes, titles])).toEqual({ applied: [], version: 2 });
   });
 });
