@@ -1,6 +1,7 @@
 import { Option } from "commander";
 import { ConfigError, FOLDER, findThunderjarRoot } from "../config/loader.ts";
 import { loadProjectConfig } from "../config/projectConfig.ts";
+import { print } from "./output.ts";
 import { postgresStore, type RunDataStore, sqliteStore, storeFileIn } from "../store/runDataStore.ts";
 
 /** `--data-dir <dir>`: the folder holding the run data store, `runs.sqlite`, instead of the config's `runDataStore`. */
@@ -22,6 +23,10 @@ export function resolvePath(cwd: string, path: string): string {
 /** An open run data store, and where it is: an absolute file path, or a description of a database. */
 export type OpenStore = { store: RunDataStore; where: string };
 
+/** A SQLite store at `path` that says, in one line, when it deletes an old store's file. */
+const sqliteAt = (path: string) =>
+  sqliteStore(path, { onDeleted: (deleted) => print(`Deleted the run data store at ${deleted}: it was written by an older thunderjar, in a format this one doesn't read.`) });
+
 /**
  * The run data store: the SQLite file `runs.sqlite` in `dataDir`, resolved against `cwd`, or else
  * the config's `runDataStore`: a SQLite path resolved against the project folder holding `root`,
@@ -36,7 +41,7 @@ export async function openStore(
 ): Promise<OpenStore> {
   if (dataDir !== undefined) {
     const where = storeFileIn(resolvePath(cwd, dataDir));
-    return { store: sqliteStore(where), where };
+    return { store: sqliteAt(where), where };
   }
   const thunderjarRoot = root ?? (await findThunderjarRoot(cwd));
   const { runDataStore } = await loadProjectConfig(thunderjarRoot);
@@ -51,7 +56,7 @@ export async function openStore(
     return { store: postgresStore(url, where, { schema: runDataStore.schema, adminUrlEnv: runDataStore.adminUrlEnv }), where };
   }
   const where = resolvePath(resolvePath(thunderjarRoot, ".."), runDataStore.path);
-  return { store: sqliteStore(where), where };
+  return { store: sqliteAt(where), where };
 }
 
 /** `path`, an absolute path, relative to `cwd` if it's inside it. */

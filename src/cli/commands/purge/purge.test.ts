@@ -241,7 +241,7 @@ describe("purging from an image store, a fake registry", () => {
     const repository = `${host}/acme/images`;
     const copy = await project(`{ repository: ${JSON.stringify(repository)}${deleteCommand ? `, deleteCommand: ${JSON.stringify(deleteCommand)}` : ""} }`);
     const db = new Database(`${copy.dir}/.thunderjar/.data/runs.sqlite`, { strict: true });
-    db.query("UPDATE container_runs SET record = json_set(record, '$.postrunImage', $repository || ':postrun-' || permutation || '-' || iteration) WHERE execution_id = $id").run({
+    db.query("UPDATE container_runs_v2 SET postrun_image = $repository || ':postrun-' || permutation || '-' || iteration WHERE execution_id = $id").run({
       repository,
       id: TWO_HARNESSES,
     });

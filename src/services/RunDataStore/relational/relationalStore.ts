@@ -1,6 +1,6 @@
-// The run data store over the relational tables (tables.ts), behind the same RunDataStore
-// interface as the record stores: one for a SQLite file, one for Postgres. Not used yet: the
-// config's `runDataStore` still opens the record stores.
+// The run data store over the relational tables (tables.ts), behind the RunDataStore interface:
+// one for a SQLite file, one for Postgres. RunDataStore.ts exports them as sqliteStore and
+// postgresStore. Migration 4 copies the record tables' records in, by backfillPostgres.
 //
 // A record is split into rows (rows.ts) as it's written, and put back together as it's read.
 // Every write is an upsert, in one transaction: rows are never deleted, as the shared database's
@@ -9,9 +9,10 @@
 import { SQL, type TransactionSQL } from "bun";
 import { Database } from "bun:sqlite";
 import { runTotals } from "../../../cli/format.ts";
-import { migrateSqlite } from "../migrations.ts";
+import { MIGRATIONS_TABLE, migrateSqlite } from "../migrations.ts";
 import {
   type ContainerRunRecord,
+  type ExecutionRecord,
   markedRuns,
   postgresRunner,
   type PostgresStoreOptions,
@@ -20,7 +21,7 @@ import {
 } from "../RunDataStore.ts";
 import {
   type ContainerRunRow,
-  containerRunFromRows,
+  containerRunsFromTables,
   containerRunRows,
   type ExecutionRow,
   executionFromRow,
@@ -33,7 +34,7 @@ import {
 } from "./rows.ts";
 import * as T from "./tables.ts";
 
-type Row = Record<string, unknown>;
+type Row = T.Row;
 
 /** What the store needs of a database: its dialect's statements, run with `?` placeholders. */
 type Db = {
@@ -59,20 +60,6 @@ const selectFrom = (d: Dialect, table: T.Table) => `SELECT ${Object.keys(table.c
 const encode = (table: T.Table, column: string, value: unknown) =>
   T.typeOf(table, column) === "json" ? (value === undefined ? null : JSON.stringify(value)) : value === undefined ? null : value;
 
-/** A row as it's read: JSON parsed, SQL's NULL in JSON undefined, and Postgres's BIGINTs numbers. */
-export function decode(table: T.Table, row: Row): Row {
-  return Object.fromEntries(
-    Object.entries(row).map(([column, value]) => {
-      // A column of no table, e.g. a count, as it came.
-      if (!(column in table.columns)) return [column, value];
-      const type = T.typeOf(table, column);
-      if (type === "json") return [column, value === null ? undefined : JSON.parse(value as string)];
-      if ((type === "bigint" || type === "real") && value !== null) return [column, Number(value)];
-      return [column, value];
-    }),
-  );
-}
-
 /**
  * Inserts `row` into `table`, or, if its primary key is taken, updates the rest of its columns,
  * or leaves it as it was if `keep`.
@@ -88,6 +75,79 @@ async function upsert(db: Db, d: Dialect, table: T.Table, row: Row, keep = false
   );
 }
 
+/** The largest number of rows upsertMany puts in one statement. */
+const ROWS_PER_STATEMENT = 500;
+
+/**
+ * Upserts `rows` into `table` as upsert does, many to a statement: of rows with one primary key,
+ * the last.
+ */
+async function upsertMany(db: Db, d: Dialect, table: T.Table, rows: Row[], keep = false): Promise<void> {
+  const byKey = new Map(rows.map((row) => [JSON.stringify(table.primaryKey.map((c) => row[c])), row]));
+  const unique = [...byKey.values()];
+  const columns = Object.keys(table.columns);
+  const rest = columns.filter((c) => !table.primaryKey.includes(c));
+  const onConflict = keep || rest.length === 0 ? "DO NOTHING" : `DO UPDATE SET ${rest.map((c) => `${c} = excluded.${c}`).join(", ")}`;
+  const tuple = `(${columns.map((c) => (d.dialect === "postgres" && T.typeOf(table, c) === "json" ? "?::text::jsonb" : "?")).join(", ")})`;
+  for (let start = 0; start < unique.length; start += ROWS_PER_STATEMENT) {
+    const chunk = unique.slice(start, start + ROWS_PER_STATEMENT);
+    await db.run(
+      `INSERT INTO ${name(d, table)} (${columns.join(", ")}) VALUES ${chunk.map(() => tuple).join(", ")} ON CONFLICT (${table.primaryKey.join(", ")}) ${onConflict}`,
+      chunk.flatMap((row) => columns.map((c) => encode(table, c, row[c]))),
+    );
+  }
+}
+
+/**
+ * Writes `executions` and `runs`, records as the record tables held them, into the relational
+ * tables, as recording each would, but many rows to a statement. Throws if two runs would have
+ * one container run ID, which runs of two permutations with one hash would: one would be lost.
+ */
+async function copyRecords(db: Db, d: Dialect, executions: ExecutionRecord[], runs: ContainerRunRecord[]): Promise<void> {
+  const split = runs.map(containerRunRows);
+  const seen = new Map<string, ContainerRunRecord>();
+  for (const [index, rows] of split.entries()) {
+    const other = seen.get(rows.run.container_run_id);
+    const run = runs[index]!;
+    if (other !== undefined) {
+      throw new Error(
+        `Container runs ${other.executionId} ${other.permutation}-${other.iteration} and ${run.permutation}-${run.iteration} have one ID, ${rows.run.container_run_id}: their permutations have one hash. Nothing was copied.`,
+      );
+    }
+    seen.set(rows.run.container_run_id, run);
+  }
+  const tasks = [...new Set([...executions.map((e) => e.task), ...runs.map((r) => r.task)])];
+  await upsertMany(db, d, T.tasks, tasks.map((task) => ({ task })), true);
+  await upsertMany(db, d, T.harnesses, [...new Set(runs.map((r) => r.harnessModel.harness))].map((harness) => ({ harness })), true);
+  await upsertMany(db, d, T.executions, executions.map(executionRow));
+  await upsertMany(db, d, T.permutations, split.map((rows) => rows.permutation));
+  await upsertMany(db, d, T.permutationParameters, split.flatMap((rows) => rows.parameters));
+  await upsertMany(db, d, T.containerRuns, split.map((rows) => rows.run));
+  await upsertMany(db, d, T.turns, split.flatMap((rows) => rows.turns));
+  await upsertMany(db, d, T.tokenCosts, split.flatMap((rows) => rows.tokenCosts));
+  await upsertMany(db, d, T.measures, split.flatMap((rows) => rows.measures));
+}
+
+/**
+ * Copies every record in the record tables of `schema`, already quoted, into its relational
+ * tables: migration 4's backfill. Each `result` becomes a run's latest pass, each of its
+ * `earlierResults` a lower one. Returns how many it copied.
+ */
+export async function backfillPostgres(tx: TransactionSQL, schema: string): Promise<{ executions: number; containerRuns: number }> {
+  const d: Dialect = { dialect: "postgres", schema };
+  const executions = (await tx.unsafe(`SELECT record FROM ${schema}.thunderjar_executions ORDER BY execution_id`)) as { record: ExecutionRecord }[];
+  const runs = (await tx.unsafe(`SELECT record FROM ${schema}.thunderjar_container_runs ORDER BY execution_id, permutation, iteration`)) as {
+    record: ContainerRunRecord;
+  }[];
+  await copyRecords(
+    postgresDb(tx),
+    d,
+    executions.map((row) => row.record),
+    runs.map((row) => row.record),
+  );
+  return { executions: executions.length, containerRuns: runs.length };
+}
+
 /** The store's reads and writes, over `db`, the same for either dialect. */
 function operations(d: Dialect, summaries: string) {
   const runsOf = async (db: Db, executionId: string): Promise<ContainerRunRecord[]> => {
@@ -101,17 +161,7 @@ function operations(d: Dialect, summaries: string) {
       (await db.all(T.tokenCosts, `${selectFrom(d, T.tokenCosts)} ${ofRuns}`, [executionId])) as TokenCostRow[],
       (await db.all(T.measures, `${selectFrom(d, T.measures)} ${ofRuns}`, [executionId])) as MeasureRow[],
     ];
-    return runs.map((run) => {
-      const ofRun = <R extends { container_run_id: string }>(rows: R[]) => rows.filter((row) => row.container_run_id === run.container_run_id);
-      return containerRunFromRows({
-        run,
-        permutation: permutations.find((p) => p.permutation === run.permutation)!,
-        parameters: parameters.filter((p) => p.permutation === run.permutation),
-        turns: ofRun(turns),
-        tokenCosts: ofRun(tokenCosts),
-        measures: ofRun(measures),
-      });
-    });
+    return containerRunsFromTables({ runs, permutations, parameters, turns, tokenCosts, measures });
   };
 
   const writeRun = async (db: Db, record: ContainerRunRecord) => {
@@ -177,17 +227,56 @@ function operations(d: Dialect, summaries: string) {
 
 /** `db` as a Db. bun:sqlite is synchronous, so each call is done when it returns. */
 const sqliteDb = (db: Database): Db => ({
-  all: async (table, query, params) => (db.query(query).all(...(params as never[])) as Row[]).map((row) => decode(table, row)),
+  all: async (table, query, params) => (db.query(query).all(...(params as never[])) as Row[]).map((row) => T.decode(table, row)),
   run: async (query, params) => void db.query(query).run(...(params as never[])),
 });
 
+/** The version from which a SQLite file is in the relational format: older ones are deleted. */
+export const SQLITE_RELATIONAL_VERSION = 4;
+
+/**
+ * Whether the file at `path` is a store written before SQLITE_RELATIONAL_VERSION: it has the record
+ * tables, or a record of migrations, but not that version. False for a file that isn't SQLite, or
+ * has no tables, so it's left to fail as not a store.
+ */
+function isOldStore(path: string): boolean {
+  let db: Database | undefined;
+  try {
+    db = new Database(path, { readonly: true });
+    const tables = (db.query("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((t) => t.name);
+    if (tables.includes(MIGRATIONS_TABLE)) {
+      const { version } = db.query(`SELECT coalesce(max(id), 0) AS version FROM ${MIGRATIONS_TABLE}`).get() as { version: number };
+      return version < SQLITE_RELATIONAL_VERSION;
+    }
+    return tables.includes("executions") || tables.includes("container_runs");
+  } catch {
+    return false;
+  } finally {
+    db?.close();
+  }
+}
+
+export type SqliteStoreOptions = {
+  /** Told the path of an old store's file once it has deleted it. */
+  onDeleted?: (path: string) => void;
+};
+
 /**
  * The relational store in the SQLite file at `path`. Reading a missing file is an empty store, and
- * doesn't create it; the first write creates it, and its folder, and migrates it. Throws a
- * RunDataStoreError for a file that isn't a store.
+ * doesn't create it; the first write creates it, and its folder, and migrates it. A file written
+ * before the relational tables is deleted, on first use, and `onDeleted` told: local stores start
+ * clean. Throws a RunDataStoreError for a file that isn't a store.
  */
-export function relationalSqliteStore(path: string): RunDataStore {
+export function relationalSqliteStore(path: string, { onDeleted }: SqliteStoreOptions = {}): RunDataStore {
   const d: Dialect = { dialect: "sqlite" };
+  let checkedOld: Promise<void> | undefined;
+  /** Deletes the file, and SQLite's files beside it, if it's an old store. Once. */
+  const deleteOld = () =>
+    (checkedOld ??= (async () => {
+      if (!(await Bun.file(path).exists()) || !isOldStore(path)) return;
+      for (const file of [path, `${path}-wal`, `${path}-shm`, `${path}-journal`]) if (await Bun.file(file).exists()) await Bun.file(file).delete();
+      onDeleted?.(path);
+    })());
   const ops = operations(d, "execution_summaries");
   let writer: Database | undefined;
   // One transaction at a time on the one connection: calls that overlap wait their turn.
@@ -199,6 +288,7 @@ export function relationalSqliteStore(path: string): RunDataStore {
 
   const forWriting = async (): Promise<Database> => {
     if (writer) return writer;
+    await deleteOld();
     await Bun.$`mkdir -p ${path.slice(0, path.lastIndexOf("/")) || "/"}`.quiet();
     try {
       const db = new Database(path, { create: true });
@@ -230,6 +320,7 @@ export function relationalSqliteStore(path: string): RunDataStore {
 
   /** Runs `read` read-only, or gives `empty` if there's no file yet. Never writes the file. */
   const read = async <R>(read: (db: Db) => Promise<R>, empty: R): Promise<R> => {
+    await deleteOld();
     if (!writer && !(await Bun.file(path).exists())) return empty;
     let db: Database | undefined;
     try {
@@ -251,6 +342,7 @@ export function relationalSqliteStore(path: string): RunDataStore {
     executionsPage: (query) => read((db) => ops.executionsPage(db, query), { items: [], total: 0 }),
     containerRunsOf: (executionId) => read((db) => ops.runsOf(db, executionId), []),
     async markPostrunsPurged(executionId, purge, runs) {
+      await deleteOld();
       // No file is no runs to mark: don't create one.
       if (!writer && !(await Bun.file(path).exists())) return [];
       return write((db) => ops.markPurged(db, executionId, purge, runs));
@@ -269,7 +361,7 @@ const postgresDb = (sql: SQL | TransactionSQL): Db => {
     return query.replaceAll("?", () => `$${++n}`);
   };
   return {
-    all: async (table, query, params) => ((await sql.unsafe(numbered(query), params)) as Row[]).map((row) => decode(table, row)),
+    all: async (table, query, params) => ((await sql.unsafe(numbered(query), params)) as Row[]).map((row) => T.decode(table, row)),
     run: async (query, params) => void (await sql.unsafe(numbered(query), params)),
   };
 };

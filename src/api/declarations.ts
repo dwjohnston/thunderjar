@@ -908,7 +908,11 @@ export function declareTestCase<T extends TaskNames>(declaration: TestCaseDeclar
 
 export type SqliteStore = { kind: "sqlite"; path: string };
 
-/** A SQLite file: `path` is relative to the project folder, the one holding `.thunderjar/`, unless absolute. */
+/**
+ * A SQLite file: `path` is relative to the project folder, the one holding `.thunderjar/`, unless
+ * absolute. A file written by an older Thunderjar, in a format this one doesn't read, is deleted
+ * the first time a command uses it, saying so.
+ */
 export function sqliteStore(options: { path: string }): SqliteStore {
   return { kind: "sqlite", ...options };
 }

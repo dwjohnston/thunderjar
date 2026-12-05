@@ -56,6 +56,7 @@ runDataStore: sqliteStore({ path: "./.thunderjar/.data/runs.sqlite" }),
 
 - `path` is relative to the project folder, the one holding `.thunderjar/`, unless it's absolute.
 - The file and its folder are created on the first `run`.
+- A file written by a thunderjar before the relational tables is deleted the first time a command uses it, which prints one line saying so. Its runs aren't copied: local stores start clean.
 
 ✅ **Do** keep the file out of git. `init` gitignores `.thunderjar/.data/`.
 
@@ -75,7 +76,9 @@ runDataStore: postgresStore({ urlEnv: "THUNDERJAR_DB_URL", schema: "evals", admi
 
 - `urlEnv` names the variable holding the connection URL, e.g. `postgres://user:pass@host:5432/postgres`.
   - That URL needs only SELECT, INSERT and UPDATE on the tables.
-- The tables, `thunderjar_executions`, `thunderjar_container_runs` and `thunderjar_execution_summaries`, are in `schema`, by default `thunderjar`, with `thunderjar_migrations`, which records the schema's version. Migration 3 adds the relational tables that will replace them, e.g. `thunderjar_executions_v2` and `thunderjar_measures`; nothing uses them yet. The database can hold other schemas and tables.
+- The tables are in `schema`, by default `thunderjar`, with `thunderjar_migrations`, which records the schema's version. The database can hold other schemas and tables.
+  - Run data is in the relational tables, one per kind of thing, e.g. `thunderjar_executions_v2`, `thunderjar_container_runs_v2`, `thunderjar_turns` and `thunderjar_measures`, and summaries in `thunderjar_execution_summaries`.
+  - `thunderjar_executions` and `thunderjar_container_runs`, one JSON record per row, are read-only since migration 4, which copied their records into the relational tables. An older thunderjar can still read them, but can't write.
 - `thunderjar db migrate` creates the schema and the tables, or brings them up to date, with the URL in `adminUrlEnv`, by default `THUNDERJAR_DB_URL_ADMIN`. Running it again is harmless. `db setup` is another name for it.
   - Other commands never create or change them. If they're missing or out of date, they and `doctor` stop, saying to run `db migrate`.
   - After upgrading thunderjar, run `db migrate` again.
@@ -98,6 +101,7 @@ runDataStore: postgresStore({ urlEnv: "THUNDERJAR_DB_URL", schema: "evals", admi
 `thunderjar view --supabase` serves only the page. The browser reads the runs from Supabase's Data API, as the anon role, out of read-only views in the `<schema>_viewer` schema, e.g. `thunderjar_viewer`, which `db migrate` creates.
 
 - It needs `SUPABASE_URL` and `SUPABASE_ANON_KEY`, the project's URL and anon (publishable) key.
+- The views are the relational tables', e.g. `executions`, `container_runs`, `turns` and `measures`, so the page is put together from rows. A page built before migration 4 reads views that no longer exist: deploy the page again after `db migrate`.
 - An execution's page shows the summary saved after its latest container run, its measures scored as the task's measurements were then. `remeasure` saves a new one. Executions run before summaries were saved have none until remeasured.
 - Nobody can read the views until the user grants them, by hand, once:
 
@@ -107,6 +111,7 @@ runDataStore: postgresStore({ urlEnv: "THUNDERJAR_DB_URL", schema: "evals", admi
   ```
 
   Then add `thunderjar_viewer` to *Project Settings → Data API → Exposed schemas*.
+- Run the grant again after a `db migrate` that rebuilds the views, e.g. migration 4: a view that's replaced loses its grants.
 
 ✅ **Do** leave the grant to the user, and tell them what it exposes.
 

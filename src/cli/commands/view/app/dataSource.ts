@@ -1,7 +1,18 @@
 // Where the viewer's app gets its data. The app asks a ViewDataSource, never a URL, so the same app
 // can read from `thunderjar view`'s JSON API locally, or from elsewhere when it's deployed.
 import { createContext, useContext } from "react";
-import type { ContainerRunRecord, ExecutionRecord } from "../../../../store/runDataStore.ts";
+import {
+  type ContainerRunRow,
+  containerRunsFromTables,
+  executionFromRow,
+  type ExecutionRow,
+  type MeasureRow,
+  type ParameterRow,
+  type PermutationRow,
+  type TokenCostRow,
+  type TurnRow,
+} from "../../../../services/RunDataStore/relational/rows.ts";
+import * as T from "../../../../services/RunDataStore/relational/tables.ts";
 import type { RunTotals } from "../../../format.ts";
 import { countTasks } from "./tasks.ts";
 import type { ExecutionPage, ExecutionsQuery, ExecutionSummary, Page, TaskCount, TaskInfo } from "../view.ts";
@@ -41,47 +52,75 @@ export function apiDataSource(base = ""): ViewDataSource {
 /** Where a Supabase project's Data API is, and the viewer schema to read, as `view-config.json` gives it. */
 export type SupabaseConfig = { url: string; anonKey: string; schema: string };
 
+/** How many rows the Data API gives at most per request, by default: longer lists are read in pages of this. */
+export const SUPABASE_PAGE = 1000;
+
+/** The `select` of a view over `table`, its JSON columns as text, so JSON's null and SQL's NULL differ, as the store reads them. */
+const selectOf = (table: T.Table) =>
+  Object.keys(table.columns)
+    .map((c) => (T.typeOf(table, c) === "json" ? `${c}::text` : c))
+    .join(",");
+
 /**
  * Reads the read-only views in `schema` through the Supabase Data API at `url`, as the anon role.
- * The schema must be exposed, and granted to anon: see the tj-config skill.
+ * The schema must be exposed, and granted to anon: see the tj-config skill. The views are the
+ * relational tables' (migration 4), and an execution's container runs are put together from their
+ * rows as the store does.
  */
 export function supabaseDataSource({ url, anonKey, schema }: SupabaseConfig): ViewDataSource {
   /** The rows, and with `count`, how many match in all, from the Content-Range header, e.g. `0-24/310`. */
-  const counted = async <T>(view: string, query: string, count = false): Promise<{ rows: T[]; total?: number }> => {
+  const counted = async <R>(view: string, query: string, count = false): Promise<{ rows: R[]; total?: number }> => {
     const headers: Record<string, string> = { apikey: anonKey, Authorization: `Bearer ${anonKey}`, "Accept-Profile": schema };
     if (count) headers.Prefer = "count=exact";
     const res = await fetch(`${url.replace(/\/$/, "")}/rest/v1/${view}?${query}`, { headers });
     const body = await res.json();
     if (!res.ok) throw new Error(`Supabase: ${body.message ?? res.statusText}${body.hint ? ` (${body.hint})` : ""}`);
     const total = Number(res.headers.get("Content-Range")?.split("/")[1]);
-    return { rows: body as T[], ...(Number.isFinite(total) && { total }) };
+    return { rows: body as R[], ...(Number.isFinite(total) && { total }) };
   };
-  const rows = async <T>(view: string, query: string): Promise<T[]> => (await counted<T>(view, query)).rows;
+  const rows = async <R>(view: string, query: string): Promise<R[]> => (await counted<R>(view, query)).rows;
+  /** Every row of `table`'s view of execution `id`, decoded, read a page at a time. */
+  const rowsOf = async <R>(table: T.Table, view: string, id: string, order: string): Promise<R[]> => {
+    const all: T.Row[] = [];
+    for (let offset = 0; ; offset += SUPABASE_PAGE) {
+      const page = await rows<T.Row>(view, `select=${selectOf(table)}&execution_id=eq.${encodeURIComponent(id)}&order=${order}&offset=${offset}&limit=${SUPABASE_PAGE}`);
+      all.push(...page);
+      if (page.length < SUPABASE_PAGE) return all.map((row) => T.decode(table, row) as R);
+    }
+  };
   return {
     async listExecutions({ offset, limit, task }) {
-      const filter = task === undefined ? "" : `&record->>task=eq.${encodeURIComponent(task)}`;
-      const { rows: executions, total } = await counted<{ record: ExecutionRecord; totals: RunTotals | null }>(
+      const filter = task === undefined ? "" : `&task=eq.${encodeURIComponent(task)}`;
+      const { rows: executions, total } = await counted<T.Row & { totals: RunTotals | null }>(
         "executions",
-        `select=record,totals${filter}&order=execution_id.desc&offset=${offset}&limit=${limit}`,
+        `select=${selectOf(T.executions)},totals${filter}&order=execution_id.desc&offset=${offset}&limit=${limit}`,
         true,
       );
       // Totals are saved with the summary, when the execution finishes.
       const none: RunTotals = { runs: 0, withTokens: 0, withCost: 0 };
-      return { items: executions.map(({ record, totals }) => ({ ...record, totals: totals ?? none })), total: total ?? offset + executions.length };
+      return {
+        items: executions.map((row) => ({ ...executionFromRow(T.decode(T.executions, row) as ExecutionRow), totals: row.totals ?? none })),
+        total: total ?? offset + executions.length,
+      };
     },
     async listTasks() {
-      // Only each execution's task, not its record, so this stays small.
-      return countTasks(await rows<{ task: string }>("executions", "select=task:record->>task"));
+      // Only each execution's task, so this stays small.
+      return countTasks(await rows<{ task: string }>("executions", "select=task"));
     },
     async getExecution(id) {
       const eq = `execution_id=eq.${encodeURIComponent(id)}`;
-      const [summaries, runs] = await Promise.all([
+      const [summaries, runs, permutations, parameters, turns, tokenCosts, measures] = await Promise.all([
         rows<{ summary: ExecutionPage["summary"] }>("execution_summaries", `select=summary&${eq}`),
-        rows<{ record: ContainerRunRecord }>("container_runs", `select=record&${eq}&order=permutation,iteration`),
+        rowsOf<ContainerRunRow>(T.containerRuns, "container_runs", id, "permutation,iteration"),
+        rowsOf<PermutationRow>(T.permutations, "permutations", id, "permutation"),
+        rowsOf<ParameterRow>(T.permutationParameters, "permutation_parameters", id, "permutation,axis"),
+        rowsOf<TurnRow>(T.turns, "turns", id, "container_run_id,turn"),
+        rowsOf<TokenCostRow>(T.tokenCosts, "token_costs", id, "container_run_id,model"),
+        rowsOf<MeasureRow>(T.measures, "measures", id, "container_run_id,pass,measurement"),
       ]);
       const [saved] = summaries;
       if (saved === undefined) throw new Error(`No summary saved for execution ${id}: it's still running, or ran before summaries were saved. Run \`thunderjar remeasure ${id}\` to save one.`);
-      return { summary: saved.summary, containerRuns: runs.map(({ record }) => record) };
+      return { summary: saved.summary, containerRuns: containerRunsFromTables({ runs, permutations, parameters, turns, tokenCosts, measures }) };
     },
     // Supabase has only the run data, not the project's config.
     getTask: async (task) => ({ task }),

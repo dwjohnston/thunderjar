@@ -1,4 +1,4 @@
-// What every RunDataStore does, run against each: the fake, the record stores and the relational
+// What every RunDataStore does, run against each: the fake and the relational
 // stores, on SQLite, and on Postgres when THUNDERJAR_POSTGRES_URL names one it may create and drop
 // schemas and roles in. The relational Postgres store connects as a role that may only select,
 // insert and update, as the shared database's writer may.
@@ -8,7 +8,7 @@ import { TMP_DIR } from "../../testing/cli.ts";
 import { FakeRunDataStore } from "./FakeRunDataStore.ts";
 import { relationalPostgresStore, relationalSqliteStore } from "./relational/relationalStore.ts";
 import { richExecutions, richRuns } from "./relational/samples.ts";
-import { type ContainerRunRecord, type PostrunPurge, postgresStore, type RunDataStore, setupPostgres, sqliteStore, storeFileIn } from "./RunDataStore.ts";
+import { type ContainerRunRecord, type PostrunPurge, type RunDataStore, setupPostgres, storeFileIn } from "./RunDataStore.ts";
 
 const POSTGRES_URL = Bun.env.THUNDERJAR_POSTGRES_URL;
 
@@ -55,12 +55,10 @@ async function writerUrl(schema: string): Promise<string> {
 type Kind = "fake" | "sqlite" | "postgres";
 const stores: [string, Kind, () => Promise<RunDataStore>][] = [
   ["FakeRunDataStore", "fake", async () => new FakeRunDataStore()],
-  ["sqliteStore", "sqlite", async () => sqliteStore(sqliteFile())],
   ["relationalSqliteStore", "sqlite", async () => relationalSqliteStore(sqliteFile())],
   ...(POSTGRES_URL === undefined
     ? []
     : ([
-        ["postgresStore", "postgres", async () => postgresStore(POSTGRES_URL, "test database", { schema: await freshSchema(), retryDelaysMs: [] })],
         [
           "relationalPostgresStore",
           "postgres",
@@ -168,7 +166,7 @@ for (const [name, kind, create] of stores) {
     if (kind === "sqlite") {
       test("reading a missing file is an empty store, and doesn't create it", async () => {
         const file = sqliteFile();
-        const store = name === "sqliteStore" ? sqliteStore(file) : relationalSqliteStore(file);
+        const store = relationalSqliteStore(file);
 
         expect(await store.listExecutions()).toEqual([]);
         expect(await store.containerRunsOf(EXECUTION_ID)).toEqual([]);
