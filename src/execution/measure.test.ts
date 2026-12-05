@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type { MeasurementDeclaration } from "../api/declarations.ts";
 import type { Measurement } from "../config/measurements.ts";
-import { measureContainerRun } from "./measure.ts";
+import { measureContainerRun, withCollectorsVersion } from "./measure.ts";
+import type { RecordedMeasure } from "../store/runDataStore.ts";
 import type { OpenedMeasurementContext } from "./measurementContext.ts";
 
 const measurement = (name: string, declaration: MeasurementDeclaration): Measurement => ({
@@ -156,5 +157,22 @@ describe("measureContainerRun", () => {
     const log: string[] = [];
     expect(await measureContainerRun([], opener({}, log))).toEqual({});
     expect(log).toEqual([]);
+  });
+});
+
+describe(withCollectorsVersion, () => {
+  const pass = {
+    a: { instrument: "grep", contentHash: "h1", measuredAt: "2026-01-01T00:00:00.000Z", outcome: { outcome: "measured", data: 1 } },
+    b: { instrument: "shell", contentHash: "h2", measuredAt: "2026-01-01T00:00:00.000Z", outcome: { outcome: "skipped" } },
+  } as const satisfies Record<string, RecordedMeasure>;
+
+  test("stamps every measure of the pass with the version", () => {
+    const stamped = withCollectorsVersion(pass, 3);
+    expect(Object.values(stamped).map((m) => m.collectorsVersion)).toEqual([3, 3]);
+    expect(stamped.a).toEqual({ ...pass.a, collectorsVersion: 3 });
+  });
+
+  test("leaves the pass as it was when there's no version", () => {
+    expect(withCollectorsVersion(pass, undefined)).toEqual(pass);
   });
 });
