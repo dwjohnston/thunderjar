@@ -7,7 +7,8 @@
 import { AXES, type Axis } from "../config/permutations.ts";
 import type { Better, Stat, TokenCosts } from "../api/declarations.ts";
 import type { ContainerRunRecord, ExecutionRecord, FoundSecret, MetricsGroup, PostrunPurge, RunScores, TaskComparison } from "../store/runDataStore.ts";
-import { STATS, type ScoreKind } from "../instruments/instruments.ts";
+import type { ScoreKind } from "../instruments/instrument.ts";
+import { STATS } from "../instruments/stats.ts";
 import { type AggregatedMeasurement, aggregateScored, type LeftOut } from "./aggregate.ts";
 import { containerRunId } from "./containerRunId.ts";
 import { agentEnd, endedCleanly, failureHint, knownCost, totalTokens } from "./runFacts.ts";

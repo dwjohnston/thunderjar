@@ -24,6 +24,8 @@ import { moduleLogger } from "../../log/logger.ts";
 import { runTotals, type RunTotals } from "../../cli/format.ts";
 import { LATEST_VERSION, MIGRATIONS_TABLE, migratePostgres } from "./migrations.ts";
 
+export { metricsGroups, shownGroup, sortedGroups, sortedMetrics } from "./comparison.ts";
+
 export {
   relationalPostgresStore as postgresStore,
   relationalSqliteStore as sqliteStore,
@@ -329,27 +331,6 @@ export type TaskComparison = {
   /** The highest collectors version seen of each harness that declares one, by harness folder. */
   collectorsVersions: Record<string, number>;
 };
-
-/** `runs`' groups, newest first, as TaskComparison has them. */
-export function metricsGroups(runs: { executionId: string; metricsHash: string }[]): MetricsGroup[] {
-  const groups = new Map<string, MetricsGroup>();
-  for (const { executionId, metricsHash } of runs) {
-    const group = groups.get(metricsHash) ?? groups.set(metricsHash, { metricsHash, latestExecutionId: executionId, runs: 0 }).get(metricsHash)!;
-    group.runs++;
-    if (executionId > group.latestExecutionId) group.latestExecutionId = executionId;
-  }
-  return [...groups.values()].sort((a, b) =>
-    a.latestExecutionId !== b.latestExecutionId ? (a.latestExecutionId < b.latestExecutionId ? 1 : -1) : b.runs - a.runs || (a.metricsHash < b.metricsHash ? -1 : 1),
-  );
-}
-
-/** The group to show of `groups`: `wanted`, if it's one of them, or else the newest. */
-export const shownGroup = (groups: MetricsGroup[], wanted?: string): string | undefined =>
-  (groups.find((g) => g.metricsHash === wanted) ?? groups[0])?.metricsHash;
-
-/** `metrics` by measurement, then metric name. */
-export const sortedMetrics = (metrics: MetricDefinition[]) =>
-  metrics.toSorted((a, b) => (a.measurement !== b.measurement ? (a.measurement < b.measurement ? -1 : 1) : a.metric < b.metric ? -1 : a.metric > b.metric ? 1 : 0));
 
 export interface RunDataStore {
   /** Records `record`, replacing any recorded for the same execution. */

@@ -4,8 +4,7 @@
 // while measuring) is left out of every metric of it, and one whose value doesn't apply, failed, or
 // is missing is left out of that metric. Each is counted, with why.
 import type { Better, Stat } from "../api/declarations.ts";
-import { type ScoreKind, STATS } from "../instruments/instruments.ts";
-import { type Scored, scoreOf } from "./scoreOf.ts";
+import type { ScoreKind } from "../instruments/instrument.ts";
 import type { ContainerRunRecord, MetricValue } from "../store/runDataStore.ts";
 
 /** One metric's scores across a permutation's iterations. */
@@ -68,7 +67,6 @@ const STATISTICS: Record<Stat, (xs: number[]) => number> = {
 /** `stat` over `scores`, or undefined if there are none. */
 export const combine = (stat: Stat, scores: number[]): number | undefined => (scores.length === 0 ? undefined : STATISTICS[stat](scores));
 
-export { type Scored, scoreOf };
 
 /** A measurement's metrics, as aggregateScored combines them. */
 export type ScoredMeasurement = { name: string; metrics: { name: string; stat: Stat; kind: ScoreKind; better?: Better }[] };

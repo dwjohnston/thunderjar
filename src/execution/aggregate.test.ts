@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type { Stat } from "../api/declarations.ts";
 import type { ContainerRunRecord, MetricValue, RecordedOutcome } from "../store/runDataStore.ts";
-import { type AggregatedMetric, aggregateScored, combine, scoreOf } from "./aggregate.ts";
+import { type AggregatedMetric, aggregateScored, combine } from "./aggregate.ts";
+import { scoreOf } from "./scoreOf.ts";
 
 describe("combine", () => {
   test("booleans, as 1 and 0: rate is the fraction true, count the number true", () => {

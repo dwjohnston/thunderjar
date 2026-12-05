@@ -3,6 +3,7 @@ import type { ContainerRunRecord, ExecutionRecord } from "../../../../services/R
 import { containerRunRows, executionRow } from "../../../../services/RunDataStore/relational/rows.ts";
 import { richExecutions, richRuns } from "../../../../services/RunDataStore/relational/samples.ts";
 import * as T from "../../../../services/RunDataStore/relational/tables.ts";
+import { containerRunId } from "../../../../execution/containerRunId.ts";
 import { apiDataSource, cachedDataSource, SUPABASE_PAGE, supabaseDataSource, type ViewDataSource } from "./dataSource.ts";
 
 const realFetch = globalThis.fetch;
@@ -116,17 +117,57 @@ describe(supabaseDataSource, () => {
     ]);
   });
 
-  test("gets an execution's saved summary, and its container runs put together from their rows, as recorded", async () => {
+  test("gets an execution's container runs put together from their rows, as recorded", async () => {
     const runs = (Object.values(richRuns) as ContainerRunRecord[]).sort((a, b) => a.permutation - b.permutation || a.iteration - b.iteration);
-    serveRows({ execution_summaries: [{ summary: { title: "s" } }], ...viewsOf(runs) });
+    serveRows({ executions: [executionRowOf(execution!)], ...viewsOf(runs) });
 
-    expect(await supabaseDataSource(config).getExecution(execution!.executionId)).toEqual({ summary: { title: "s" }, containerRuns: runs } as never);
+    const page = await supabaseDataSource(config).getExecution(execution!.executionId);
+
+    expect(page.containerRuns).toEqual(runs);
+    expect(page.summary.execution).toEqual(execution!);
+  });
+
+  test("works out the summary from the store's metric views: the task's description, the newest group, its metrics, and each run's values; with no project code", async () => {
+    const [scored, outdated] = [richRuns.plain, { ...richRuns.plain, iteration: 2 }];
+    const views = viewsOf([scored, outdated]);
+    const runRow = (run: ContainerRunRecord, metricsHash: string) => ({ ...containerRunRows(run).run, metrics_hash: metricsHash });
+    const asked = serveRows({
+      executions: [executionRowOf(execution!)],
+      ...views,
+      container_runs: [asSelected(T.containerRuns, runRow(scored, "now")), asSelected(T.containerRuns, runRow(outdated, "before"))],
+      tasks: [{ description: "Write isPrime." }],
+      harnesses: [{ harness: "alpha", collectors_version: 2 }],
+      metric_groups: [
+        { metrics_hash: "before", latest_execution_id: "01K0", runs: 9 },
+        { metrics_hash: "now", latest_execution_id: execution!.executionId, runs: 1 },
+      ],
+      group_metrics: [{ task: "is-prime", measurement: "tests", metric: "passes", metric_hash: "p", measurement_hash: "f", stat: "rate", better: "higher", score_source: "<default score>" }],
+      metric_values: [
+        { execution_id: execution!.executionId, container_run_id: containerRunId(scored), pass: 1, measurement: "tests", metric: "passes", metric_hash: "p", scored_at: "2026-12-01", outcome: "scored", value: 1, message: null },
+      ],
+    });
+
+    const { summary } = await supabaseDataSource(config).getExecution(execution!.executionId);
+
+    expect(summary.description).toBe("Write isPrime.");
+    expect(summary.metricsHash).toBe("now");
+    expect(summary.measurements).toEqual([{ name: "tests", metrics: [{ name: "passes", stat: "rate", kind: "boolean", better: "higher" }] }]);
+    expect(summary.permutations[0]!.measures.tests!.metrics.passes).toMatchObject({ value: 1, applicable: 1 });
+    expect(summary.permutations[0]!.outdated).toEqual([{ run: "1-2", purged: false }]);
+    expect(summary.permutations[0]!.olderCollectors.map((o) => o.run)).toEqual(["1-1", "1-2"]);
+    expect(asked.some(({ url }) => url.includes("/group_metrics?") && url.includes("metrics_hash=eq.now"))).toBe(true);
+  });
+
+  test("gets a task's description from the tasks view", async () => {
+    serveRows({ tasks: [{ description: "Write isPrime." }] });
+
+    expect(await supabaseDataSource(config).getTask("is-prime")).toEqual({ task: "is-prime", description: "Write isPrime." });
   });
 
   test("reads an execution's rows a page at a time", async () => {
     const many = Object.fromEntries(Array.from({ length: SUPABASE_PAGE + 1 }, (_, i) => [`m${i}`, richRuns.plain.result.tests!]));
     const run = { ...richRuns.plain, result: many };
-    const asked = serveRows({ execution_summaries: [{ summary: {} }], ...viewsOf([run]) });
+    const asked = serveRows({ executions: [executionRowOf(execution!)], ...viewsOf([run]) });
 
     const { containerRuns } = await supabaseDataSource(config).getExecution(run.executionId);
 
@@ -134,9 +175,9 @@ describe(supabaseDataSource, () => {
     expect(asked.filter(({ url }) => new URL(url).pathname.endsWith("/measures"))).toHaveLength(2);
   });
 
-  test("rejects for an execution with no saved summary", async () => {
+  test("rejects for an execution not recorded", async () => {
     serveRows({});
-    expect(supabaseDataSource(config).getExecution("x")).rejects.toThrow("No summary saved for execution x");
+    expect(supabaseDataSource(config).getExecution("x")).rejects.toThrow("No execution x recorded.");
   });
 
   test("rejects with Supabase's message and hint", async () => {

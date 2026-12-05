@@ -26,15 +26,4 @@ export const instruments: {
 
 export const isInstrumentName = (name: unknown): name is InstrumentName => typeof name === "string" && Object.hasOwn(instruments, name);
 
-/** Every statistic a metric can have, by the kind of score it combines: StatFor, at runtime. */
-export const STATS: Record<Stat, ScoreKind> = {
-  rate: "boolean",
-  count: "boolean",
-  mean: "number",
-  median: "number",
-  min: "number",
-  max: "number",
-  sum: "number",
-};
-
-export const isStat = (stat: unknown): stat is Stat => typeof stat === "string" && Object.hasOwn(STATS, stat);
+export { isStat, STATS } from "./stats.ts";
