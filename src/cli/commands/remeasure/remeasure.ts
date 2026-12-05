@@ -17,8 +17,10 @@
 // disk now, of past container runs, each in a new measurement container from its postrun image,
 // without running its agent again: an execution's runs, or a test case's, of every past execution
 // of it. The new measures become the run's `result`; those it had are kept beside them, in
-// `earlierResults`.
+// `earlierResults`. Each run remeasured is then scored, at its new pass.
 import { saveSummary } from "../../../execution/saveSummary.ts";
+import { scoreAndRecord } from "../../../execution/recordScores.ts";
+import { loadTaskDescription } from "../../../config/taskDescription.ts";
 import { Command } from "commander";
 import type { HarnessDeclaration } from "../../../api/declarations.ts";
 import { PARAMETERS } from "../../../config/folders.ts";
@@ -81,6 +83,8 @@ async function remeasure(cwd: string, target: string, { dataDir, imagePrefix, js
   const collectorOf = (harness: string) => collectors.get(harness) ?? collectors.set(harness, collectorsOf(root, harness)).get(harness)!;
   for (const execution of executions) {
     const measurements = await loadMeasurements(root, execution.task);
+    const description = await loadTaskDescription(root, execution.task);
+    const measured = [];
     for (const run of await store.containerRunsOf(execution.executionId)) {
       const at: RunAt = { executionId: execution.executionId, run: runName(run) };
       const reason = skipReason(run);
@@ -101,9 +105,18 @@ async function remeasure(cwd: string, target: string, { dataDir, imagePrefix, js
         continue;
       }
       log.info({ ...at, result }, "remeasured");
-      await store.recordContainerRun(withNewResult(run, result));
+      const record = withNewResult(run, result);
+      await store.recordContainerRun(record);
+      measured.push(record);
       remeasured.push(at);
     }
+    await scoreAndRecord(store, {
+      task: execution.task,
+      ...(description === undefined ? {} : { description }),
+      measurements,
+      runs: measured,
+      scoredAt: new Date().toISOString(),
+    });
     await saveSummary(store, execution, measurements);
   }
   if (failed.length > 0) process.exitCode = 1;

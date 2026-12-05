@@ -18,6 +18,8 @@ import {
   type PostgresStoreOptions,
   type RunDataStore,
   RunDataStoreError,
+  type RunScores,
+  type Scoring,
 } from "../RunDataStore.ts";
 import {
   type ContainerRunRow,
@@ -35,6 +37,18 @@ import {
 import * as T from "./tables.ts";
 
 type Row = T.Row;
+
+type MetricValueRow = {
+  container_run_id: string;
+  pass: number;
+  measurement: string;
+  metric_hash: string;
+  metric: string;
+  scored_at: string;
+  outcome: "scored" | "notApplicable" | "errored";
+  value: number | null;
+  message: string | null;
+};
 
 /** What the store needs of a database: its dialect's statements, run with `?` placeholders. */
 type Db = {
@@ -72,6 +86,24 @@ async function upsert(db: Db, d: Dialect, table: T.Table, row: Row, keep = false
   await db.run(
     `INSERT INTO ${name(d, table)} (${columns.join(", ")}) VALUES (${placeholders.join(", ")}) ON CONFLICT (${table.primaryKey.join(", ")}) ${onConflict}`,
     columns.map((c) => encode(table, c, row[c])),
+  );
+}
+
+/**
+ * Upserts a container run's row, as upsert does, but keeps its metrics hash while its measured
+ * pass is the same: a run recorded again, e.g. as it was, keeps its scores, and one remeasured
+ * isn't scored until its new pass is.
+ */
+async function upsertContainerRun(db: Db, d: Dialect, row: ContainerRunRow): Promise<void> {
+  const table = T.containerRuns;
+  const columns = Object.keys(table.columns);
+  const placeholders = columns.map((c) => (d.dialect === "postgres" && T.typeOf(table, c) === "json" ? "?::text::jsonb" : "?"));
+  const rest = columns.filter((c) => !table.primaryKey.includes(c) && c !== "metrics_hash");
+  await db.run(
+    `INSERT INTO ${name(d, table)} AS r (${columns.join(", ")}) VALUES (${placeholders.join(", ")}) ON CONFLICT (${table.primaryKey.join(", ")}) DO UPDATE SET ${rest
+      .map((c) => `${c} = excluded.${c}`)
+      .join(", ")}, metrics_hash = CASE WHEN r.measured_pass IS NOT DISTINCT FROM excluded.measured_pass THEN r.metrics_hash ELSE NULL END`,
+    columns.map((c) => encode(table, c, (row as Row)[c])),
   );
 }
 
@@ -169,13 +201,123 @@ function operations(d: Dialect, summaries: string) {
     await upsert(db, d, T.harnesses, { harness: record.harnessModel.harness }, true);
     await upsert(db, d, T.permutations, rows.permutation);
     for (const row of rows.parameters) await upsert(db, d, T.permutationParameters, row);
-    await upsert(db, d, T.containerRuns, rows.run);
+    await upsertContainerRun(db, d, rows.run);
     for (const row of rows.turns) await upsert(db, d, T.turns, row);
     for (const row of rows.tokenCosts) await upsert(db, d, T.tokenCosts, row);
     for (const row of rows.measures) await upsert(db, d, T.measures, row);
   };
 
+  /** Records `scoring`: see RunDataStore's recordScores. */
+  const recordScores = async (db: Db, scoring: Scoring) => {
+    // Only runs recorded, at the pass scored.
+    const passes = new Map<string, number | null>();
+    const ids = scoring.runs.map((r) => r.containerRunId);
+    for (let start = 0; start < ids.length; start += ROWS_PER_STATEMENT) {
+      const chunk = ids.slice(start, start + ROWS_PER_STATEMENT);
+      const found = (await db.all(
+        T.containerRuns,
+        `SELECT container_run_id, measured_pass FROM ${name(d, T.containerRuns)} WHERE container_run_id IN (${chunk.map(() => "?").join(", ")})`,
+        chunk,
+      )) as Pick<ContainerRunRow, "container_run_id" | "measured_pass">[];
+      for (const row of found) passes.set(row.container_run_id, row.measured_pass);
+    }
+    const current = scoring.runs.filter((r) => passes.get(r.containerRunId) === r.pass);
+
+    await upsert(db, d, T.tasks, { task: scoring.task, description: scoring.description }, scoring.description === undefined);
+    await upsertMany(
+      db,
+      d,
+      T.measurementDefinitions,
+      scoring.measurements.map((m) => ({ task: m.task, measurement: m.measurement, measurement_hash: m.measurementHash, instrument: m.instrument, config: m.config })),
+    );
+    await upsertMany(
+      db,
+      d,
+      T.metricDefinitions,
+      scoring.metrics.map((m) => ({
+        task: m.task,
+        measurement: m.measurement,
+        metric_hash: m.metricHash,
+        measurement_hash: m.measurementHash,
+        metric: m.metric,
+        stat: m.stat,
+        better: m.better,
+        score_source: m.scoreSource,
+      })),
+    );
+    await upsertMany(
+      db,
+      d,
+      T.metricValues,
+      current.flatMap((r) =>
+        r.values.map((v) => ({
+          container_run_id: r.containerRunId,
+          pass: r.pass,
+          measurement: v.measurement,
+          metric_hash: v.metricHash,
+          metric: v.metric,
+          scored_at: r.scoredAt,
+          outcome: v.outcome,
+          value: v.value,
+          message: v.message,
+        })),
+      ),
+    );
+    for (const [metricsHash, runs] of Map.groupBy(current, (r) => r.metricsHash)) {
+      for (let start = 0; start < runs.length; start += ROWS_PER_STATEMENT) {
+        const chunk = runs.slice(start, start + ROWS_PER_STATEMENT);
+        await db.run(`UPDATE ${name(d, T.containerRuns)} SET metrics_hash = ? WHERE container_run_id IN (${chunk.map(() => "?").join(", ")})`, [
+          metricsHash,
+          ...chunk.map((r) => r.containerRunId),
+        ]);
+      }
+    }
+  };
+
+  /** See RunDataStore's scoresOf. */
+  const scoresOf = async (db: Db, executionId: string): Promise<RunScores[]> => {
+    const runs = (await db.all(
+      T.containerRuns,
+      `SELECT container_run_id, measured_pass, metrics_hash FROM ${name(d, T.containerRuns)} WHERE execution_id = ? AND metrics_hash IS NOT NULL ORDER BY permutation, iteration`,
+      [executionId],
+    )) as Pick<ContainerRunRow, "container_run_id" | "measured_pass" | "metrics_hash">[];
+    if (runs.length === 0) return [];
+    const values = (await db.all(
+      T.metricValues,
+      `SELECT v.container_run_id, v.pass, v.measurement, v.metric_hash, v.metric, v.scored_at, v.outcome, v.value, v.message
+       FROM ${name(d, T.metricValues)} v JOIN ${name(d, T.containerRuns)} r ON r.container_run_id = v.container_run_id AND r.measured_pass = v.pass
+       WHERE r.execution_id = ? ORDER BY v.measurement, v.metric`,
+      [executionId],
+    )) as MetricValueRow[];
+    return runs.flatMap((run) => {
+      const ofRun = values.filter((v) => v.container_run_id === run.container_run_id);
+      // Its last scoring's: each scoring writes all its values at one time.
+      const scoredAt = ofRun.map((v) => v.scored_at).reduce<string | undefined>((a, b) => (a === undefined || b > a ? b : a), undefined);
+      if (scoredAt === undefined) return [];
+      return [
+        {
+          containerRunId: run.container_run_id,
+          pass: run.measured_pass!,
+          metricsHash: run.metrics_hash!,
+          scoredAt,
+          values: ofRun
+            .filter((v) => v.scored_at === scoredAt)
+            .map((v) => ({
+              measurement: v.measurement,
+              metric: v.metric,
+              metricHash: v.metric_hash,
+              outcome: v.outcome,
+              ...(v.value === null ? {} : { value: v.value }),
+              ...(v.message === null ? {} : { message: v.message }),
+            })),
+        },
+      ];
+    });
+  };
+
   return {
+    recordScores,
+    scoresOf,
     async recordExecution(db: Db, record: Parameters<RunDataStore["recordExecution"]>[0]) {
       await upsert(db, d, T.tasks, { task: record.task }, true);
       await upsert(db, d, T.executions, executionRow(record));
@@ -347,6 +489,13 @@ export function relationalSqliteStore(path: string, { onDeleted }: SqliteStoreOp
       if (!writer && !(await Bun.file(path).exists())) return [];
       return write((db) => ops.markPurged(db, executionId, purge, runs));
     },
+    async recordScores(scoring) {
+      await deleteOld();
+      // No file is no runs to score: don't create one.
+      if (!writer && !(await Bun.file(path).exists())) return;
+      return write((db) => ops.recordScores(db, scoring));
+    },
+    scoresOf: (executionId) => read((db) => ops.scoresOf(db, executionId), []),
     async check() {
       await read((db) => db.all(T.executions, `SELECT 1 AS one FROM ${T.executions.name} LIMIT 1`, []), []);
     },
@@ -395,6 +544,8 @@ export function relationalPostgresStore(url: string, label: string, options: Pos
         await db.run(`SELECT 1 FROM ${name(d, T.containerRuns)} WHERE execution_id = ? FOR UPDATE`, [executionId]);
         return ops.markPurged(db, executionId, purge, runs);
       }),
+    recordScores: (scoring) => write((db) => ops.recordScores(db, scoring)),
+    scoresOf: (executionId) => read((db) => ops.scoresOf(db, executionId)),
     check: () => run(async () => {}),
   };
 }

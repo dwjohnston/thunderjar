@@ -249,6 +249,54 @@ export async function pageOf(
   return { items, total: matching.length };
 }
 
+/** A measurement as defined when its runs were scored: by task, name and measurement hash. */
+export type MeasurementDefinition = { task: string; measurement: string; measurementHash: string; instrument: string; config: unknown };
+
+/** A metric as defined when its runs were scored: by task, measurement and metric hash. */
+export type MetricDefinition = {
+  task: string;
+  measurement: string;
+  metric: string;
+  metricHash: string;
+  measurementHash: string;
+  stat: string;
+  better?: "higher" | "lower";
+  /** Its score function's source, or `<default score>`. */
+  scoreSource: string;
+};
+
+/** One metric's score of a run's measure: a number (booleans as 1 and 0), that it doesn't apply, or why it failed. */
+export type MetricValue = {
+  measurement: string;
+  metric: string;
+  metricHash: string;
+  outcome: "scored" | "notApplicable" | "errored";
+  /** Present when `scored`. */
+  value?: number;
+  /** Why it doesn't apply, or failed, if known. */
+  message?: string;
+};
+
+/** A container run's metric values, of one pass of its measures, under one complete metrics hash. */
+export type RunScores = {
+  containerRunId: string;
+  pass: number;
+  metricsHash: string;
+  /** ISO timestamp of when they were scored. */
+  scoredAt: string;
+  values: MetricValue[];
+};
+
+/** Container runs of a task scored, and the definitions they were scored by. */
+export type Scoring = {
+  task: string;
+  /** The task's description; left as it was if absent. */
+  description?: string;
+  measurements: MeasurementDefinition[];
+  metrics: MetricDefinition[];
+  runs: RunScores[];
+};
+
 export interface RunDataStore {
   /** Records `record`, replacing any recorded for the same execution. */
   recordExecution(record: ExecutionRecord): Promise<void>;
@@ -270,6 +318,17 @@ export interface RunDataStore {
    * run again merges the two purges (see mergePurge), so it's harmless. Runs not recorded are ignored.
    */
   markPostrunsPurged(executionId: string, purge: PostrunPurge, runs?: readonly RunKey[]): Promise<ContainerRunRecord[]>;
+  /**
+   * Records `scoring`'s definitions and metric values, and sets each run's metrics hash to its
+   * scores', if they're of its current pass: a run remeasured since is left as it is. Values
+   * already recorded under a metric hash are replaced. Runs not recorded are ignored.
+   */
+  recordScores(scoring: Scoring): Promise<void>;
+  /**
+   * The current scores of `executionId`'s container runs: of each run's current pass, under its
+   * metrics hash, as last scored. A run with none, never scored or remeasured since, is left out.
+   */
+  scoresOf(executionId: string): Promise<RunScores[]>;
   /**
    * Checks the store can be used, so a run finds out before it builds or runs anything, not as
    * its first container run is recorded. Throws a RunDataStoreError if a database can't be
@@ -375,6 +434,8 @@ export function lazyRunDataStore(open: () => Promise<RunDataStore>): RunDataStor
     executionsPage: async (query) => (await store()).executionsPage(query),
     containerRunsOf: async (executionId) => (await store()).containerRunsOf(executionId),
     markPostrunsPurged: async (executionId, purge, runs) => (await store()).markPostrunsPurged(executionId, purge, runs),
+    recordScores: async (scoring) => (await store()).recordScores(scoring),
+    scoresOf: async (executionId) => (await store()).scoresOf(executionId),
     check: async () => (await store()).check(),
   };
 }

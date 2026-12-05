@@ -17,6 +17,8 @@ import { MEASURING_CANCELLED } from "../runPermutation/runPermutation.ts";
 import { config, type Fakes, fakes } from "../testing/fixtures.ts";
 import type { TestCaseConfig } from "../types.ts";
 import { runManifest } from "./runManifest.ts";
+import { containerRunId } from "../../execution/containerRunId.ts";
+import { richRuns } from "../../services/RunDataStore/relational/samples.ts";
 
 const planned = (overrides: Partial<TestCaseConfig> & { permutationCount?: number } = {}) => {
   const resolved = config(overrides);
@@ -83,6 +85,25 @@ describe(runManifest, () => {
     expect(saved.filter(({ status }) => status === "running").map(({ iterations }) => iterations)).toEqual([1, 2, 3, 4]);
     expect(saved.at(-1)).toEqual({ status: "complete", iterations: 4 });
     expect(deps.runStore.summaries.get("01exec")?.totals.runs).toBe(4);
+  });
+
+  test("scores each of its own container runs as it's recorded, with the task's description, and no other run", async () => {
+    const deps = fakes();
+    const earlier = { ...richRuns.plain, task: "is-prime" };
+    await deps.runStore.recordContainerRun(earlier);
+    const scored: Measurement = { ...PASSES, declaration: { ...PASSES.declaration, metrics: { passes: { stat: "rate" } } } as Measurement["declaration"] };
+    const { resolved, manifest } = planned({ permutationCount: 2, measurements: [scored], taskDescription: "Write isPrime." });
+
+    await runManifest(manifest, resolved, deps);
+
+    const runs = await deps.runStore.containerRunsOf("01exec");
+    expect([...deps.runStore.scores.keys()].sort()).toEqual(runs.map(containerRunId).sort());
+    expect([...deps.runStore.scores.values()].map((s) => s.values.map((v) => [v.metric, v.outcome]))).toEqual([
+      [["passes", "scored"]],
+      [["passes", "scored"]],
+    ]);
+    expect(deps.runStore.scorings.map((s) => s.description)).toEqual(["Write isPrime.", "Write isPrime."]);
+    expect(await deps.runStore.scoresOf(earlier.executionId)).toEqual([]);
   });
 
   test("every run is queued in the state before any starts", async () => {

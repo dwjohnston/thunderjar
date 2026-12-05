@@ -99,6 +99,17 @@ describe("remeasure", () => {
     expect(await $`ls ${fake.env.FAKE_DOCKER_DIR}/containers`.quiet().nothrow().text()).toBe("");
   });
 
+  test("each run remeasured is scored, at its new pass", async () => {
+    const copy = await project();
+    const fake = await docker([postrun(TWO_HARNESSES, "1-1"), postrun(TWO_HARNESSES, "2-1")]);
+
+    await thunderjar(copy.dir, ["remeasure", TWO_HARNESSES], { env: fake.env });
+
+    const scores = await sqliteStore(`${copy.dir}/.thunderjar/.data/runs.sqlite`).scoresOf(TWO_HARNESSES);
+    expect(scores.map((s) => s.pass)).toEqual([2, 2]);
+    expect(scores[0]!.values.map((v) => `${v.measurement}.${v.metric}`)).toContain("tsIgnoreCount.count");
+  });
+
   test("a test case: the runs of every past execution of it are measured again, and no other's", async () => {
     const copy = await project();
     const fake = await docker([TWO_HARNESSES, TWO_HARNESSES_AGAIN].flatMap((id) => [postrun(id, "1-1"), postrun(id, "2-1")]));
