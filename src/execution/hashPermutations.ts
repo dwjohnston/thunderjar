@@ -13,7 +13,9 @@
 // The permutation hash, which identifies runs, is of every parameter's name and hash, the model ID
 // and its settings, when it has any. Names are in it so two parameters with the same output, e.g.
 // two empty prompt sets, still make two permutations; a parameter hash stays content-only, so
-// identical parameters share a prerun image. Two permutations with one hash are rejected. The prerun image hash is of what the image is built from alone: its
+// identical parameters share a prerun image. Two permutations with one hash are rejected.
+//
+// The prerun image hash is of what the image is built from alone: its
 // Dockerfile, with the harness's fragment rendered with the pair's model, and each folder
 // parameter's `files/`.
 import { $, CryptoHasher, Glob } from "bun";
