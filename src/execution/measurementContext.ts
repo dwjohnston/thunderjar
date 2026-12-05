@@ -26,7 +26,7 @@ export type OpenedMeasurementContext = MeasurementContext & {
 export type Recorded = Pick<MeasurementContext, "harnessResult" | "reply" | "replies"> & Collectors;
 
 /** A harness's collectors that read in the measurement container. */
-export type Collectors = { collectSkillsInvoked?: SkillsInvokedCollector | undefined; collectToolCalls?: ToolCallsCollector | undefined };
+export type Collectors = { collectSkillsInvoked?: SkillsInvokedCollector | undefined; collectToolCalls?: ToolCallsCollector | undefined; collectorsVersion?: number | undefined };
 
 /** The skills `collect` reads from `ctx`, or why there are none. */
 export async function readSkillsInvoked(collect: SkillsInvokedCollector | undefined, ctx: SkillsInvokedCtx): Promise<SkillsInvoked> {

@@ -20,6 +20,11 @@ import {
   RunDataStoreError,
   type RunScores,
   type Scoring,
+  type MetricDefinition,
+  type TaskComparison,
+  metricsGroups,
+  shownGroup,
+  sortedMetrics,
 } from "../RunDataStore.ts";
 import {
   type ContainerRunRow,
@@ -198,7 +203,13 @@ function operations(d: Dialect, summaries: string) {
 
   const writeRun = async (db: Db, record: ContainerRunRecord) => {
     const rows = containerRunRows(record);
-    await upsert(db, d, T.harnesses, { harness: record.harnessModel.harness }, true);
+    const versions = rows.measures.flatMap((m) => (m.collectors_version === null ? [] : [m.collectors_version]));
+    // The highest collectors version seen: a run with a lower one, or none, never lowers it.
+    await db.run(
+      `INSERT INTO ${name(d, T.harnesses)} AS h (harness, collectors_version) VALUES (?, ?) ON CONFLICT (harness) DO UPDATE SET collectors_version =
+        CASE WHEN h.collectors_version IS NULL OR excluded.collectors_version > h.collectors_version THEN excluded.collectors_version ELSE h.collectors_version END`,
+      [record.harnessModel.harness, versions.length === 0 ? null : Math.max(...versions)],
+    );
     await upsert(db, d, T.permutations, rows.permutation);
     for (const row of rows.parameters) await upsert(db, d, T.permutationParameters, row);
     await upsertContainerRun(db, d, rows.run);
@@ -314,9 +325,58 @@ function operations(d: Dialect, summaries: string) {
     });
   };
 
+  /** See RunDataStore's comparisonOf. */
+  const comparisonOf = async (db: Db, task: string, metricsHash?: string): Promise<TaskComparison> => {
+    const runs = (await db.all(
+      T.containerRuns,
+      `SELECT execution_id, metrics_hash FROM ${name(d, T.containerRuns)} WHERE task = ? AND metrics_hash IS NOT NULL`,
+      [task],
+    )) as { execution_id: string; metrics_hash: string }[];
+    const groups = metricsGroups(runs.map((r) => ({ executionId: r.execution_id, metricsHash: r.metrics_hash })));
+    const shown = shownGroup(groups, metricsHash);
+    const definitions =
+      shown === undefined
+        ? []
+        : ((await db.all(
+            T.metricDefinitions,
+            `SELECT DISTINCT m.task, m.measurement, m.metric_hash, m.measurement_hash, m.metric, m.stat, m.better, m.score_source FROM ${name(d, T.metricDefinitions)} m
+             JOIN ${name(d, T.metricValues)} v ON v.measurement = m.measurement AND v.metric_hash = m.metric_hash
+             JOIN ${name(d, T.containerRuns)} r ON r.container_run_id = v.container_run_id AND r.measured_pass = v.pass
+             WHERE m.task = ? AND r.task = ? AND r.metrics_hash = ?`,
+            [task, task, shown],
+          )) as { task: string; measurement: string; metric_hash: string; measurement_hash: string; metric: string; stat: string; better: string | null; score_source: string | null }[]);
+    const [taskRow] = (await db.all(T.tasks, `SELECT description FROM ${name(d, T.tasks)} WHERE task = ?`, [task])) as { description: string | null }[];
+    const harnesses = (await db.all(T.harnesses, `SELECT harness, collectors_version FROM ${name(d, T.harnesses)} WHERE collectors_version IS NOT NULL ORDER BY harness`, [])) as {
+      harness: string;
+      collectors_version: number;
+    }[];
+    const metrics = definitions.map(
+      (m): MetricDefinition => ({
+        task: m.task,
+        measurement: m.measurement,
+        metric: m.metric,
+        metricHash: m.metric_hash,
+        measurementHash: m.measurement_hash,
+        stat: m.stat,
+        ...(m.better === null ? {} : { better: m.better as "higher" | "lower" }),
+        scoreSource: m.score_source ?? "",
+      }),
+    );
+    const description = taskRow?.description ?? undefined;
+    return {
+      task,
+      ...(description === undefined || description === null ? {} : { description }),
+      groups,
+      ...(shown === undefined ? {} : { shown }),
+      metrics: sortedMetrics(metrics),
+      collectorsVersions: Object.fromEntries(harnesses.map((h) => [h.harness, Number(h.collectors_version)])),
+    };
+  };
+
   return {
     recordScores,
     scoresOf,
+    comparisonOf,
     async recordExecution(db: Db, record: Parameters<RunDataStore["recordExecution"]>[0]) {
       await upsert(db, d, T.tasks, { task: record.task }, true);
       await upsert(db, d, T.executions, executionRow(record));
@@ -495,6 +555,7 @@ export function relationalSqliteStore(path: string, { onDeleted }: SqliteStoreOp
       return write((db) => ops.recordScores(db, scoring));
     },
     scoresOf: (executionId) => read((db) => ops.scoresOf(db, executionId), []),
+    comparisonOf: (task, metricsHash) => read((db) => ops.comparisonOf(db, task, metricsHash), { task, groups: [], metrics: [], collectorsVersions: {} }),
     async check() {
       await read((db) => db.all(T.executions, `SELECT 1 AS one FROM ${T.executions.name} LIMIT 1`, []), []);
     },
@@ -545,6 +606,7 @@ export function relationalPostgresStore(url: string, label: string, options: Pos
       }),
     recordScores: (scoring) => write((db) => ops.recordScores(db, scoring)),
     scoresOf: (executionId) => read((db) => ops.scoresOf(db, executionId)),
+    comparisonOf: (task, metricsHash) => read((db) => ops.comparisonOf(db, task, metricsHash)),
     check: () => run(async () => {}),
   };
 }

@@ -56,7 +56,7 @@ async function collectorsOf(root: string, harness: string): Promise<Collectors> 
   const problems: Problem[] = [];
   const declaration = (await loadDeclaration(root, `${PARAMETERS}/harnessModels/${harness}/index.ts`, "declareHarness", problems)) as HarnessDeclaration | undefined;
   if (problems.length > 0) log.debug({ harness, problems }, "couldn't load the harness, so its skills invoked and tool calls can't be read");
-  return { collectSkillsInvoked: declaration?.collectSkillsInvoked, collectToolCalls: declaration?.collectToolCalls };
+  return { collectSkillsInvoked: declaration?.collectSkillsInvoked, collectToolCalls: declaration?.collectToolCalls, collectorsVersion: declaration?.collectorsVersion };
 }
 
 type Options = { dataDir?: string; imagePrefix: string; json?: boolean };

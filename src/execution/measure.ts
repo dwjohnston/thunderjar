@@ -22,6 +22,13 @@ const recordable = (result: MeasurementResult<unknown>): RecordedOutcome =>
  * throws gives its measure `erroredWhileMeasuring`, and the rest are still taken. Throws if a
  * context can't be opened or closed, once those already being taken are.
  */
+/**
+ * `measures`, a pass, each stamped with `collectorsVersion`, the version of the harness's
+ * collectors it could read; as they were if the harness declares none.
+ */
+export const withCollectorsVersion = (measures: Record<string, RecordedMeasure>, collectorsVersion: number | undefined): Record<string, RecordedMeasure> =>
+  collectorsVersion === undefined ? measures : Object.fromEntries(Object.entries(measures).map(([name, measure]) => [name, { ...measure, collectorsVersion }]));
+
 export async function measureContainerRun(
   measurements: Measurement[],
   open: (usesContainer: boolean) => Promise<OpenedMeasurementContext>,

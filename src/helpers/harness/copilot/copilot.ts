@@ -196,6 +196,8 @@ export const copilot: Copilot = ({ version, models = COPILOT_MODELS, provider, c
     collectTokenCosts: copilotTokenCosts,
     collectSkillsInvoked: collectCopilotSkillsInvoked,
     collectToolCalls: collectCopilotToolCalls,
+    // Raise when either collector above changes: measures taken with the older ones get an asterisk.
+    collectorsVersion: 1,
     requiredEnv: requiredEnv ?? (provider ? [provider.apiKeyEnv] : ["COPILOT_GITHUB_TOKEN"]),
   });
 };

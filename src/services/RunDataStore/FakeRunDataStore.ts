@@ -12,6 +12,10 @@ import {
   type RunScores,
   type SavedSummary,
   type Scoring,
+  type TaskComparison,
+  metricsGroups,
+  shownGroup,
+  sortedMetrics,
 } from "./RunDataStore.ts";
 import { containerRunId } from "../../execution/containerRunId.ts";
 import { measuredPass } from "../../execution/scoreRuns.ts";
@@ -105,6 +109,37 @@ export class FakeRunDataStore implements RunDataStore {
       const scores = this.scores.get(containerRunId(run));
       return scores !== undefined && scores.pass === measuredPass(run) && scores.values.length > 0 ? [copy(scores)] : [];
     });
+  }
+
+  async comparisonOf(task: string, metricsHash?: string): Promise<TaskComparison> {
+    this.throwIfFailing();
+    const runs = [...this.containerRuns.values()].filter((run) => run.task === task);
+    const current = runs.flatMap((run) => {
+      const scores = this.scores.get(containerRunId(run));
+      return scores !== undefined && scores.pass === measuredPass(run) ? [{ executionId: run.executionId, scores }] : [];
+    });
+    const groups = metricsGroups(current.map(({ executionId, scores }) => ({ executionId, metricsHash: scores.metricsHash })));
+    const shown = shownGroup(groups, metricsHash);
+    const used = new Set(current.filter(({ scores }) => scores.metricsHash === shown).flatMap(({ scores }) => scores.values.map((v) => `${v.measurement}\0${v.metricHash}`)));
+    const definitions = new Map(
+      this.scorings.flatMap((s) => s.metrics).filter((m) => m.task === task && used.has(`${m.measurement}\0${m.metricHash}`)).map((m) => [`${m.measurement}\0${m.metricHash}`, m]),
+    );
+    const description = this.scorings.filter((s) => s.task === task && s.description !== undefined).at(-1)?.description;
+    const collectorsVersions: Record<string, number> = {};
+    for (const run of this.containerRuns.values()) {
+      for (const measure of [...(run.earlierResults ?? []), run.result].flatMap((pass) => Object.values(pass))) {
+        const { harness } = run.harnessModel;
+        if (measure.collectorsVersion !== undefined && measure.collectorsVersion > (collectorsVersions[harness] ?? -Infinity)) collectorsVersions[harness] = measure.collectorsVersion;
+      }
+    }
+    return {
+      task,
+      ...(description === undefined ? {} : { description }),
+      groups,
+      ...(shown === undefined ? {} : { shown }),
+      metrics: sortedMetrics([...definitions.values()]).map(copy),
+      collectorsVersions,
+    };
   }
 
   async check(): Promise<void> {

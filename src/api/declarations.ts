@@ -392,6 +392,16 @@ export type HarnessDeclaration<C = unknown, R = unknown> = Applies<C, HarnessApp
   collectToolCalls?: ToolCallsCollector;
   /**
    * @docs
+   * @name collectorsVersion
+   * @type {number}
+   * @description
+   * The version of the harness's `collectSkillsInvoked` and `collectToolCalls`. Raise it when you change either, so a
+   * measure taken with the older collectors is marked with an asterisk until it's remeasured.
+   * It's stored on each measure, and the store keeps the highest seen of each harness.
+   */
+  collectorsVersion?: number;
+  /**
+   * @docs
    * @name requiredEnv
    * @type {(string | { oneOf: string[] })[]}
    * @description

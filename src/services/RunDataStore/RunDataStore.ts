@@ -105,6 +105,11 @@ export type RecordedMeasure = {
   /** ISO timestamp of when it was taken, not of when the container run ran. */
   measuredAt: string;
   outcome: RecordedOutcome;
+  /**
+   * The `collectorsVersion` of the harness whose collectors its pass could read, when it was taken.
+   * Absent if the harness declares none, and from measures recorded before versions were.
+   */
+  collectorsVersion?: number;
 };
 
 /** One container run: one iteration of one permutation. */
@@ -301,6 +306,51 @@ export type Scoring = {
   runs: RunScores[];
 };
 
+/** A task's container runs whose current scores are under one complete metrics hash: they compare. */
+export type MetricsGroup = {
+  metricsHash: string;
+  /** The newest execution with a run in it. */
+  latestExecutionId: string;
+  /** How many runs are in it. */
+  runs: number;
+};
+
+/** What the store knows of comparing a task's runs: its groups, the one shown, and its metrics. */
+export type TaskComparison = {
+  task: string;
+  /** The task's description, as last scored. Absent if it has none, or was never scored. */
+  description?: string;
+  /** Newest first: by latest execution, then by most runs. */
+  groups: MetricsGroup[];
+  /** The group shown: the one asked for, if the task has it, or else the first. Absent if none. */
+  shown?: string;
+  /** The shown group's metrics, by measurement then metric name. Empty if none. */
+  metrics: MetricDefinition[];
+  /** The highest collectors version seen of each harness that declares one, by harness folder. */
+  collectorsVersions: Record<string, number>;
+};
+
+/** `runs`' groups, newest first, as TaskComparison has them. */
+export function metricsGroups(runs: { executionId: string; metricsHash: string }[]): MetricsGroup[] {
+  const groups = new Map<string, MetricsGroup>();
+  for (const { executionId, metricsHash } of runs) {
+    const group = groups.get(metricsHash) ?? groups.set(metricsHash, { metricsHash, latestExecutionId: executionId, runs: 0 }).get(metricsHash)!;
+    group.runs++;
+    if (executionId > group.latestExecutionId) group.latestExecutionId = executionId;
+  }
+  return [...groups.values()].sort((a, b) =>
+    a.latestExecutionId !== b.latestExecutionId ? (a.latestExecutionId < b.latestExecutionId ? 1 : -1) : b.runs - a.runs || (a.metricsHash < b.metricsHash ? -1 : 1),
+  );
+}
+
+/** The group to show of `groups`: `wanted`, if it's one of them, or else the newest. */
+export const shownGroup = (groups: MetricsGroup[], wanted?: string): string | undefined =>
+  (groups.find((g) => g.metricsHash === wanted) ?? groups[0])?.metricsHash;
+
+/** `metrics` by measurement, then metric name. */
+export const sortedMetrics = (metrics: MetricDefinition[]) =>
+  metrics.toSorted((a, b) => (a.measurement !== b.measurement ? (a.measurement < b.measurement ? -1 : 1) : a.metric < b.metric ? -1 : a.metric > b.metric ? 1 : 0));
+
 export interface RunDataStore {
   /** Records `record`, replacing any recorded for the same execution. */
   recordExecution(record: ExecutionRecord): Promise<void>;
@@ -333,6 +383,12 @@ export interface RunDataStore {
    * metrics hash, as last scored. A run with none, never scored or remeasured since, is left out.
    */
   scoresOf(executionId: string): Promise<RunScores[]>;
+  /**
+   * How `task`'s runs compare: its runs grouped by their current metrics hash, the group shown,
+   * `metricsHash`'s if it has one, else the newest, that group's metric definitions, the task's
+   * description, and each harness's highest collectors version. Empty groups for a task never scored.
+   */
+  comparisonOf(task: string, metricsHash?: string): Promise<TaskComparison>;
   /**
    * Checks the store can be used, so a run finds out before it builds or runs anything, not as
    * its first container run is recorded. Throws a RunDataStoreError if a database can't be

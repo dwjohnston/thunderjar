@@ -14,7 +14,7 @@ import type { Reply } from "../../api/declarations.ts";
 import { AXES, parsePair } from "../../config/permutations.ts";
 import { agentOutput, head, storedStderr } from "../../execution/agentOutput.ts";
 import { parseExecution } from "../../execution/containerRun.ts";
-import { measureContainerRun } from "../../execution/measure.ts";
+import { measureContainerRun, withCollectorsVersion } from "../../execution/measure.ts";
 import { openMeasurementContext, recordedContext } from "../../execution/measurementContext.ts";
 import { collectReply } from "../../execution/reply.ts";
 import { RESULT_PATH, RUN_PATH, START_MARKER, STDERR_PATH, timedRun } from "../../execution/runScript.ts";
@@ -276,7 +276,7 @@ async function runContainer(
         set({ measuring: undefined, error: MEASURING_CANCELLED });
         return result(MEASURING_CANCELLED);
       }
-      record = { ...record, result: measures };
+      record = { ...record, result: withCollectorsVersion(measures, resolved.harness.collectorsVersion) };
       await runStore.recordContainerRun(record);
       log.info({ ...at, containers: opened, result: measures }, "measured");
       set({ measuring: "measured", record });
