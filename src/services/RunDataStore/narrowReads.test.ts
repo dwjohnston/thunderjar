@@ -1,9 +1,10 @@
-// The narrow reads, `getExecution` and `executionsPage`, against every store: the fake, SQLite,
-// and Postgres when THUNDERJAR_POSTGRES_URL names one it may create and drop schemas in.
+// The narrow reads, `getExecution` and `executionsPage`, against every store: the fake, the record
+// and relational stores on SQLite, and on Postgres when THUNDERJAR_POSTGRES_URL names one it may create and drop schemas in.
 import { $, SQL } from "bun";
 import { afterEach, describe, expect, test } from "bun:test";
 import { TMP_DIR } from "../../testing/cli.ts";
 import { FakeRunDataStore } from "./FakeRunDataStore.ts";
+import { relationalPostgresStore, relationalSqliteStore } from "./relational/relationalStore.ts";
 import { type ContainerRunRecord, type ExecutionRecord, postgresStore, type RunDataStore, setupPostgres, sqliteStore, storeFileIn } from "./RunDataStore.ts";
 
 const POSTGRES_URL = Bun.env.THUNDERJAR_POSTGRES_URL;
@@ -28,6 +29,14 @@ const stores: [string, () => Promise<RunDataStore>][] = [
       return sqliteStore(storeFileIn(dir));
     },
   ],
+  [
+    "relationalSqliteStore",
+    async () => {
+      const dir = `${TMP_DIR}/data-${crypto.randomUUID()}`;
+      dirs.push(dir);
+      return relationalSqliteStore(storeFileIn(dir));
+    },
+  ],
   ...(POSTGRES_URL === undefined
     ? []
     : ([
@@ -38,6 +47,15 @@ const stores: [string, () => Promise<RunDataStore>][] = [
             schemas.push(schema);
             await setupPostgres(POSTGRES_URL, schema);
             return postgresStore(POSTGRES_URL, "test database", { schema, retryDelaysMs: [] });
+          },
+        ],
+        [
+          "relationalPostgresStore",
+          async () => {
+            const schema = `tj_test_${crypto.randomUUID().replaceAll("-", "")}`;
+            schemas.push(schema);
+            await setupPostgres(POSTGRES_URL, schema);
+            return relationalPostgresStore(POSTGRES_URL, "test database", { schema, retryDelaysMs: [] });
           },
         ],
       ] as [string, () => Promise<RunDataStore>][])),

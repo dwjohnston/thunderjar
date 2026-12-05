@@ -15,6 +15,7 @@ import {
   sqliteStore,
   storeFileIn,
 } from "./RunDataStore.ts";
+import { TABLES } from "./relational/tables.ts";
 
 const dirs: string[] = [];
 const dataDir = () => {
@@ -292,7 +293,8 @@ describe.skipIf(!POSTGRES_URL)("postgresStore", () => {
     try {
       expect(await setupPostgres(owner.toString(), schema).then(() => "set up", (error: Error) => error.message)).toBe("set up");
       const [{ tables }] = await admin`SELECT count(*)::int AS tables FROM information_schema.tables WHERE table_schema = ${schema}`;
-      expect(tables).toBe(4);
+      // The record tables, summaries, migrations, and the relational tables.
+      expect(tables).toBe(4 + TABLES.length);
     } finally {
       await admin.unsafe(`DROP SCHEMA IF EXISTS ${schema}, ${schema}_viewer CASCADE`);
       await admin.unsafe(`DROP ROLE ${schema}`);
@@ -338,7 +340,8 @@ describe.skipIf(!POSTGRES_URL)("postgresStore", () => {
     await postgresStore(POSTGRES_URL!, "test db", { schema }).recordExecution(execution(id));
     const admin = new SQL(POSTGRES_URL!);
     // As it was before migrations: only the first migration's tables.
-    await admin.unsafe(`DROP TABLE "${schema}".thunderjar_migrations, "${schema}".thunderjar_execution_summaries CASCADE`);
+    const later = ["migrations", "execution_summaries", ...TABLES.map((t) => t.name)].map((t) => `"${schema}".thunderjar_${t}`);
+    await admin.unsafe(`DROP TABLE ${later.join(", ")} CASCADE`);
     await admin.unsafe(`DROP SCHEMA "${schema}_viewer" CASCADE`);
     expect(await postgresStore(POSTGRES_URL!, "test db", { schema, retryDelaysMs: [] }).check().catch(errorOf)).toMatchObject({ message: expect.stringContaining("before migrations") });
 

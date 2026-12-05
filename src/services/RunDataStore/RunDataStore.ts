@@ -413,19 +413,17 @@ export type PostgresStoreOptions = {
 };
 
 /**
- * The Postgres store at `url`, named `label` in errors, e.g. `Postgres at $THUNDERJAR_DB_URL`, so
- * the URL and its password are never printed. Its tables, prefixed `thunderjar_` to share a
- * database, are in `schema`: it never creates or changes them, `db migrate` does, so its URL needs
- * no right to. It checks that its database has had every migration this thunderjar knows. Throws a RunDataStoreError if the database can't be reached,
- * after trying again once for each of `retryDelaysMs`.
+ * Runs a query on `sql` once its database has had every migration this thunderjar knows, or throws
+ * a RunDataStoreError naming `label` and what to do. A query that fails is tried again, after each
+ * of `retryDelaysMs`, since a pooled connection to a shared database drops now and then, and every
+ * query a store runs can be repeated: the writes are upserts, or replace in a transaction. One
+ * lost write would otherwise fail a whole execution, after its agents had run.
  */
-export function postgresStore(url: string, label: string, { schema, adminUrlEnv = "THUNDERJAR_DB_URL_ADMIN", retryDelaysMs = [500, 2000] }: PostgresStoreOptions = {}): RunDataStore {
-  // A short idle timeout, so a command's process can exit once its queries are done.
-  const sql = new SQL(url, { max: 4, idleTimeout: 1 });
-  // Without a schema, the tables of the connection's search_path.
-  const executions = schema === undefined ? "thunderjar_executions" : `${schema}.thunderjar_executions`;
-  const containerRuns = schema === undefined ? "thunderjar_container_runs" : `${schema}.thunderjar_container_runs`;
-  const summaries = schema === undefined ? "thunderjar_execution_summaries" : `${schema}.thunderjar_execution_summaries`;
+export function postgresRunner(
+  sql: SQL,
+  label: string,
+  { schema, adminUrlEnv = "THUNDERJAR_DB_URL_ADMIN", retryDelaysMs = [500, 2000] }: PostgresStoreOptions,
+): <T>(query: () => Promise<T>) => Promise<T> {
   const migrationsTable = schema === undefined ? MIGRATIONS_TABLE : `${schema}.${MIGRATIONS_TABLE}`;
   // Only `db migrate` creates or changes them, with a URL that may.
   const outOfDate = (version: number) =>
@@ -437,13 +435,7 @@ export function postgresStore(url: string, label: string, { schema, adminUrlEnv 
     );
   let ready: Promise<void> | undefined;
 
-  /**
-   * Runs `query` once the tables exist. A query that fails is tried again, after each of
-   * `retryDelaysMs`, since a pooled connection to a shared database drops now and then, and every
-   * query here can be repeated: the writes are upserts. One lost write would otherwise fail a
-   * whole execution, after its agents had run.
-   */
-  const run = async <T>(query: () => Promise<T>): Promise<T> => {
+  return async <T>(query: () => Promise<T>): Promise<T> => {
     for (let attempt = 0; ; attempt++) {
       try {
         ready ??= (async () => {
@@ -467,6 +459,23 @@ export function postgresStore(url: string, label: string, { schema, adminUrlEnv 
       }
     }
   };
+}
+
+/**
+ * The Postgres store at `url`, named `label` in errors, e.g. `Postgres at $THUNDERJAR_DB_URL`, so
+ * the URL and its password are never printed. Its tables, prefixed `thunderjar_` to share a
+ * database, are in `schema`: it never creates or changes them, `db migrate` does, so its URL needs
+ * no right to. It checks that its database has had every migration this thunderjar knows. Throws a RunDataStoreError if the database can't be reached,
+ * after trying again once for each of `retryDelaysMs`.
+ */
+export function postgresStore(url: string, label: string, { schema, adminUrlEnv = "THUNDERJAR_DB_URL_ADMIN", retryDelaysMs = [500, 2000] }: PostgresStoreOptions = {}): RunDataStore {
+  // A short idle timeout, so a command's process can exit once its queries are done.
+  const sql = new SQL(url, { max: 4, idleTimeout: 1 });
+  // Without a schema, the tables of the connection's search_path.
+  const executions = schema === undefined ? "thunderjar_executions" : `${schema}.thunderjar_executions`;
+  const containerRuns = schema === undefined ? "thunderjar_container_runs" : `${schema}.thunderjar_container_runs`;
+  const summaries = schema === undefined ? "thunderjar_execution_summaries" : `${schema}.thunderjar_execution_summaries`;
+  const run = postgresRunner(sql, label, { schema, adminUrlEnv, retryDelaysMs });
 
   return {
     async check() {

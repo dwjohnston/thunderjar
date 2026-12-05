@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { SQL } from "bun";
 import { copyScenarioProject, thunderjar } from "../../../testing/cli.ts";
 import { usePostgres } from "../run/runTestSupport.ts";
+import { TABLES } from "../../../services/RunDataStore/relational/tables.ts";
 
 const POSTGRES_URL = Bun.env.THUNDERJAR_POSTGRES_URL;
 const schemas: string[] = [];
@@ -65,14 +66,16 @@ describe.skipIf(!POSTGRES_URL)("db migrate with a postgresStore", () => {
     const result = await thunderjar(copy.dir, ["db", "migrate"], { env: { THUNDERJAR_DB_URL_ADMIN: POSTGRES_URL! } });
 
     expect(result).toEqual({
-      stdout: `Applied 1: executions and container runs tables\nApplied 2: execution summaries table, and read-only views in the viewer schema\n✅ The run data store's tables in the ${schema} schema of Postgres at $THUNDERJAR_DB_URL_ADMIN are at version 2.\n`,
+      stdout: `Applied 1: executions and container runs tables\nApplied 2: execution summaries table, and read-only views in the viewer schema\nApplied 3: relational tables, beside the record tables\n✅ The run data store's tables in the ${schema} schema of Postgres at $THUNDERJAR_DB_URL_ADMIN are at version 3.\n`,
       stderr: "",
       exitCode: 0,
     });
     const admin = new SQL(POSTGRES_URL!);
     const tables = await admin`SELECT table_name FROM information_schema.tables WHERE table_schema = ${schema} ORDER BY 1`;
     await admin.close();
-    expect(tables.map((row: { table_name: string }) => row.table_name)).toEqual(["thunderjar_container_runs", "thunderjar_execution_summaries", "thunderjar_executions", "thunderjar_migrations"]);
+    expect(tables.map((row: { table_name: string }) => row.table_name).sort()).toEqual(
+      ["container_runs", "execution_summaries", "executions", "migrations", ...TABLES.map((t) => t.name)].map((t) => `thunderjar_${t}`).sort(),
+    );
   });
 
   test("run again, says the tables are up to date", async () => {
@@ -83,7 +86,7 @@ describe.skipIf(!POSTGRES_URL)("db migrate with a postgresStore", () => {
     await thunderjar(copy.dir, ["db", "migrate"], { env });
 
     expect(await thunderjar(copy.dir, ["db", "migrate"], { env })).toEqual({
-      stdout: `✅ The run data store's tables in the ${schema} schema of Postgres at $THUNDERJAR_DB_URL_ADMIN are up to date, at version 2.\n`,
+      stdout: `✅ The run data store's tables in the ${schema} schema of Postgres at $THUNDERJAR_DB_URL_ADMIN are up to date, at version 3.\n`,
       stderr: "",
       exitCode: 0,
     });
@@ -97,7 +100,7 @@ describe.skipIf(!POSTGRES_URL)("db migrate with a postgresStore", () => {
     const { stdout, exitCode } = await thunderjar(copy.dir, ["db", "setup"], { env: { THUNDERJAR_DB_URL_ADMIN: POSTGRES_URL! } });
 
     expect({ stdout, exitCode }).toEqual({
-      stdout: `Applied 1: executions and container runs tables\nApplied 2: execution summaries table, and read-only views in the viewer schema\n✅ The run data store's tables in the ${schema} schema of Postgres at $THUNDERJAR_DB_URL_ADMIN are at version 2.\n`,
+      stdout: `Applied 1: executions and container runs tables\nApplied 2: execution summaries table, and read-only views in the viewer schema\nApplied 3: relational tables, beside the record tables\n✅ The run data store's tables in the ${schema} schema of Postgres at $THUNDERJAR_DB_URL_ADMIN are at version 3.\n`,
       exitCode: 0,
     });
   });
