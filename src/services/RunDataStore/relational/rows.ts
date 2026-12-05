@@ -40,6 +40,12 @@ export type Detail = {
   severalTurns?: true;
   /** The turns recorded without stderr, which runs were before stderr was. */
   noStderr?: number[];
+  /**
+   * How many turns it has, and the models its token costs name. Rows are never deleted, so a run
+   * recorded again with fewer keeps the rest; these say which rows are its own.
+   */
+  turnCount?: number;
+  models?: string[];
 };
 
 export type ContainerRunRow = {
@@ -225,6 +231,7 @@ export function containerRunRows(record: ContainerRunRecord): ContainerRunRows {
   });
   const noStderr = turnRecords.flatMap((turn, index) => (turn.harnessStderr === undefined ? [index + 1] : []));
 
+  const tokenCosts = record.tokenCosts;
   const detail: Detail = {
     ...present("env", record.env),
     ...present("secretEnv", record.secretEnv),
@@ -236,9 +243,10 @@ export function containerRunRows(record: ContainerRunRecord): ContainerRunRows {
     ...present("turnTimes", execution.turns?.length),
     ...(record.turns === undefined ? {} : { severalTurns: true as const }),
     ...(noStderr.length === 0 ? {} : { noStderr }),
+    turnCount,
+    ...(tokenCosts?.outcome === "collected" ? { models: tokenCosts.models.map((m) => m.model) } : {}),
   };
 
-  const tokenCosts = record.tokenCosts;
   return {
     run: {
       container_run_id: id,
@@ -304,7 +312,7 @@ export function containerRunRows(record: ContainerRunRecord): ContainerRunRows {
 /** A container run's record, from its rows; each list in any order. */
 export function containerRunFromRows(rows: ContainerRunRows): ContainerRunRecord {
   const { run, permutation, detail } = { ...rows, detail: rows.run.detail };
-  const turns = [...rows.turns].sort((a, b) => a.turn - b.turn);
+  const turns = [...rows.turns].sort((a, b) => a.turn - b.turn).slice(0, detail.turnCount);
   const noStderr = new Set(detail.noStderr ?? []);
   const turnRecord = (turn: TurnRow) => ({
     harnessResult: turn.harness_result,
@@ -327,7 +335,8 @@ export function containerRunFromRows(rows: ContainerRunRows): ContainerRunRecord
       : { turns: turns.slice(0, detail.turnTimes).map((turn) => ({ startedAt: turn.started_at!, finishedAt: turn.finished_at!, exitCode: turn.exit_code! })) }),
   };
 
-  const models = [...rows.tokenCosts].sort((a, b) => a.ordinal - b.ordinal);
+  const models = [...rows.tokenCosts].filter((m) => detail.models === undefined || detail.models.includes(m.model))
+    .sort((a, b) => a.ordinal - b.ordinal);
   const tokenCosts: TokenCosts | undefined =
     run.token_costs_outcome === null
       ? undefined

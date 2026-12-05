@@ -104,6 +104,21 @@ for (const [name, kind, create] of stores) {
       expect(await store.listExecutions()).toEqual([richExecutions[0]!]);
     });
 
+    test("recording a container run again with fewer turns or models drops the ones it no longer has", async () => {
+      const store = await create();
+      const several = richRuns.severalTurns;
+      await store.recordContainerRun(several);
+      await store.recordContainerRun(richRuns.plain);
+      const lastTurn = several.turns!.at(-1)!;
+      const oneTurn = { ...several, turns: [lastTurn], execution: { ...several.execution, turns: several.execution.turns!.slice(0, 1) } };
+      const collected = richRuns.plain.tokenCosts as Extract<NonNullable<ContainerRunRecord["tokenCosts"]>, { outcome: "collected" }>;
+      const oneModel = { ...richRuns.plain, tokenCosts: { ...collected, models: collected.models.slice(1) } };
+      await store.recordContainerRun(oneTurn);
+      await store.recordContainerRun(oneModel);
+
+      expect(await store.containerRunsOf(EXECUTION_ID)).toEqual([oneModel, oneTurn].sort((x, y) => x.permutation - y.permutation || x.iteration - y.iteration));
+    });
+
     test("an execution's container runs are its own, by permutation then iteration", async () => {
       const store = await create();
       const other = "01KCCCCCCCCCCCCCCCCCCCCCCC";

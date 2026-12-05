@@ -18,6 +18,16 @@ describe(createStatements, () => {
   });
 });
 
+describe("migration 3", () => {
+  // Migration 3 builds its statements from TABLES. Once released it must never change, so a change
+  // to a table here needs a new migration, and migration 3 given its old statements as text.
+  test("creates what it created when it was written", () => {
+    const all = TABLES.flatMap((t) => [...createStatements(t, "sqlite"), ...createStatements(t, "postgres", '"s"')]).join("\n");
+
+    expect(new Bun.CryptoHasher("sha256").update(all).digest("hex")).toBe("a9df095b0dd93f960fd052da7d81dfd0a9b1d4519df2e07cc74efcdd3ff311c6");
+  });
+});
+
 describe("migration 3 on SQLite", () => {
   test("adds the relational tables to a file at version 2, keeping its records", () => {
     const db = new Database(":memory:");
@@ -65,5 +75,37 @@ describe.skipIf(!POSTGRES_URL)("migration 3 on Postgres", () => {
     await sql.close();
     expect(NAMES.filter((name) => !tables.includes(`thunderjar_${name}`))).toEqual([]);
     expect(indexes).toBe(TABLES.flatMap((t) => t.indexes ?? []).length);
+  });
+
+  test("as the shared database is set up, the writer may select, insert and update the new tables, by the schema owner's default privileges", async () => {
+    const schema = `tj_test_${crypto.randomUUID().replaceAll("-", "")}`;
+    schemas.push(schema);
+    const [owner, writer] = [`${schema}_owner`, `${schema}_writer`];
+    const admin = new SQL(POSTGRES_URL!);
+    await admin.unsafe(`CREATE ROLE ${owner}`);
+    await admin.unsafe(`CREATE ROLE ${writer} LOGIN PASSWORD 'writer'`);
+    await admin.unsafe(`CREATE SCHEMA ${schema} AUTHORIZATION ${owner}`);
+    await admin.unsafe(`GRANT USAGE ON SCHEMA ${schema} TO ${writer}`);
+    await admin.unsafe(`ALTER DEFAULT PRIVILEGES FOR ROLE ${owner} IN SCHEMA ${schema} GRANT SELECT, INSERT, UPDATE ON TABLES TO ${writer}`);
+    try {
+      await migratePostgres(POSTGRES_URL!, schema, before3);
+      await migratePostgres(POSTGRES_URL!, schema);
+      const url = new URL(POSTGRES_URL!);
+      url.username = writer;
+      url.password = "writer";
+      const asWriter = new SQL(url.toString());
+      await asWriter.unsafe(`INSERT INTO ${schema}.thunderjar_tasks (task) VALUES ('t')`);
+      await asWriter.unsafe(`UPDATE ${schema}.thunderjar_tasks SET description = 'd'`);
+      const rows = await asWriter.unsafe(`SELECT task, description FROM ${schema}.thunderjar_tasks`);
+      await asWriter.close();
+
+      expect([...rows]).toEqual([{ task: "t", description: "d" }]);
+    } finally {
+      await admin.unsafe(`DROP SCHEMA IF EXISTS ${schema}, ${schema}_viewer CASCADE`);
+      await admin.unsafe(`DROP OWNED BY ${owner}, ${writer}`);
+      await admin.unsafe(`DROP ROLE ${writer}`);
+      await admin.unsafe(`DROP ROLE ${owner}`);
+      await admin.close();
+    }
   });
 });
