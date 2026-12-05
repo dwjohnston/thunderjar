@@ -450,7 +450,7 @@ async function show(cwd: string, executionId: string, containerRun: string | und
 export function createShowCommand(): Command {
   return new Command("show")
     .description(
-      "Show an execution's recorded results: a row per permutation, with each metric aggregated across its iterations by its statistic. Given a container run, show that one iteration instead: its parameters, how the agent ran, each measure's stored value, and each metric's score.",
+      "Show an execution's recorded results: a row per permutation, with each metric aggregated across its iterations by its statistic, from the scores in the store, of the task's newest group of runs that compare. Runs outside it are outdated: their metrics are left out. Given a container run, show that one iteration instead: its parameters, how the agent ran, each measure's stored value, and each metric's score.",
     )
     .argument("<execution>", "the execution's ID, as listed by `thunderjar executions`")
     .argument("[container run]", "one of its container runs, as `<permutation>-<iteration>`, e.g. `1-1`, or its postrun image")

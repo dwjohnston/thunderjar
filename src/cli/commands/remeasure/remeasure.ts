@@ -13,11 +13,12 @@
  *
  */
 
-// `thunderjar remeasure <test case | execution>`: takes the task's measurements, as they are on
-// disk now, of past container runs, each in a new measurement container from its postrun image,
-// without running its agent again: an execution's runs, or a test case's, of every past execution
-// of it. The new measures become the run's `result`; those it had are kept beside them, in
-// `earlierResults`. Each run remeasured is then scored, at its new pass.
+// `thunderjar remeasure <test case | execution>`: takes a new pass of every one of the task's
+// measurements, as they are on disk now, of past container runs, each in a new measurement
+// container from its postrun image, without running its agent again: an execution's runs, or a
+// test case's, of every past execution of it. Nothing is carried forward: the new pass becomes the
+// run's `result`, stamped with its harness's collectors version; earlier passes are kept beside it,
+// in `earlierResults`. Each run remeasured is then scored, at its new pass.
 import { saveSummary } from "../../../execution/saveSummary.ts";
 import { scoreAndRecord } from "../../../execution/recordScores.ts";
 import { loadTaskDescription } from "../../../config/taskDescription.ts";
@@ -129,7 +130,7 @@ async function remeasure(cwd: string, target: string, { dataDir, imagePrefix, js
 export function createRemeasureCommand(): Command {
   return new Command("remeasure")
     .description(
-      "Take the task's measurements, as they are on disk now, of past container runs, without running their agents again: each run is measured in a new measurement container from its postrun image. The new measures are what `show` shows; the earlier ones are kept beside them.",
+      "Take a new pass of every one of the task's measurements, as they are on disk now, of past container runs, without running their agents again: each run is measured in a new measurement container from its postrun image, with its harness's collectors as they are now, and scored. Nothing is carried forward: the new pass is what `show` shows; earlier passes are kept beside it.",
     )
     .argument("<test case | execution>", "an execution's ID, as listed by `thunderjar executions`, or a test case's name, for every past execution of it")
     .addOption(dataDirOption())
