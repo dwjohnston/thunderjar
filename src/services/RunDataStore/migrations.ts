@@ -98,8 +98,14 @@ const migration4: Migration = {
     }
 
     // The views the viewer reads, over the relational tables, each named for its table, with each
-    // container run's rows by execution. A view that's dropped loses its grants: they're granted again by hand.
+    // container run's rows by execution. A dropped view loses its grants, so whoever could read the
+    // old views, e.g. Supabase's anon role, is granted every view again.
     const viewer = quoted(viewerSchema(name));
+    const readers = (
+      (await tx`SELECT DISTINCT a.grantee::regrole::text AS grantee FROM pg_class c, aclexplode(c.relacl) a
+        WHERE c.relnamespace = to_regnamespace(${viewer}) AND c.relname IN ('executions', 'container_runs')
+          AND a.privilege_type = 'SELECT' AND a.grantee <> 0 AND a.grantee <> c.relowner`) as { grantee: string }[]
+    ).map((row) => row.grantee);
     await tx.unsafe(`DROP VIEW ${viewer}.executions, ${viewer}.container_runs`);
     const t = (table: string) => `${schema}.thunderjar_${table}`;
     await tx.unsafe(`CREATE VIEW ${viewer}.executions AS
@@ -111,6 +117,7 @@ const migration4: Migration = {
       await tx.unsafe(`CREATE VIEW ${viewer}.${table} AS
         SELECT r.execution_id, x.* FROM ${t(table)} x JOIN ${t("container_runs_v2")} r USING (container_run_id)`);
     }
+    for (const reader of readers) await tx.unsafe(`GRANT SELECT ON ALL TABLES IN SCHEMA ${viewer} TO ${reader}`);
   },
   // A file older than this is deleted, not migrated (relationalStore.ts), so there's nothing to copy.
   sqlite: (db) => {

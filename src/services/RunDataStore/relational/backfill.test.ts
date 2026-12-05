@@ -116,6 +116,30 @@ describe.skipIf(!POSTGRES_URL)("migration 4 on Postgres", () => {
     expect({ version, copied }).toEqual({ version: 3, copied: 0 });
   });
 
+  test("a role that read the viewer schema's views before keeps reading every view after, with no grant by hand", async () => {
+    const schema = await schemaHolding([richRuns.plain]);
+    const reader = `${schema}_reader`;
+    const sql = admin();
+    try {
+      await sql.unsafe(`CREATE ROLE ${reader}`);
+      await sql.unsafe(`GRANT USAGE ON SCHEMA ${schema}_viewer TO ${reader}`);
+      await sql.unsafe(`GRANT SELECT ON ALL TABLES IN SCHEMA ${schema}_viewer TO ${reader}`);
+      await migratePostgres(POSTGRES_URL!, schema);
+
+      const readable = async (view: string) =>
+        sql.begin(async (tx) => {
+          await tx.unsafe(`SET LOCAL ROLE ${reader}`);
+          return tx.unsafe(`SELECT count(*)::int AS n FROM ${schema}_viewer.${view}`).then(() => "read", (error: Error) => error.message);
+        });
+      const views = ["executions", "execution_summaries", "container_runs", "permutations", "permutation_parameters", "turns", "token_costs", "measures"];
+      expect(await Promise.all(views.map(readable))).toEqual(views.map(() => "read"));
+    } finally {
+      await sql.unsafe(`DROP SCHEMA IF EXISTS ${schema}, ${schema}_viewer CASCADE`);
+      await sql.unsafe(`DROP ROLE IF EXISTS ${reader}`);
+      await sql.close();
+    }
+  });
+
   test("the record tables can no longer be written to, by anyone", async () => {
     const schema = await schemaHolding([richRuns.plain]);
     await migratePostgres(POSTGRES_URL!, schema);

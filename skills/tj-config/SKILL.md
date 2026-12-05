@@ -111,7 +111,7 @@ runDataStore: postgresStore({ urlEnv: "THUNDERJAR_DB_URL", schema: "evals", admi
   ```
 
   Then add `thunderjar_viewer` to *Project Settings → Data API → Exposed schemas*.
-- Run the grant again after a `db migrate` that rebuilds the views, e.g. migration 4: a view that's replaced loses its grants.
+- A `db migrate` that rebuilds the views, e.g. migration 4, grants the new ones to every role that could read the old ones, so the grant needn't be run again.
 
 ✅ **Do** leave the grant to the user, and tell them what it exposes.
 
