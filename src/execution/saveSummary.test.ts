@@ -39,10 +39,10 @@ describe(saveSummary, () => {
   test("saves the execution's summary and its runs' totals", async () => {
     const store = new FakeRunDataStore({ executions: [execution], containerRuns: [run] });
 
-    await saveSummary(store, execution, []);
+    await saveSummary(store, execution);
 
     expect(store.summaries.get(execution.executionId)).toEqual({
-      summary: summariseExecution(execution, [run], []),
+      summary: summariseExecution(execution, [run], { comparison: await store.comparisonOf("is-prime"), scores: [] }),
       totals: { runs: 1, clean: 1, withTokens: 0, withCost: 0 },
     });
   });
@@ -51,6 +51,6 @@ describe(saveSummary, () => {
     const store = new FakeRunDataStore({ executions: [execution] });
     store.failure = new RunDataStoreError("test db", "unreachable");
 
-    expect(await saveSummary(store, execution, []).then(() => "resolved")).toBe("resolved");
+    expect(await saveSummary(store, execution).then(() => "resolved")).toBe("resolved");
   });
 });

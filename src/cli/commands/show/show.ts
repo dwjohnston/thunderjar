@@ -1,21 +1,25 @@
 // `thunderjar show <execution> [container run]`: the recorded results of an execution, one row per
 // permutation with each metric aggregated across its iterations, or one container run's record.
-// The metrics are read from the stored measures when shown, as the task's measurements declare them today.
+// Metrics are the store's: the values runs were scored with, under the metrics hash of the group
+// shown, the newest by default. A run outside that group is outdated: its metrics are blank.
 import { Command } from "commander";
 import { findThunderjarRoot } from "../../../config/loader.ts";
-import { loadMeasurements, type Measurement } from "../../../config/measurements.ts";
 import { hasOverrides, showOverrides } from "../../../config/overrides.ts";
 import { AXES, abbreviateHash } from "../../../config/permutations.ts";
-import type { ModelTokenCosts, Reply, TokenCosts } from "../../../api/declarations.ts";
-import { scoreOf } from "../../../execution/aggregate.ts";
-import { type ExecutionSummary, type PermutationSummary, runName, summariseExecution } from "../../../execution/executionSummary.ts";
+import type { ModelTokenCosts, Reply, Stat, TokenCosts } from "../../../api/declarations.ts";
+import { STATS } from "../../../instruments/instruments.ts";
+import { containerRunId } from "../../../execution/containerRunId.ts";
+import { type ExecutionSummary, type PermutationSummary, type RunStanding, runName, runStanding, type StoredScores, summariseExecution } from "../../../execution/executionSummary.ts";
 import {
   type ContainerRunRecord,
   type ExecutionRecord,
+  type MetricDefinition,
   type PostrunPurge,
   type PurgedFrom,
   type RecordedOutcome,
+  type RunDataStore,
   RunDataStoreError,
+  type RunScores,
 } from "../../../store/runDataStore.ts";
 import { type Paint, padEnd, painter, plain, visibleLength } from "../../colour.ts";
 import { reportingConfigErrors } from "../../configErrors.ts";
@@ -94,8 +98,6 @@ function showLeftOut({ why, reason }: PermutationSummary["leftOut"][number], pai
       return paint.red(`errored while measuring${because}`);
     case "notMeasured":
       return paint.dim("not measured");
-    case "stale":
-      return paint.yellow(`stale${because}`);
     case "notApplicable":
       return paint.dim("not applicable");
     case "scoreFailed":
@@ -138,7 +140,7 @@ function permutationTable(summary: ExecutionSummary, paint: Paint): string[] {
     rows.push([
       paint.bold(number),
       paint.magenta(axes.map((axis) => parameters[axis]).join(" | ")),
-      (iterations < execution.matrix.iterations ? paint.yellow : paint.dim)(`${iterations}/${execution.matrix.iterations}`),
+      `${(iterations < execution.matrix.iterations ? paint.yellow : paint.dim)(`${iterations}/${execution.matrix.iterations}`)}${permutation.olderCollectors.length > 0 ? paint.yellow("*") : ""}`,
       ...metricColumns.map(({ measurement, metric }) => {
         const { stat, value, applicable } = measures[measurement]!.metrics[metric.name]!;
         const shown = showStat(stat, value, applicable);
@@ -169,9 +171,30 @@ function permutationTable(summary: ExecutionSummary, paint: Paint): string[] {
     lines.push("  If one was pushed, treat its secrets as exposed, and rotate them.");
   }
   if (leftOut.length > 0) lines.push("", paint.yellow("* Left out:"), ...columns(leftOut));
+  const outdated = permutations.flatMap((permutation) => permutation.outdated);
+  if (outdated.length > 0) {
+    lines.push(
+      "",
+      paint.yellow("Outdated, so left out of every metric: scored under another metrics hash, or never scored:"),
+      ...columns(outdated.map(({ run, purged }) => [paint.bold(run), purged ? paint.dim("purged: can't be remeasured") : paint.dim("remeasure or rescore it to compare")])),
+    );
+  }
+  const older = permutations.flatMap((permutation) => permutation.olderCollectors);
+  if (older.length > 0) lines.push("", paint.yellow("* Measured with older collectors than their harness's latest:"), ...columns(older.map((o) => [paint.bold(o.run), collectorsText(o, paint)])));
   const purged = purgedLines(permutations, paint);
   if (purged.length > 0) lines.push("", paint.dim("Postrun images purged:"), ...purged);
   return lines;
+}
+
+/** A run's collectors version against its harness's highest. */
+const collectorsText = ({ collectorsVersion, highest }: { collectorsVersion?: number; highest: number }, paint: Paint) =>
+  paint.dim(`collectors ${collectorsVersion === undefined ? "version unknown" : `v${collectorsVersion}`}, latest v${highest}`);
+
+/** The group shown, and how many others the task has. */
+function groupLine({ metricsHash, groups }: ExecutionSummary, paint: Paint): [string, string][] {
+  if (metricsHash === undefined) return [["Metrics", paint.dim("none: the task's runs were never scored. Score them with `thunderjar rescore <task>`.")]];
+  const others = groups.length - 1;
+  return [["Metrics", `${paint.cyan(abbreviateHash(metricsHash))}${others === 0 ? "" : paint.dim(`  (${plural(others, "other group")} of this task's runs: pick one with --metrics-hash)`)}`]];
 }
 
 /** Where a postrun image was purged from, in words. */
@@ -204,8 +227,9 @@ function purgedLines(permutations: PermutationSummary[], paint: Paint): string[]
  * One execution: what it was, with the overrides it was run with, if any, then its permutation
  * table, or that it has no container runs.
  */
-export function renderExecution(execution: ExecutionRecord, runs: ContainerRunRecord[], measurements: Measurement[], paint: Paint = plain): string {
+export function renderExecution(execution: ExecutionRecord, runs: ContainerRunRecord[], stored: StoredScores, paint: Paint = plain): string {
   const { executionId, testCase, task, startedAt, status, matrix, overrides } = execution;
+  const summary = summariseExecution(execution, runs, stored);
   const header = labelled(
     [
       ["Execution", paint.bold(executionId)],
@@ -215,10 +239,11 @@ export function renderExecution(execution: ExecutionRecord, runs: ContainerRunRe
       ["Status", paintStatus(status, paint)],
       ["Matrix", `${plural(matrix.permutations, "permutation")} × ${plural(matrix.iterations, "iteration")}`],
       ...(hasOverrides(overrides) ? [["Overrides", paint.yellow(showOverrides(overrides))] as [string, string]] : []),
+      ...(runs.length === 0 ? [] : groupLine(summary, paint)),
     ],
     paint,
   );
-  const body = runs.length === 0 ? [paint.dim("No container runs recorded.")] : permutationTable(summariseExecution(execution, runs, measurements), paint);
+  const body = runs.length === 0 ? [paint.dim("No container runs recorded.")] : permutationTable(summary, paint);
   return [...header, "", ...body].join("\n");
 }
 
@@ -247,28 +272,25 @@ function tailSection(label: string, text: string | null | undefined, paint: Pain
 /** A file's size, or that there's none. */
 const size = (text: string | null, paint: Paint) => (text === null ? paint.red("none") : plural(new TextEncoder().encode(text).length, "byte"));
 
+/** What a run's metrics are scored for: the shown group's metrics, and its standing and scores. */
+export type RunMetrics = { metrics: MetricDefinition[]; standing: RunStanding; scores?: RunScores };
+
 /**
- * Each metric of `measurements`, the task's as declared today, read from `record`'s measures: its
- * score, or why it has none.
+ * Each metric of the group shown, its stored value for `record`: its score, or why it has none.
+ * An outdated run's are blank, saying why.
  */
-function metricLines(record: ContainerRunRecord, measurements: Measurement[], paint: Paint): string[] {
-  const rows = measurements.flatMap(({ name, declaration, contentHash }) => {
-    const measure = record.result[name];
-    const outcome = measure?.outcome;
-    const noValue =
-      outcome === undefined || outcome.outcome !== "measured"
-        ? paint.dim(`no measure`)
-        : measure!.contentHash !== contentHash
-          ? paint.yellow("stale  (measured before the measurement or its instrument changed)")
-          : undefined;
-    return Object.entries(declaration.metrics).map(([metric, declared]) => {
-      const label = paint.blue(metricHeader(name, { name: metric, better: declared.better }));
-      if (noValue !== undefined) return [label, noValue];
-      const scored = scoreOf(declaration.instrument, declared, (outcome as { data: unknown }).data);
-      if ("score" in scored) return [label, showValue(scored.score, undefined, paint)];
-      if ("notApplicable" in scored) return [label, paint.dim("not applicable")];
-      return [label, paint.red(`score failed  (${scored.failed})`)];
-    });
+function metricLines(record: ContainerRunRecord, { metrics, standing, scores }: RunMetrics, paint: Paint): string[] {
+  const rows = metrics.map(({ measurement, metric, better, stat }) => {
+    const label = paint.blue(metricHeader(measurement, { name: metric, ...(better === undefined ? {} : { better }) }));
+    if (standing.outdated) return [label, paint.yellow(`outdated  (${standing.purged ? "scored under another metrics hash; purged, so it can't be remeasured" : "scored under another metrics hash, or never: remeasure or rescore it"})`)];
+    const outcome = record.result[measurement]?.outcome;
+    if (outcome === undefined || outcome.outcome !== "measured") return [label, paint.dim("no measure")];
+    const value = scores?.values.find((v) => v.measurement === measurement && v.metric === metric);
+    if (value === undefined) return [label, paint.dim("not scored")];
+    // Booleans are stored as 1 and 0.
+    if (value.outcome === "scored") return [label, showValue(STATS[stat as Stat] === "boolean" ? value.value === 1 : value.value, undefined, paint)];
+    if (value.outcome === "notApplicable") return [label, paint.dim("not applicable")];
+    return [label, paint.red(`score failed  (${value.message ?? ""})`)];
   });
   return rows.length === 0 ? [paint.dim("  none")] : columns(rows);
 }
@@ -300,10 +322,10 @@ function secretLines({ secretsFound = [], secretSearchFailed }: ContainerRunReco
 
 /**
  * One container run: where it sits, its parameters, how the agent ran, its reply if it was
- * recorded with one, each measure's stored value, and, given the task's measurements, each
- * metric's score.
+ * recorded with one, each measure's stored value, starred if read with older collectors, and, given
+ * its metrics, each metric's stored score.
  */
-export function renderContainerRun(record: ContainerRunRecord, paint: Paint = plain, measurements?: Measurement[]): string {
+export function renderContainerRun(record: ContainerRunRecord, paint: Paint = plain, metrics?: RunMetrics): string {
   const { executionId, testCase, permutation, permutationHash, iteration, postrunImage, ranAt, parameters, harnessModel, execution, harnessResult, harnessStderr, reply, result } =
     record;
   const turnsRan = execution.turns === undefined ? [] : [["Turns", `${execution.turns.length} of ${record.turns?.length ?? "?"} ran`] as [string, string]];
@@ -360,8 +382,11 @@ export function renderContainerRun(record: ContainerRunRecord, paint: Paint = pl
     ...(reply === undefined ? [] : [paint.bold("Reply"), ...showReplies(record, paint), ""]),
     ...(record.tokenCosts === undefined ? [] : [paint.bold("Token costs"), ...tokenCostLines(record.tokenCosts, paint), ""]),
     paint.bold("Measures"),
-    ...(names.length === 0 ? [paint.dim("  none")] : columns(names.map((name) => [paint.blue(name), showOutcome(result[name]!.outcome, paint)]))),
-    ...(measurements === undefined ? [] : ["", paint.bold("Metrics"), ...metricLines(record, measurements, paint)]),
+    ...(names.length === 0
+      ? [paint.dim("  none")]
+      : columns(names.map((name) => [paint.blue(`${name}${metrics?.standing.olderCollectors === undefined ? "" : paint.yellow("*")}`), showOutcome(result[name]!.outcome, paint)]))),
+    ...(metrics?.standing.olderCollectors === undefined ? [] : [`  ${paint.yellow("*")} ${collectorsText(metrics.standing.olderCollectors, paint)}: remeasure it to read the latest`]),
+    ...(metrics === undefined ? [] : ["", paint.bold("Metrics"), ...metricLines(record, metrics, paint)]),
   ].join("\n");
 }
 
@@ -372,34 +397,54 @@ function fail(message: string): void {
 }
 
 /**
- * Shows execution `executionId`, or its container run `containerRun`. The store is in `dataDir`, or
- * the one the config names of the nearest `.thunderjar/` folder in `cwd` or above it. An execution's aggregates are
- * by the measurements of that folder's task.
+ * The store's scores of `execution`'s runs, and how its task's runs compare, showing the group whose
+ * metrics hash is, or starts with, `metricsHash`, or else the newest.
  */
-async function show(cwd: string, executionId: string, containerRun?: string, dataDir?: string, json = false): Promise<void> {
-  const root = containerRun === undefined || dataDir === undefined ? await findThunderjarRoot(cwd) : undefined;
+export async function storedScoresOf(store: Pick<RunDataStore, "scoresOf" | "comparisonOf">, execution: ExecutionRecord, metricsHash?: string): Promise<StoredScores> {
+  const scores = await store.scoresOf(execution.executionId);
+  let comparison = await store.comparisonOf(execution.task);
+  const wanted = metricsHash === undefined ? undefined : comparison.groups.find((g) => g.metricsHash.startsWith(metricsHash))?.metricsHash;
+  if (wanted !== undefined && wanted !== comparison.shown) comparison = await store.comparisonOf(execution.task, wanted);
+  return { comparison, scores };
+}
+
+type ShowOptions = { dataDir?: string; json?: boolean; metricsHash?: string };
+
+/**
+ * Shows execution `executionId`, or its container run `containerRun`. The store is in `dataDir`, or
+ * the one the config names of the nearest `.thunderjar/` folder in `cwd` or above it. Its metrics
+ * are the store's, of the group `metricsHash` names, or the newest.
+ */
+async function show(cwd: string, executionId: string, containerRun: string | undefined, { dataDir, json = false, metricsHash }: ShowOptions): Promise<void> {
+  const root = dataDir === undefined ? await findThunderjarRoot(cwd) : undefined;
   const { store } = await openStore(cwd, dataDir, root);
   let execution: ExecutionRecord | undefined;
   let runs: ContainerRunRecord[];
+  let stored: StoredScores;
   try {
     execution = await store.getExecution(executionId);
     if (!execution) return fail(`No execution ${executionId} recorded. List them with \`thunderjar executions\`.`);
     runs = await store.containerRunsOf(executionId);
+    stored = await storedScoresOf(store, execution, metricsHash);
   } catch (error) {
     if (!(error instanceof RunDataStoreError)) throw error;
     return fail(`Can't read ${displayPath(cwd, error.path)}: ${error.message}`);
   }
+  if (metricsHash !== undefined && !stored.comparison.groups.some((g) => g.metricsHash.startsWith(metricsHash))) {
+    return fail(`Task ${execution.task} has no runs scored under metrics hash ${metricsHash}.`);
+  }
 
   if (containerRun === undefined) {
-    const measurements = await loadMeasurements(root!, execution.task);
-    if (json) printJson(summariseExecution(execution, runs, measurements));
-    else print(renderExecution(execution, runs, measurements, painter()));
+    if (json) printJson(summariseExecution(execution, runs, stored));
+    else print(renderExecution(execution, runs, stored, painter()));
     return;
   }
   const record = runs.find((run) => runName(run) === containerRun || run.postrunImage === containerRun);
   if (!record) return fail(`Execution ${executionId} has no container run ${containerRun}.`);
-  if (json) printJson(record);
-  else print(renderContainerRun(record, painter(), root === undefined ? undefined : await loadMeasurements(root, record.task)));
+  if (json) return printJson(record);
+  const scores = stored.scores.find((s) => s.containerRunId === containerRunId(record));
+  const metrics: RunMetrics = { metrics: stored.comparison.metrics, standing: runStanding(record, scores, stored.comparison), ...(scores === undefined ? {} : { scores }) };
+  print(renderContainerRun(record, painter(), metrics));
 }
 
 export function createShowCommand(): Command {
@@ -411,9 +456,10 @@ export function createShowCommand(): Command {
     .argument("[container run]", "one of its container runs, as `<permutation>-<iteration>`, e.g. `1-1`, or its postrun image")
     .addOption(dataDirOption())
     .option("--json", "print it as JSON: an execution's summary, with each permutation's metrics, or a container run's record")
+    .option("--metrics-hash <hash>", "show the metrics of the task's runs scored under this complete metrics hash, or a prefix of it, rather than the newest")
     .action(
-      reportingConfigErrors(async (executionId: string, containerRun: string | undefined, options: { dataDir?: string; json?: boolean }) => {
-        await show(process.cwd(), executionId, containerRun, options.dataDir, options.json);
+      reportingConfigErrors(async (executionId: string, containerRun: string | undefined, options: ShowOptions) => {
+        await show(process.cwd(), executionId, containerRun, options);
       }),
     );
 }

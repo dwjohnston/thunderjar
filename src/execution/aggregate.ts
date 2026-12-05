@@ -1,14 +1,12 @@
 // Combining a permutation's iterations into its aggregation result (PRD 085). Each iteration's
-// stored measure is read by each of its measurement's metrics, as declared today, and the scores
-// combined by the metric's one statistic. Nothing is zero-filled: an iteration whose measure has no
-// value (skipped, errored while measuring, never measured, or stale) is left out of every metric of
-// it, and one whose score doesn't apply, or failed, is left out of that metric. Each is counted,
-// with why. A recorded measure the task no longer declares is ignored.
+// metric values, as the store keeps them under its metrics hash, are combined by the metric's one
+// statistic. Nothing is zero-filled: an iteration whose measure has no value (skipped, or errored
+// while measuring) is left out of every metric of it, and one whose value doesn't apply, failed, or
+// is missing is left out of that metric. Each is counted, with why.
 import type { Better, Stat } from "../api/declarations.ts";
-import type { Measurement } from "../config/measurements.ts";
 import { type ScoreKind, STATS } from "../instruments/instruments.ts";
 import { type Scored, scoreOf } from "./scoreOf.ts";
-import type { ContainerRunRecord, RecordedOutcome } from "../store/runDataStore.ts";
+import type { ContainerRunRecord, MetricValue } from "../store/runDataStore.ts";
 
 /** One metric's scores across a permutation's iterations. */
 export type AggregatedMetric = {
@@ -27,7 +25,7 @@ export type AggregatedMetric = {
 
 /** One measurement's measures across a permutation's iterations, and its metrics. */
 export type AggregatedMeasurement = {
-  /** The iterations with a measure to read: measured, by the measurement as it is today. */
+  /** The iterations with a measure to read: measured, not skipped or errored. */
   measured: number;
   metrics: Record<string, AggregatedMetric>;
 };
@@ -38,8 +36,8 @@ export type LeftOut = {
   measurement: string;
   /** The metric it's left out of, or undefined if it's left out of every metric of the measurement. */
   metric?: string;
-  /** For a whole measurement, its outcome, or `notMeasured` or `stale`; for a metric, `notApplicable` or `scoreFailed`. */
-  why: "skipped" | "erroredWhileMeasuring" | "notMeasured" | "stale" | "notApplicable" | "scoreFailed";
+  /** For a whole measurement, its outcome; for a metric, `notApplicable`, `scoreFailed`, or `notMeasured` if it has no value. */
+  why: "skipped" | "erroredWhileMeasuring" | "notMeasured" | "notApplicable" | "scoreFailed";
   reason?: string;
 };
 
@@ -72,66 +70,49 @@ export const combine = (stat: Stat, scores: number[]): number | undefined => (sc
 
 export { type Scored, scoreOf };
 
-/** Why a measure has no value to read, if it has none: by its outcome, or because it was taken by an earlier measurement. */
-function noValue(run: ContainerRunRecord, { name, contentHash }: Pick<Measurement, "name" | "contentHash">): Pick<LeftOut, "why" | "reason"> | undefined {
-  const measure = run.result[name];
-  const outcome: RecordedOutcome | undefined = measure?.outcome;
-  if (outcome === undefined) return { why: "notMeasured" };
-  if (outcome.outcome === "skipped") return { why: "skipped", reason: outcome.reason };
-  if (outcome.outcome === "erroredWhileMeasuring") return { why: "erroredWhileMeasuring", reason: outcome.error.message };
-  if (measure!.contentHash !== contentHash) return { why: "stale", reason: "measured before the measurement or its instrument changed" };
-  return undefined;
-}
+/** A measurement's metrics, as aggregateScored combines them. */
+export type ScoredMeasurement = { name: string; metrics: { name: string; stat: Stat; kind: ScoreKind; better?: Better }[] };
 
 /**
- * One permutation's aggregation result, from its container runs, by each of `measurements`, the
- * task's as declared today, keyed by name in their order, each metric in the order declared.
+ * One permutation's aggregation result, from its container runs that compare, and `valuesOf` each,
+ * its stored metric values, by each of `measurements`, keyed by name in their order.
  */
-export function aggregatePermutation(
+export function aggregateScored(
   runs: readonly ContainerRunRecord[],
-  measurements: readonly Pick<Measurement, "name" | "declaration" | "contentHash">[],
+  valuesOf: (run: ContainerRunRecord) => readonly MetricValue[],
+  measurements: readonly ScoredMeasurement[],
 ): AggregatedPermutation {
   const leftOut: LeftOut[] = [];
   const measures = Object.fromEntries(
-    measurements.map((measurement) => {
-      const { name, declaration } = measurement;
-      const values: { iteration: number; value: unknown }[] = [];
+    measurements.map(({ name, metrics }) => {
+      const counted: ContainerRunRecord[] = [];
       for (const run of runs) {
-        const why = noValue(run, measurement);
-        if (why) leftOut.push({ iteration: run.iteration, measurement: name, ...why });
-        else values.push({ iteration: run.iteration, value: (run.result[name]!.outcome as { data: unknown }).data });
+        const outcome = run.result[name]?.outcome;
+        if (outcome?.outcome === "skipped") leftOut.push({ iteration: run.iteration, measurement: name, why: "skipped", reason: outcome.reason });
+        else if (outcome?.outcome === "erroredWhileMeasuring") leftOut.push({ iteration: run.iteration, measurement: name, why: "erroredWhileMeasuring", reason: outcome.error.message });
+        else counted.push(run);
       }
-      const metrics = Object.fromEntries(
-        Object.entries(declaration.metrics).map(([metricName, metric]): [string, AggregatedMetric] => {
+      const aggregated = Object.fromEntries(
+        metrics.map(({ name: metricName, stat, kind, better }): [string, AggregatedMetric] => {
           const scores: number[] = [];
           const failed: AggregatedMetric["failed"] = [];
           let notApplicable = 0;
-          for (const { iteration, value } of values) {
-            const scored = scoreOf(declaration.instrument, metric, value);
-            if ("score" in scored) scores.push(Number(scored.score));
-            else if ("notApplicable" in scored) {
+          for (const run of counted) {
+            const { iteration } = run;
+            const stored = valuesOf(run).find((v) => v.measurement === name && v.metric === metricName);
+            if (stored?.outcome === "scored" && stored.value !== undefined) scores.push(stored.value);
+            else if (stored?.outcome === "notApplicable") {
               notApplicable++;
               leftOut.push({ iteration, measurement: name, metric: metricName, why: "notApplicable" });
-            } else {
-              failed.push({ iteration, reason: scored.failed });
-              leftOut.push({ iteration, measurement: name, metric: metricName, why: "scoreFailed", reason: scored.failed });
-            }
+            } else if (stored?.outcome === "errored") {
+              failed.push({ iteration, reason: stored.message ?? "" });
+              leftOut.push({ iteration, measurement: name, metric: metricName, why: "scoreFailed", ...(stored.message === undefined ? {} : { reason: stored.message }) });
+            } else leftOut.push({ iteration, measurement: name, metric: metricName, why: "notMeasured" });
           }
-          return [
-            metricName,
-            {
-              kind: STATS[metric.stat],
-              stat: metric.stat,
-              ...(metric.better === undefined ? {} : { better: metric.better }),
-              value: combine(metric.stat, scores),
-              applicable: scores.length,
-              notApplicable,
-              failed,
-            },
-          ];
+          return [metricName, { kind, stat, ...(better === undefined ? {} : { better }), value: combine(stat, scores), applicable: scores.length, notApplicable, failed }];
         }),
       );
-      return [name, { measured: values.length, metrics }];
+      return [name, { measured: counted.length, metrics: aggregated }];
     }),
   );
   return { measures, leftOut };

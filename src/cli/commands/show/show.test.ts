@@ -56,24 +56,25 @@ Task       is-prime
 Started    2026-10-01 10:12
 Status     complete
 Matrix     8 permutations × 5 iterations
+Metrics    c8e3f16a
 
-     promptSet | harnessModel | initialPrompt                    runs   isPrimeShape.lines ↓   isPrimeShape.comments   isPrimeShape.singleExport ↑   isPrimeTests.passRate ↑   isPrimeTests.passed ↑   isPrimeTsExists.exists   tsIgnoreCount.count
- 1   snerk | fake-harness-alpha@1.0.0/fake-model-small | plain   5/5    3.0*                   2.0*                    4/4*                          0.6                       3.2                     5/5                      1.0
- 2   snerk | fake-harness-alpha@1.0.0/fake-model-small | terse   5/5    3.0                    2.0                     5/5                           0.6*                      3.0*                    5/5                      1.2
- 3   snerk | fake-harness-beta@1.0.0/fake-model-large | plain    5/5    2.0                    1.0                     5/5                           1.0                       5.0                     5/5                      0.0
- 4   snerk | fake-harness-beta@1.0.0/fake-model-large | terse    5/5    2.0                    1.0                     5/5                           1.0                       4.8                     5/5                      0.0
- 5   glurk | fake-harness-alpha@1.0.0/fake-model-small | plain   5/5    3.0                    2.0                     5/5                           0.6                       3.0                     5/5                      0.8
- 6   glurk | fake-harness-alpha@1.0.0/fake-model-small | terse   5/5    3.0*                   2.0*                    4/4*                          0.6*                      3.0*                    4/5                      1.0*
- 7   glurk | fake-harness-beta@1.0.0/fake-model-large | plain    5/5    2.0                    1.0                     5/5                           1.0                       5.0                     5/5                      0.2
- 8   glurk | fake-harness-beta@1.0.0/fake-model-large | terse    5/5    2.0                    1.0                     5/5                           1.0                       5.0                     5/5                      0.0
+     promptSet | harnessModel | initialPrompt                    runs   isPrimeShape.comments   isPrimeShape.lines ↓   isPrimeShape.singleExport ↑   isPrimeTests.passRate ↑   isPrimeTests.passed ↑   isPrimeTsExists.exists   tsIgnoreCount.count
+ 1   snerk | fake-harness-alpha@1.0.0/fake-model-small | plain   5/5    2.0*                    3.0*                   4/4*                          0.6                       3.2                     5/5                      1.0
+ 2   snerk | fake-harness-alpha@1.0.0/fake-model-small | terse   5/5    2.0                     3.0                    5/5                           0.6*                      3.0*                    5/5                      1.2
+ 3   snerk | fake-harness-beta@1.0.0/fake-model-large | plain    5/5    1.0                     2.0                    5/5                           1.0                       5.0                     5/5                      0.0
+ 4   snerk | fake-harness-beta@1.0.0/fake-model-large | terse    5/5    1.0                     2.0                    5/5                           1.0                       4.8                     5/5                      0.0
+ 5   glurk | fake-harness-alpha@1.0.0/fake-model-small | plain   5/5    2.0                     3.0                    5/5                           0.6                       3.0                     5/5                      0.8
+ 6   glurk | fake-harness-alpha@1.0.0/fake-model-small | terse   5/5    2.0*                    3.0*                   4/4*                          0.6*                      3.0*                    4/5                      1.0*
+ 7   glurk | fake-harness-beta@1.0.0/fake-model-large | plain    5/5    1.0                     2.0                    5/5                           1.0                       5.0                     5/5                      0.2
+ 8   glurk | fake-harness-beta@1.0.0/fake-model-large | terse    5/5    1.0                     2.0                    5/5                           1.0                       5.0                     5/5                      0.0
 
 * Left out:
-  1-3  isPrimeShape.lines         score failed  (score threw: JSON Parse error: Unexpected identifier "warning")
   1-3  isPrimeShape.comments      score failed  (score threw: JSON Parse error: Unexpected identifier "warning")
+  1-3  isPrimeShape.lines         score failed  (score threw: JSON Parse error: Unexpected identifier "warning")
   1-3  isPrimeShape.singleExport  score failed  (score threw: JSON Parse error: Unexpected identifier "warning")
   2-4  isPrimeTests               errored while measuring  (isPrime.test.ts didn't run against isPrime.ts: error: Unexpected end of file)
-  6-3  isPrimeShape.lines         not applicable
   6-3  isPrimeShape.comments      not applicable
+  6-3  isPrimeShape.lines         not applicable
   6-3  isPrimeShape.singleExport  not applicable
   6-3  isPrimeTests               skipped  (no file matches **/isPrime.ts)
   6-3  tsIgnoreCount              skipped  (no file matches **/*.ts)
@@ -92,8 +93,8 @@ Matrix     8 permutations × 5 iterations
       {
         name: "isPrimeShape",
         metrics: [
-          { name: "lines", stat: "median", kind: "number", better: "lower" },
           { name: "comments", stat: "mean", kind: "number" },
+          { name: "lines", stat: "median", kind: "number", better: "lower" },
           { name: "singleExport", stat: "rate", kind: "boolean", better: "higher" },
         ],
       },
@@ -164,17 +165,18 @@ Task       is-prime
 Started    2026-10-02 14:40
 Status     failed
 Matrix     2 permutations × 1 iteration
+Metrics    c8e3f16a
 
-     harnessModel                                runs   isPrimeShape.lines ↓   isPrimeShape.comments   isPrimeShape.singleExport ↑   isPrimeTests.passRate ↑   isPrimeTests.passed ↑   isPrimeTsExists.exists   tsIgnoreCount.count
- 1   fake-harness-alpha@1.0.0/fake-model-small   1/1    3.0                    2.0                     1/1                           0.6                       3.0                     1/1                      1.0
- 2   fake-harness-beta@1.0.0/fake-model-large    1/1    –*                     –*                      –*                            –*                        –*                      0/1                      –*
+     harnessModel                                runs   isPrimeShape.comments   isPrimeShape.lines ↓   isPrimeShape.singleExport ↑   isPrimeTests.passRate ↑   isPrimeTests.passed ↑   isPrimeTsExists.exists   tsIgnoreCount.count
+ 1   fake-harness-alpha@1.0.0/fake-model-small   1/1    2.0                     3.0                    1/1                           0.6                       3.0                     1/1                      1.0
+ 2   fake-harness-beta@1.0.0/fake-model-large    1/1    –*                      –*                     –*                            –*                        –*                      0/1                      –*
 
 ! Agents that didn't end cleanly:
   2-1  exited 3, no result file
 
 * Left out:
-  2-1  isPrimeShape.lines         not applicable
   2-1  isPrimeShape.comments      not applicable
+  2-1  isPrimeShape.lines         not applicable
   2-1  isPrimeShape.singleExport  not applicable
   2-1  isPrimeTests               skipped  (no file matches **/isPrime.ts)
   2-1  tsIgnoreCount              skipped  (no file matches **/*.ts)
@@ -228,8 +230,8 @@ Measures
   tsIgnoreCount    skipped  (no file matches **/*.ts)
 
 Metrics
-  isPrimeShape.lines ↓         not applicable
   isPrimeShape.comments        not applicable
+  isPrimeShape.lines ↓         not applicable
   isPrimeShape.singleExport ↑  not applicable
   isPrimeTests.passRate ↑      no measure
   isPrimeTests.passed ↑        no measure
@@ -256,9 +258,9 @@ Metrics
 
     expect(exitCode).toBe(0);
     expect(stdout).toEndWith(`
-     harnessModel                                runs   isPrimeShape.lines ↓   isPrimeShape.comments   isPrimeShape.singleExport ↑   isPrimeTests.passRate ↑   isPrimeTests.passed ↑   isPrimeTsExists.exists   tsIgnoreCount.count   tokens (mean)   cost (mean)
- 1   fake-harness-alpha@1.0.0/fake-model-small   1/1    3.0                    2.0                     1/1                           0.6                       3.0                     1/1                      1.0                   not reported    —
- 2   fake-harness-beta@1.0.0/fake-model-large    1/1    2.0                    1.0                     1/1                           1.0                       5.0                     1/1                      0.0                   9,300           $0.045
+     harnessModel                                runs   isPrimeShape.comments   isPrimeShape.lines ↓   isPrimeShape.singleExport ↑   isPrimeTests.passRate ↑   isPrimeTests.passed ↑   isPrimeTsExists.exists   tsIgnoreCount.count   tokens (mean)   cost (mean)
+ 1   fake-harness-alpha@1.0.0/fake-model-small   1/1    2.0                     3.0                    1/1                           0.6                       3.0                     1/1                      1.0                   not reported    —
+ 2   fake-harness-beta@1.0.0/fake-model-large    1/1    1.0                     2.0                    1/1                           1.0                       5.0                     1/1                      0.0                   9,300           $0.045
 
 ! Agents that didn't end cleanly:
   1-1  timed out after <duration>
@@ -329,16 +331,16 @@ Measures
     const { stdout, exitCode } = await thunderjar(scenario("0203"), ["show", TWO_HARNESSES, "--data-dir", data]);
 
     expect(stdout).toEndWith(`
-     baseImage | codeState | promptSet | harnessModel | initialPrompt               runs   isPrimeShape.lines ↓   isPrimeShape.comments   isPrimeShape.singleExport ↑   isPrimeTests.passRate ↑   isPrimeTests.passed ↑   isPrimeTsExists.exists   tsIgnoreCount.count
+     baseImage | codeState | promptSet | harnessModel | initialPrompt               runs   isPrimeShape.comments   isPrimeShape.lines ↓   isPrimeShape.singleExport ↑   isPrimeTests.passRate ↑   isPrimeTests.passed ↑   isPrimeTsExists.exists   tsIgnoreCount.count
  1   no container runs
- 2   node20 | baseline | snerk | fake-harness-beta@1.0.0/fake-model-large | plain   1/1    –*                     –*                      –*                            –*                        –*                      0/1                      –*
+ 2   node20 | baseline | snerk | fake-harness-beta@1.0.0/fake-model-large | plain   1/1    –*                      –*                     –*                            –*                        –*                      0/1                      –*
 
 ! Agents that didn't end cleanly:
   2-1  exited 3, no result file
 
 * Left out:
-  2-1  isPrimeShape.lines         not applicable
   2-1  isPrimeShape.comments      not applicable
+  2-1  isPrimeShape.lines         not applicable
   2-1  isPrimeShape.singleExport  not applicable
   2-1  isPrimeTests               skipped  (no file matches **/isPrime.ts)
   2-1  tsIgnoreCount              skipped  (no file matches **/*.ts)
@@ -374,7 +376,7 @@ ${Array.from({ length: 19 }, (_, i) => `  retrying ${i + 6}`).join("\n")}
 
     const { stdout, exitCode } = await thunderjar(scenario("0203"), ["show", TWO_HARNESSES, "--data-dir", data]);
 
-    expect(stdout).toContain(" 1   fake-harness-alpha@1.0.0/fake-model-small   1/1    3.0                    2.0                     1/1                           0.6 ");
+    expect(stdout).toContain(" 1   fake-harness-alpha@1.0.0/fake-model-small   1/1    2.0                     3.0                    1/1                           0.6 ");
     expect(stdout).toEndWith(`
 Postrun images purged:
   all 2 runs  2026-11-19 09:00, from the image store  (held leaked keys)
@@ -529,32 +531,61 @@ Harness      fake-harness-beta 1.0.0
     expect(exitCode).toBe(0);
   });
 
-  test("a measure taken before its measurement changed is stale: left out, saying why, and the rest still shows", async () => {
-    await using copy = await copyScenarioProject("0203");
-    const file = `${copy.dir}/.thunderjar/parameters/tasks/is-prime/measurements/tsIgnoreCount.ts`;
-    await Bun.write(file, (await Bun.file(file).text()).replace('"@ts-ignore"', '"@ts-expect-error"'));
-
-    const { stdout, stderr, exitCode } = await thunderjar(copy.dir, ["show", BASELINE]);
-
-    expect(stdout).toContain(`
-     promptSet | harnessModel | initialPrompt                    runs   isPrimeShape.lines ↓   isPrimeShape.comments   isPrimeShape.singleExport ↑   isPrimeTests.passRate ↑   isPrimeTests.passed ↑   isPrimeTsExists.exists   tsIgnoreCount.count
- 1   snerk | fake-harness-alpha@1.0.0/fake-model-small | plain   5/5    3.0*                   2.0*                    4/4*                          0.6                       3.2                     5/5                      –*
-`);
-    expect(stdout).toContain("\n  1-1  tsIgnoreCount              stale  (measured before the measurement or its instrument changed)\n");
-    expect(stderr).toBe("");
-    expect(exitCode).toBe(0);
-  });
-
-  test("a metric added since the runs were measured is read from their stored measures, with no remeasuring", async () => {
+  test("metrics are the store's: editing a measurement in the project changes nothing shown", async () => {
     await using copy = await copyScenarioProject("0203");
     const file = `${copy.dir}/.thunderjar/parameters/tasks/is-prime/measurements/isPrimeTests.ts`;
     await Bun.write(file, (await Bun.file(file).text()).replace("  },\n});", '    allPassed: { score: (v) => v.passed === v.total, stat: "count" },\n  },\n});'));
 
-    const { stdout, exitCode } = await thunderjar(copy.dir, ["show", TIMED_OUT, "--json"]);
+    const edited = await thunderjar(copy.dir, ["show", TIMED_OUT]);
+    const unedited = await thunderjar(scenario("0203"), ["show", TIMED_OUT]);
 
+    expect(edited.stdout).toBe(unedited.stdout);
+    expect(edited.stdout).not.toContain("allPassed");
+  });
+
+  test("a run scored under another metrics hash is outdated: left out of every metric, its costs and timings still shown; a purged one says it can't be remeasured", async () => {
+    const data = await copyOfStore();
+    changeStore(data, "UPDATE container_runs_v2 SET metrics_hash = 'older' WHERE execution_id = $id AND permutation = 2", { id: TIMED_OUT });
+    await sqliteStore(storeFileIn(data)).markPostrunsPurged(TIMED_OUT, PURGE, [{ permutation: 2, iteration: 1 }]);
+    changeStore(data, "UPDATE container_runs_v2 SET metrics_hash = 'older' WHERE execution_id = $id AND permutation = 1", { id: BASELINE });
+
+    const { stdout, exitCode } = await thunderjar(scenario("0203"), ["show", TIMED_OUT, "--data-dir", data]);
+
+    expect(stdout).toContain(" 2   fake-harness-beta@1.0.0/fake-model-large    1/1    –*                      –*                     –*                            –*                        –*                      –*                       –*                    9,300           $0.045\n");
+    expect(stdout).toContain(`
+Outdated, so left out of every metric: scored under another metrics hash, or never scored:
+  2-1  purged: can't be remeasured
+`);
+    expect(stdout).toContain("Metrics    c8e3f16a  (1 other group of this task's runs: pick one with --metrics-hash)\n");
+    expect((await thunderjar(scenario("0203"), ["show", TIMED_OUT, "2-1", "--data-dir", data])).stdout).toContain(
+      "  isPrimeTsExists.exists       outdated  (scored under another metrics hash; purged, so it can't be remeasured)\n",
+    );
     expect(exitCode).toBe(0);
-    const { permutations } = JSON.parse(stdout) as { permutations: { measures: Record<string, { metrics: Record<string, { value?: number }> }> }[] };
-    expect(permutations.map(({ measures }) => measures.isPrimeTests?.metrics.allPassed?.value)).toEqual([0, 1]);
+  });
+
+  test("--metrics-hash shows another group of the task's runs, by a prefix of its hash; one the task hasn't is an error", async () => {
+    const data = await copyOfStore();
+    changeStore(data, "UPDATE container_runs_v2 SET metrics_hash = 'older' WHERE execution_id = $id AND permutation = 2", { id: TIMED_OUT });
+
+    const older = await thunderjar(scenario("0203"), ["show", TIMED_OUT, "--data-dir", data, "--metrics-hash", "old"]);
+    const missing = await thunderjar(scenario("0203"), ["show", TIMED_OUT, "--data-dir", data, "--metrics-hash", "nope"]);
+
+    expect(older.stdout).toContain("Metrics    older  (1 other group of this task's runs: pick one with --metrics-hash)\n");
+    expect(older.stdout).toContain("Outdated, so left out of every metric: scored under another metrics hash, or never scored:\n  1-1  remeasure or rescore it to compare\n");
+    expect(missing).toEqual({ stdout: "", stderr: "Error: Task is-prime has no runs scored under metrics hash nope.\n", exitCode: 1 });
+  });
+
+  test("a run measured with older collectors than its harness's latest gets an asterisk, in the table and on its own", async () => {
+    const data = await copyOfStore();
+    changeStore(data, "UPDATE harnesses SET collectors_version = 2 WHERE harness = 'fake-harness-beta'");
+
+    const table = await thunderjar(scenario("0203"), ["show", TIMED_OUT, "--data-dir", data]);
+    const run = await thunderjar(scenario("0203"), ["show", TIMED_OUT, "2-1", "--data-dir", data]);
+
+    expect(table.stdout).toContain(" 2   fake-harness-beta@1.0.0/fake-model-large    1/1*   ");
+    expect(table.stdout).toContain("\n* Measured with older collectors than their harness's latest:\n  2-1  collectors version unknown, latest v2\n");
+    expect(run.stdout).toContain("  isPrimeShape*     ");
+    expect(run.stdout).toContain("  * collectors version unknown, latest v2: remeasure it to read the latest\n");
   });
 
   test("a row that can't be read is an error naming the store", async () => {
@@ -572,7 +603,7 @@ Harness      fake-harness-beta 1.0.0
 });
 
 describe("0101 empty project", () => {
-  test("without a .thunderjar/ folder there's no store, or measurements, to read", async () => {
+  test("without a .thunderjar/ folder there's no store to read", async () => {
     // Outside the repo, whose own .thunderjar/ would otherwise be found above it.
     await using copy = await copyScenarioProject("0101", { outsideRepo: true });
     const { stdout, stderr, exitCode } = await thunderjar(copy.dir, ["show", BASELINE]);

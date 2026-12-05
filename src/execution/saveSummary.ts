@@ -1,21 +1,33 @@
-// Saves an execution's summary to the store, as `view` would show it now, for a page that can't
-// summarise it itself: one with no project code to score its measures, e.g. one reading Supabase.
+// Saves an execution's summary to the store, as `view` would show it now, with its runs' totals,
+// which the viewer's list reads. The summary is built from the store's scores, so it needs no
+// project code.
 import { runTotals } from "../cli/format.ts";
-import type { Measurement } from "../config/measurements.ts";
 import { moduleLogger } from "../log/logger.ts";
 import type { ExecutionRecord, RunDataStore } from "../services/RunDataStore/RunDataStore.ts";
-import { summariseExecution } from "./executionSummary.ts";
+import { type ExecutionSummary, summariseExecution } from "./executionSummary.ts";
 
 const log = moduleLogger("saveSummary");
 
+type Reads = Pick<RunDataStore, "containerRunsOf" | "scoresOf" | "comparisonOf">;
+
+/** `execution` summarised from `store`, showing the group of runs `metricsHash` names, or else the newest. */
+export async function storedSummary(store: Reads, execution: ExecutionRecord, metricsHash?: string): Promise<{ summary: ExecutionSummary; runs: Awaited<ReturnType<RunDataStore["containerRunsOf"]>> }> {
+  const [runs, scores, comparison] = await Promise.all([
+    store.containerRunsOf(execution.executionId),
+    store.scoresOf(execution.executionId),
+    store.comparisonOf(execution.task, metricsHash),
+  ]);
+  return { summary: summariseExecution(execution, runs, { comparison, scores }), runs };
+}
+
 /**
- * Summarises `execution` from its container runs in `store`, with `measurements`, and saves it.
- * Never throws: the summary is a copy, so failing to save it only logs a warning.
+ * Summarises `execution` from `store`, and saves it. Never throws: the summary is a copy, so
+ * failing to save it only logs a warning.
  */
-export async function saveSummary(store: Pick<RunDataStore, "containerRunsOf" | "recordSummary">, execution: ExecutionRecord, measurements: Measurement[]): Promise<void> {
+export async function saveSummary(store: Reads & Pick<RunDataStore, "recordSummary">, execution: ExecutionRecord): Promise<void> {
   try {
-    const runs = await store.containerRunsOf(execution.executionId);
-    await store.recordSummary(execution.executionId, { summary: summariseExecution(execution, runs, measurements), totals: runTotals(runs) });
+    const { summary, runs } = await storedSummary(store, execution);
+    await store.recordSummary(execution.executionId, { summary, totals: runTotals(runs) });
   } catch (error) {
     log.warn({ executionId: execution.executionId, err: error }, "couldn't save the execution's summary");
   }

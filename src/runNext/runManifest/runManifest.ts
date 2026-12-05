@@ -78,7 +78,7 @@ export async function runManifest(manifest: Manifest, config: TestCaseConfig, de
   // order, so a slow early save never overwrites a later one with fewer runs.
   let saving = Promise.resolve();
   const save = (execution: ExecutionRecord) =>
-    (saving = saving.then(() => deps.tracer.span("save summary", {}, () => saveSummary(runStore, execution, config.measurements))));
+    (saving = saving.then(() => deps.tracer.span("save summary", {}, () => saveSummary(runStore, execution))));
   const runDeps = {
     ...deps,
     runStore: {
@@ -103,6 +103,7 @@ export async function runManifest(manifest: Manifest, config: TestCaseConfig, de
       markPostrunsPurged: (executionId, purge, runs) => runStore.markPostrunsPurged(executionId, purge, runs),
       recordScores: (scoring) => runStore.recordScores(scoring),
       scoresOf: (executionId) => runStore.scoresOf(executionId),
+      comparisonOf: (task, metricsHash) => runStore.comparisonOf(task, metricsHash),
       check: () => runStore.check(),
     } satisfies RunDataStore,
   };

@@ -253,7 +253,7 @@ for (const [name, kind, create] of stores) {
     test("a harness's collectors version is the highest seen: a run recorded with a lower one doesn't lower it", async () => {
       const store = await create();
       await store.recordContainerRun(richRuns.remeasured);
-      const lower = { ...richRuns.plain, result: { tests: { ...richRuns.plain.result.tests, collectorsVersion: 1 } } };
+      const lower: ContainerRunRecord = { ...richRuns.plain, result: { tests: { ...richRuns.plain.result.tests!, collectorsVersion: 1 } } };
       await store.recordContainerRun(lower);
 
       expect((await store.comparisonOf("is-prime")).collectorsVersions).toEqual({ alpha: 2 });

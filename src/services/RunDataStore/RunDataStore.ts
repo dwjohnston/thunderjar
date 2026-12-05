@@ -496,6 +496,7 @@ export function lazyRunDataStore(open: () => Promise<RunDataStore>): RunDataStor
     markPostrunsPurged: async (executionId, purge, runs) => (await store()).markPostrunsPurged(executionId, purge, runs),
     recordScores: async (scoring) => (await store()).recordScores(scoring),
     scoresOf: async (executionId) => (await store()).scoresOf(executionId),
+    comparisonOf: async (task, metricsHash) => (await store()).comparisonOf(task, metricsHash),
     check: async () => (await store()).check(),
   };
 }

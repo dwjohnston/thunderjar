@@ -117,7 +117,7 @@ async function remeasure(cwd: string, target: string, { dataDir, imagePrefix, js
       runs: measured,
       scoredAt: new Date().toISOString(),
     });
-    await saveSummary(store, execution, measurements);
+    await saveSummary(store, execution);
   }
   if (failed.length > 0) process.exitCode = 1;
   const skips = skipped.length === 0 ? "" : `, skipped ${skipped.length} (${reasons(skipped)})`;
