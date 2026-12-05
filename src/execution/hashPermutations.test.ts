@@ -149,7 +149,7 @@ describe("hashPermutations", () => {
     expect(plain?.hash).not.toBe(terse?.hash as string);
   });
 
-  test("renaming a parameter's folder or file keeps its hash", async () => {
+  test("renaming a parameter's folder or file keeps its parameter hash, but changes the permutation hash", async () => {
     const { copy, root: copied, parameters } = await copy0202();
     await using _ = copy;
     await Bun.$`mv ${parameters}/baseImages/node20 ${parameters}/baseImages/node20-renamed`.quiet();
@@ -158,16 +158,51 @@ describe("hashPermutations", () => {
     await Bun.$`mv ${parameters}/harnessModels/fake-harness-alpha ${parameters}/harnessModels/fake-harness-renamed`.quiet();
     await Bun.$`mv ${parameters}/tasks/is-prime/initial-prompts/plain.ts ${parameters}/tasks/is-prime/initial-prompts/plain-renamed.ts`.quiet();
 
-    expect(
-      await hashes(copied, {
-        ...ONE,
-        baseImage: ["node20-renamed"],
-        codeState: ["baseline-renamed"],
-        promptSet: ["snerk-renamed"],
-        harnessModel: ["fake-harness-renamed/fake-model-small-001"],
-        initialPrompt: ["plain-renamed"],
-      }),
-    ).toEqual(await hashes(root, ONE));
+    const [renamed] = await hashPermutations(copied, {
+      ...ONE,
+      baseImage: ["node20-renamed"],
+      codeState: ["baseline-renamed"],
+      promptSet: ["snerk-renamed"],
+      harnessModel: ["fake-harness-renamed/fake-model-small-001"],
+      initialPrompt: ["plain-renamed"],
+    });
+    const [original] = await hashPermutations(root, ONE);
+
+    expect(renamed?.parameterHashes).toEqual(original?.parameterHashes as HashedPermutation["parameterHashes"]);
+    expect(renamed?.imageHash).toBe(original?.imageHash as string);
+    expect(renamed?.hash).not.toBe(original?.hash as string);
+  });
+
+  test.each(AXES)("renaming only the %s changes the permutation hash", async (axis) => {
+    const { copy, root: copied, parameters } = await copy0202();
+    await using _ = copy;
+    const moves: Record<(typeof AXES)[number], [string, string, Partial<TestCaseDeclaration>]> = {
+      baseImage: ["baseImages/node20", "baseImages/node20-renamed", { baseImage: ["node20-renamed"] }],
+      codeState: ["codeStates/baseline", "codeStates/baseline-renamed", { codeState: ["baseline-renamed"] }],
+      promptSet: ["promptSets/snerk", "promptSets/snerk-renamed", { promptSet: ["snerk-renamed"] }],
+      harnessModel: ["harnessModels/fake-harness-alpha", "harnessModels/fake-harness-renamed", { harnessModel: ["fake-harness-renamed/fake-model-small-001"] }],
+      initialPrompt: ["tasks/is-prime/initial-prompts/plain.ts", "tasks/is-prime/initial-prompts/plain-renamed.ts", { initialPrompt: ["plain-renamed"] }],
+    };
+    const [from, to, renamedAxis] = moves[axis];
+    await Bun.$`mv ${parameters}/${from} ${parameters}/${to}`.quiet();
+
+    expect(await hashes(copied, { ...ONE, ...renamedAxis })).not.toEqual(await hashes(root, ONE));
+  });
+
+  test("two parameters with the same output but different names give two permutation hashes", async () => {
+    const { copy, root: copied, parameters } = await copy0202();
+    await using _ = copy;
+    await Bun.$`cp -R ${parameters}/promptSets/snerk ${parameters}/promptSets/snerk-copy`.quiet();
+
+    const [snerk, copied_] = await hashPermutations(copied, { ...ONE, promptSet: ["snerk", "snerk-copy"] });
+
+    expect(snerk?.parameterHashes).toEqual(copied_?.parameterHashes as HashedPermutation["parameterHashes"]);
+    expect(snerk?.imageHash).toBe(copied_?.imageHash as string);
+    expect(snerk?.hash).not.toBe(copied_?.hash as string);
+  });
+
+  test("rejects two permutations with one hash", async () => {
+    await expect(hashPermutations(root, { ...ONE, promptSet: ["snerk", "snerk"] })).rejects.toThrow(/same permutation hash/);
   });
 
   test("a pair's model ID is in the permutation hash and the image, baked in, but not the harness's hash", async () => {
@@ -456,7 +491,7 @@ export default declarePromptSet({
   test("a parameter that several permutations share is resolved once", async () => {
     const { exec, commands } = fakeExec(() => MAIN);
 
-    const permutations = await hashPermutations(floating, { ...FOLLOW_MAIN, initialPrompt: ["plain", "plain"], iterations: 3 }, { exec });
+    const permutations = await hashPermutations(floating, { ...FOLLOW_MAIN, harnessModel: ["fake-harness-alpha/fake-model-small-001", "fake-harness-alpha/fake-model-large-001"], iterations: 3 }, { exec });
 
     expect(permutations).toHaveLength(2);
     expect(permutations.map((permutation) => permutation.resolved)).toEqual([{ codeState: MAIN }, { codeState: MAIN }]);
