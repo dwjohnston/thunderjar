@@ -4,6 +4,7 @@ import type { Measurement } from "./config/measurements.ts";
 import { measureContainerRun, withCollectorsVersion } from "./measure.ts";
 import { FakeClock } from "../services/Clock/FakeClock.ts";
 import type { RecordedMeasure } from "../services/RunDataStore/RunDataStore.ts";
+import { instruments } from "../instruments/instruments.ts";
 import type { OpenedMeasurementContext } from "./measurementContext.ts";
 
 const measurement = (name: string, declaration: MeasurementDeclaration): Measurement => ({
@@ -56,7 +57,7 @@ describe("measureContainerRun", () => {
   test("takes the measurements that use a container in one context, opened once and closed after the last, and records each measure", async () => {
     const log: string[] = [];
 
-    const result = await measureContainerRun(at(), [EXISTS, IGNORES], opener({ "isPrime.ts": "// @ts-ignore\n" }, log));
+    const result = await measureContainerRun(at(), instruments, [EXISTS, IGNORES], opener({ "isPrime.ts": "// @ts-ignore\n" }, log));
 
     expect(log).toEqual(["open 1", "close 1"]);
     expect(result).toEqual({
@@ -92,7 +93,7 @@ describe("measureContainerRun", () => {
       };
     };
 
-    const result = await measureContainerRun(at(), [WRITES, IGNORES], tracking);
+    const result = await measureContainerRun(at(), instruments, [WRITES, IGNORES], tracking);
 
     expect(order).toEqual(["exec write", "glob **/*.ts"]);
     expect(result.ignores?.outcome).toEqual({ outcome: "measured", data: 1 });
@@ -103,7 +104,7 @@ describe("measureContainerRun", () => {
     const open = opener({ "isPrime.ts": "export {};\n" }, log);
     const failing = async () => ({ ...(await open()), readFile: async () => Promise.reject(new Error("the container went away")) });
 
-    const result = await measureContainerRun(at(), [IGNORES, EXISTS], failing);
+    const result = await measureContainerRun(at(), instruments, [IGNORES, EXISTS], failing);
 
     expect(result.ignores?.outcome).toEqual({ outcome: "erroredWhileMeasuring", error: { message: "the container went away" } });
     expect(result.exists?.outcome).toEqual({ outcome: "measured", data: true });
@@ -121,6 +122,7 @@ describe("measureContainerRun", () => {
     // The fake context's `bun test` writes no report.
     const result = await measureContainerRun(
       at(),
+      instruments,
       [{ ...bunTestFile, config: { ...bunTestFile.config, test }, bundledFiles: { [test]: 'import { test } from "bun:test";\n' } }],
       opener({ "isPrime.ts": "export const isPrime = (n: number) => n > 1;\n" }, []),
     );
@@ -138,7 +140,7 @@ describe("measureContainerRun", () => {
       metrics: { passRate: { stat: "mean" } },
     });
 
-    const result = await measureContainerRun(at(), [bunTestFile], opener({ "isPrime.ts": "export const isPrime = (n: number) => n > 1;\n" }, []));
+    const result = await measureContainerRun(at(), instruments, [bunTestFile], opener({ "isPrime.ts": "export const isPrime = (n: number) => n > 1;\n" }, []));
 
     expect(result.tests?.outcome).toEqual({
       outcome: "erroredWhileMeasuring",
@@ -151,7 +153,7 @@ describe("measureContainerRun", () => {
     const asked: boolean[] = [];
     const open = opener({ "isPrime.ts": "" }, []);
 
-    const result = await measureContainerRun(at(), [SAYS_ELI, EXISTS, IGNORES], async (usesContainer) => {
+    const result = await measureContainerRun(at(), instruments, [SAYS_ELI, EXISTS, IGNORES], async (usesContainer) => {
       asked.push(usesContainer);
       return open();
     });
@@ -163,7 +165,7 @@ describe("measureContainerRun", () => {
   test("a container that can't be started fails the measuring, once the others are taken", async () => {
     const open = opener({}, []);
 
-    const measuring = measureContainerRun(at(), [EXISTS, SAYS_ELI], async (usesContainer) => {
+    const measuring = measureContainerRun(at(), instruments, [EXISTS, SAYS_ELI], async (usesContainer) => {
       if (usesContainer) throw new Error("the runtime can't be reached");
       return open();
     });
@@ -173,7 +175,7 @@ describe("measureContainerRun", () => {
 
   test("with no measurements, nothing is opened", async () => {
     const log: string[] = [];
-    expect(await measureContainerRun(at(), [], opener({}, log))).toEqual({});
+    expect(await measureContainerRun(at(), instruments, [], opener({}, log))).toEqual({});
     expect(log).toEqual([]);
   });
 });

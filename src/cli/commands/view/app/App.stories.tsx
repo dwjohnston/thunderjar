@@ -11,14 +11,14 @@
 
 // Stories for the viewer's components. Data comes from a fake data source, never the network.
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import type { ExecutionSummary } from "../view.ts";
+import type { ExecutionSummary } from "../../../../domain/viewData.ts";
 import { useArgs } from "storybook/preview-api";
 import { CleanRuns, Execution, RunName, Status, type Tab, Tabs, Tasks } from "./App.tsx";
 import type { ContainerRunRecord, ExecutionRecord, RunScores, TaskComparison } from "../../../../services/RunDataStore/RunDataStore.ts";
 import { containerRunId } from "../../../../domain/containerRunId.ts";
 import { summariseExecution } from "../../../../domain/executionSummary.ts";
 import { DataSourceContext, type ViewDataSource } from "./dataSource.ts";
-import { countTasks } from "./tasks.ts";
+import { countTasks } from "../../../../domain/viewData.ts";
 
 const meta: Meta = { title: "Viewer" };
 export default meta;

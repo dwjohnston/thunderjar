@@ -12,11 +12,10 @@
 // with capture installed. src/main.ts runs it straight from the command line, without loading
 // the rest of the CLI, so it stays fast. It reads the hook's JSON on stdin, prints nothing on stdout,
 // which a harness may add to the agent's context, and always exits 0.
-import { isHarness } from "../../../features/capture/adapters.ts";
-import { runHook } from "../../../features/capture/capture.ts";
+import { HOOKS, type Hook, type HookDeps, runHookFromStdin } from "../../../features/capture/capture.ts";
+import type { Services } from "../../../services/Services.ts";
 
-export const HOOKS = ["prompt", "stop"] as const;
-export type Hook = (typeof HOOKS)[number];
+export { HOOKS, type Hook };
 
 export const isHook = (value: string | undefined): value is Hook => (HOOKS as readonly (string | undefined)[]).includes(value);
 
@@ -28,7 +27,6 @@ export function harnessArg(args: string[]): string | undefined {
 }
 
 /** Runs the `hook` capture hook for `harness`, with the harness's JSON on stdin. Does nothing for an unknown harness. */
-export async function runHookCommand(hook: Hook, harness: string | undefined): Promise<void> {
-  if (harness === undefined || !isHarness(harness)) return;
-  await runHook(hook, harness, await Bun.stdin.text(), Bun.env);
+export function runHookCommand(hook: Hook, harness: string | undefined, services: HookDeps & Pick<Services, "io">): Promise<void> {
+  return runHookFromStdin(hook, harness, services);
 }

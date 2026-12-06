@@ -15,13 +15,13 @@
 
 // Checking out a past container run: its end state, from its postrun image, as a local branch, or
 // a shell in that image.
+import { loadProjectConfig } from "../../domain/config/projectConfig.ts";
+import { findThunderjarRoot } from "../../domain/config/projectFiles.ts";
+import { containerRunId, parseContainerRunId, runInExecution } from "../../domain/containerRunId.ts";
 import { moduleLogger } from "../../log/logger.ts";
+import { DockerContainerError } from "../../services/Docker/dockerCli.ts";
 import type { ContainerRunRecord } from "../../services/RunDataStore/RunDataStore.ts";
 import type { Services } from "../../services/Services.ts";
-
-import { containerRunId, runInExecution } from "../../domain/containerRunId.ts";
-
-export { containerRunId, parseContainerRunId } from "../../domain/containerRunId.ts";
 
 const log = moduleLogger("checkout");
 
@@ -115,4 +115,49 @@ export async function checkoutBundle(deps: Pick<Services, "process" | "fs" | "ra
 export async function openShell({ runtimeDocker }: Pick<Services, "runtimeDocker">, record: ContainerRunRecord): Promise<number> {
   log.info({ image: record.postrunImage, runtime: runtimeDocker.command }, "opening a shell");
   return runtimeDocker.pullingMissing().attach(record.postrunImage, "command -v bash >/dev/null && exec bash || exec sh");
+}
+
+export type CheckoutOptions = {
+  /** Open a shell in the run's postrun image, instead of making a branch. */
+  shell?: boolean;
+};
+
+/**
+ * Checks out the container run `runId` names, in the project `deps.env.cwd` is in: as a branch,
+ * `runBranch`, in the git repository there, or, with `shell`, a shell in its postrun image.
+ * Prints the branch, or why it can't be checked out, and returns the exit code: the shell's, with
+ * `shell`. Throws a ConfigError if the project's config is wrong.
+ */
+export async function checkout(
+  runId: string,
+  { shell = false }: CheckoutOptions,
+  deps: Pick<Services, "fs" | "moduleLoader" | "env" | "runDataStore" | "runtimeDocker" | "process" | "random" | "displayer">,
+): Promise<number> {
+  const cwd = deps.env.cwd;
+  const fail = (reason: string) => {
+    deps.displayer.printError(`Can't check out ${runId}: ${reason}.`);
+    return 1;
+  };
+  const root = await findThunderjarRoot(deps, cwd);
+  const parsed = parseContainerRunId(runId);
+  const run = parsed === undefined ? undefined : findContainerRun(await deps.runDataStore.containerRunsOf(parsed.executionId), runId);
+  if (run === undefined) {
+    return fail("no container run with that ID is recorded. Its ID is `<execution>-h<permutation hash>-i<iteration>`, as `thunderjar show <execution>` lists it");
+  }
+  const reason = unavailableReason(run);
+  if (reason !== undefined) return fail(reason);
+  // Through the configured runtime, `runtimeDocker`, so a postrun image on a remote Docker host can be checked out too.
+  // The config is loaded here to say what's wrong with it, if anything is.
+  await loadProjectConfig(deps, root);
+  if (shell) return openShell(deps, run);
+  if ((await gitDir(deps, cwd)) === undefined) return fail(`checkout makes a branch in the git repository it's run in, and ${cwd} isn't in one. Use --shell to look inside its postrun image instead`);
+  const branch = runBranch(run);
+  try {
+    await checkoutBundle(deps, cwd, await endStateBundle(deps, run), branch);
+  } catch (error) {
+    if (!(error instanceof DockerContainerError || error instanceof CheckoutError)) throw error;
+    return fail(error.message);
+  }
+  deps.displayer.print(`Checked out ${branch}`);
+  return 0;
 }

@@ -18,7 +18,7 @@ import type { Measurement } from "./config/measurements.ts";
 import type { ContainerRunRecord, MeasurementDefinition, MetricValue, RunScores, Scoring } from "../services/RunDataStore/RunDataStore.ts";
 import { containerRunId } from "./containerRunId.ts";
 import { completeMetricsHash, metricHashes, scoreSource } from "./metricHash.ts";
-import { scoreOf } from "./scoreOf.ts";
+import { scoreOf, type ScoringInstruments } from "./scoreOf.ts";
 
 export type ScoreRunsInput = {
   task: string;
@@ -65,7 +65,7 @@ function bareDefinitions(task: string, measurements: Measurement[], unscored: Un
   return [...bare.values()];
 }
 
-export function scoreRuns({ task, description, measurements, runs, scoredAt }: ScoreRunsInput): { scoring: Scoring; unscored: Unscored[]; metricsHash: string } {
+export function scoreRuns(instruments: ScoringInstruments, { task, description, measurements, runs, scoredAt }: ScoreRunsInput): { scoring: Scoring; unscored: Unscored[]; metricsHash: string } {
   const hashes = measurements.map((m) => ({ measurement: m.name, metrics: metricHashes(m.contentHash, m.declaration.metrics) }));
   const metricsHash = completeMetricsHash(hashes);
 
@@ -83,7 +83,7 @@ export function scoreRuns({ task, description, measurements, runs, scoredAt }: S
         const at = { measurement: name, metric, metricHash: hashes[index]!.metrics[metric]! };
         if (outcome.outcome === "skipped") return { ...at, outcome: "notApplicable", ...(outcome.reason === undefined ? {} : { message: outcome.reason }) };
         if (outcome.outcome === "erroredWhileMeasuring") return { ...at, outcome: "errored", message: outcome.error.message };
-        const result = scoreOf(instrument, declared, outcome.data);
+        const result = scoreOf(instruments, instrument, declared, outcome.data);
         if ("failed" in result) return { ...at, outcome: "errored", message: result.failed };
         if ("notApplicable" in result) return { ...at, outcome: "notApplicable" };
         return { ...at, outcome: "scored", value: Number(result.score) };

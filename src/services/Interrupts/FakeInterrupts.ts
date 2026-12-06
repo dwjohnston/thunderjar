@@ -10,7 +10,7 @@
  */
 
 // Interrupts a test presses itself.
-import { type Interrupts, InterruptSwitch } from "./Interrupts.ts";
+import { type Interrupts, InterruptSwitch, interruptedExitCode } from "./Interrupts.ts";
 
 export class FakeInterrupts implements Interrupts {
   private readonly signals = new InterruptSwitch();
@@ -35,6 +35,10 @@ export class FakeInterrupts implements Interrupts {
       stopped = true;
       this.listeners--;
     };
+  }
+
+  exitCode(): number {
+    return interruptedExitCode(this);
   }
 
   /** Whether anything is listening: `listen` was called, and its stop function wasn't. */

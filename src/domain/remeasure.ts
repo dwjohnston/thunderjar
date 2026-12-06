@@ -20,7 +20,7 @@ import type { Measurement } from "./config/measurements.ts";
 import type { ContainerRunRecord, RecordedMeasure } from "../services/RunDataStore/RunDataStore.ts";
 import type { Services } from "../services/Services.ts";
 import { containerName } from "./images.ts";
-import { measureContainerRun, withCollectorsVersion } from "./measure.ts";
+import { measureContainerRun, type MeasuringInstruments, withCollectorsVersion } from "./measure.ts";
 import { type Collectors, openMeasurementContext, type Recorded, recordedContext } from "./measurementContext.ts";
 
 /** What was recorded of `record` that an instrument can read: as `run` gave it, from the record. */
@@ -31,7 +31,7 @@ function recordedOf({ harnessResult, reply, turns }: ContainerRunRecord): Record
 }
 
 /**
- * Takes `measurements` of `record`, each that needs one in a measurement container from its
+ * Takes `measurements` of `record`, with their instruments in `instruments`, each that needs one in a measurement container from its
  * postrun image, named after its container run's container, under `imagePrefix`. The container
  * is started through the runtime's Docker, as `run` measured it, pulling a postrun image it
  * doesn't have: one recorded by its image store reference may only be there. Its secret
@@ -43,6 +43,7 @@ function recordedOf({ harnessResult, reply, turns }: ContainerRunRecord): Record
  */
 export async function remeasureContainerRun(
   deps: Pick<Services, "runtimeDocker" | "clock">,
+  instruments: MeasuringInstruments,
   record: ContainerRunRecord,
   measurements: Measurement[],
   imagePrefix?: string,
@@ -53,7 +54,7 @@ export async function remeasureContainerRun(
   const recorded = { ...recordedOf(record), ...collectors };
   const secretEnv = [...new Set([...(record.harnessEnv ?? []), ...(record.secretEnv ?? [])])];
   let opened = 0;
-  const measures = await measureContainerRun(deps, measurements, async (usesContainer) =>
+  const measures = await measureContainerRun(deps, instruments, measurements, async (usesContainer) =>
     usesContainer ? openMeasurementContext(record.postrunImage, `${container}-remeasure-${++opened}`, recorded, docker, secretEnv) : recordedContext(recorded),
   );
   return withCollectorsVersion(measures, collectors.collectorsVersion);

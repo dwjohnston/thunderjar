@@ -92,7 +92,7 @@ export async function measureWith<Name extends string>(deps: MeasureDeps, measur
         metrics[name] = undefined;
         continue;
       }
-      const scored = scoreOf(measurement.instrument, metric, result.data);
+      const scored = scoreOf(instruments, measurement.instrument, metric, result.data);
       if ("failed" in scored) throw new Error(`metric ${name}: ${scored.failed}`);
       metrics[name] = "score" in scored ? scored.score : undefined;
     }

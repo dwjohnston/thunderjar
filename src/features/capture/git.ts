@@ -8,27 +8,13 @@
  * Humans: add your notes here
  */
 
-import { $ } from "bun";
+// What capture writes with git: snapshots of the working tree, and the records kept in tag messages.
+// Each step is one short git call, through the Process service.
+import { git, gitSucceeds, parseRecord } from "../../domain/capture/git.ts";
+import { refName } from "../../domain/capture/names.ts";
+import type { Services } from "../../services/Services.ts";
 
-// Capture's git calls: ref names, snapshots of the working tree, and the records kept in tag messages.
-// Synchronous, so a hook stays a straight line of steps; each is one short git call.
-
-export const REF_PREFIX = "refs/thunderjar/capture";
-
-export type RefKind = "start" | `turn-${number}`;
-
-// Harness session IDs are UUIDs, or OpenCode's `ses_…`. Anything else could make an invalid or surprising ref name.
-const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-
-export function refName(sessionId: string, kind: RefKind): string {
-  if (!SESSION_ID.test(sessionId) || sessionId.includes("..") || sessionId.endsWith(".lock")) {
-    throw new Error(`can't use session ID ${JSON.stringify(sessionId)} in a ref name`);
-  }
-  return `${REF_PREFIX}/${sessionId}/${kind}`;
-}
-
-type GitResult = { exitCode: number; stdout: string; stderr: string };
-type GitOptions = { stdin?: string; env?: Record<string, string> };
+type Git = Pick<Services, "process">;
 
 /**
  * Snapshot commits and tag objects are written by this identity, so capture works where `user.name` isn't
@@ -41,47 +27,13 @@ export const IDENTITY = {
   GIT_COMMITTER_EMAIL: "capture@thunderjar.invalid",
 };
 
-function runGit(cwd: string, args: string[], options: GitOptions = {}): GitResult {
-  const result = Bun.spawnSync(["git", ...args], {
-    cwd,
-    env: { ...Bun.env, ...options.env },
-    stdin: options.stdin === undefined ? "ignore" : new TextEncoder().encode(options.stdin),
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  return { exitCode: result.exitCode, stdout: result.stdout.toString().trim(), stderr: result.stderr.toString().trim() };
-}
-
-/** Runs git and returns its output. Throws when git fails. */
-export function git(cwd: string, args: string[], options?: GitOptions): string {
-  const result = runGit(cwd, args, options);
-  if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed (exit ${result.exitCode}): ${result.stderr}`);
-  return result.stdout;
-}
-
-/** Runs git and returns its output, or null when git fails, e.g. `rev-parse HEAD` in an empty repo. */
-export function tryGit(cwd: string, args: string[]): string | null {
-  const result = runGit(cwd, args);
-  return result.exitCode === 0 ? result.stdout : null;
-}
-
-/** Whether git exits 0, e.g. for `merge-base --is-ancestor`. */
-export function gitSucceeds(cwd: string, args: string[]): boolean {
-  return runGit(cwd, args).exitCode === 0;
-}
-
-/** The top of the git repository `cwd` is in, or null outside one. */
-export function repoRoot(cwd: string): string | null {
-  return tryGit(cwd, ["rev-parse", "--show-toplevel"]);
-}
-
-export function refExists(cwd: string, ref: string): boolean {
-  return gitSucceeds(cwd, ["show-ref", "--verify", "--quiet", ref]);
+export function refExists(root: string, ref: string, deps: Git): Promise<boolean> {
+  return gitSucceeds(deps, root, ["show-ref", "--verify", "--quiet", ref]);
 }
 
 /** Where capture keeps its own files: inside the shared git directory, so they're never committed. */
-export function captureDir(root: string): string {
-  return `${git(root, ["rev-parse", "--path-format=absolute", "--git-common-dir"])}/thunderjar`;
+export async function captureDir(root: string, deps: Git): Promise<string> {
+  return `${await git(deps, root, ["rev-parse", "--path-format=absolute", "--git-common-dir"])}/thunderjar`;
 }
 
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
@@ -93,74 +45,54 @@ const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
  * It stages into a copy of the index: git reuses the copy's cached file details, so `add -A` stays fast on a
  * large repository.
  */
-export async function snapshotTree(root: string): Promise<string> {
-  const dir = captureDir(root);
-  const index = `${dir}/index-${crypto.randomUUID()}`;
-  const realIndex = git(root, ["rev-parse", "--path-format=absolute", "--git-path", "index"]);
+export async function snapshotTree(root: string, deps: Pick<Services, "process" | "fs" | "random">): Promise<string> {
+  const dir = await captureDir(root, deps);
+  const index = `${dir}/index-${deps.random.uuid()}`;
+  const realIndex = await git(deps, root, ["rev-parse", "--path-format=absolute", "--git-path", "index"]);
   try {
-    await $`mkdir -p ${dir}`.quiet();
-    if (await Bun.file(realIndex).exists()) await Bun.write(index, Bun.file(realIndex));
+    await deps.fs.mkdir(dir);
+    if (await deps.fs.exists(realIndex)) await deps.fs.write(index, await deps.fs.readBytes(realIndex));
     const env = { ...IDENTITY, GIT_INDEX_FILE: index };
-    git(root, ["add", "-A"], { env });
-    return git(root, ["write-tree"], { env });
+    await git(deps, root, ["add", "-A"], { env });
+    return await git(deps, root, ["write-tree"], { env });
   } finally {
-    await Bun.file(index).delete().catch(() => {});
+    await deps.fs.remove(index).catch(() => {});
   }
 }
 
 /** The tree of `commit`, or the empty tree for none. */
-export function treeOf(root: string, commit: string | null): string {
-  return commit ? git(root, ["rev-parse", `${commit}^{tree}`]) : EMPTY_TREE;
+export async function treeOf(root: string, commit: string | null, deps: Git): Promise<string> {
+  return commit ? git(deps, root, ["rev-parse", `${commit}^{tree}`]) : EMPTY_TREE;
 }
 
 /** Writes a commit of `tree` by capture's identity, with `parents` and `message`. `env` can fix its dates. */
-export function commitTree(root: string, tree: string, parents: (string | null)[], message: string, env: Record<string, string> = {}): string {
+export function commitTree(root: string, tree: string, parents: (string | null)[], message: string, env: Record<string, string>, deps: Git): Promise<string> {
   const parentArgs = parents.filter((parent): parent is string => !!parent).flatMap((parent) => ["-p", parent]);
-  return git(root, ["commit-tree", tree, ...parentArgs], { env: { ...IDENTITY, ...env }, stdin: message });
-}
-
-/**
- * Commits everything in the working tree, tracked or not, as a commit on no branch. Leaves the branch, the
- * index and the working tree as they are. `dirty` says whether the tree differs from the parent's, or from
- * an empty tree without one.
- */
-export async function snapshot(root: string, parent: string | null, message: string): Promise<{ commit: string; tree: string; dirty: boolean }> {
-  const tree = await snapshotTree(root);
-  const commit = commitTree(root, tree, [parent], message);
-  return { commit, tree, dirty: tree !== treeOf(root, parent) };
+  return git(deps, root, ["commit-tree", tree, ...parentArgs], { env: { ...IDENTITY, ...env }, stdin: message });
 }
 
 /**
  * Points `ref` at a new annotated tag object for `commit`, whose message is `record` as JSON.
  * Refuses to overwrite a ref that already exists.
  */
-export function writeRecord(root: string, ref: string, commit: string, record: unknown): string {
-  const tagger = git(root, ["var", "GIT_COMMITTER_IDENT"], { env: IDENTITY });
+export async function writeRecord(root: string, ref: string, commit: string, record: unknown, deps: Git): Promise<string> {
+  const tagger = await git(deps, root, ["var", "GIT_COMMITTER_IDENT"], { env: IDENTITY });
   const tag = [`object ${commit}`, "type commit", `tag ${ref.slice("refs/".length)}`, `tagger ${tagger}`, "", JSON.stringify(record, null, 2), ""].join("\n");
-  const object = git(root, ["mktag"], { stdin: tag });
+  const object = await git(deps, root, ["mktag"], { stdin: tag });
   // An empty old value makes update-ref fail when the ref already exists.
-  git(root, ["update-ref", "-m", "thunderjar capture", ref, object, ""]);
+  await git(deps, root, ["update-ref", "-m", "thunderjar capture", ref, object, ""]);
   return object;
 }
 
-/** The JSON record in a tag or commit message: everything after its first blank line. */
-export function parseRecord<T>(message: string): T {
-  return JSON.parse(message.slice(message.indexOf("\n\n") + 2)) as T;
-}
-
 /** Reads the JSON record back out of a ref written by `writeRecord`. */
-export function readRecord<T = Record<string, unknown>>(root: string, ref: string): T {
-  return parseRecord<T>(git(root, ["cat-file", "tag", ref]));
-}
-
-/** The first line of a snapshot commit's message, and of a branch-store commit's. */
-export function recordSubject(sessionId: string, kind: RefKind): string {
-  return `thunderjar capture: ${sessionId} ${kind}`;
+export async function readRecord<T = Record<string, unknown>>(root: string, ref: string, deps: Git): Promise<T> {
+  return parseRecord<T>(await git(deps, root, ["cat-file", "tag", ref]));
 }
 
 /** The number of the session's next turn: one more than the highest `turn-<n>` ref. */
-export function nextTurn(root: string, sessionId: string): number {
+export async function nextTurn(root: string, sessionId: string, deps: Git): Promise<number> {
   const prefix = `${refName(sessionId, "start").slice(0, -"start".length)}turn-`;
-  const refs = git(root, ["for-each-ref", "--format=%(refname)", `${prefix}*`]).split("\n").filter(Boolean);
+  const refs = (await git(deps, root, ["for-each-ref", "--format=%(refname)", `${prefix}*`])).split("\n").filter(Boolean);
   return Math.max(0, ...refs.map((ref) => Number(ref.slice(prefix.length))).filter(Number.isInteger)) + 1;
 }
+

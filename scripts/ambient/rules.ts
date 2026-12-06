@@ -72,7 +72,8 @@ export const RULES: Rule[] = [
   },
   {
     kind: "network / db",
-    patterns: [/\bfetch\(/, /\bnew SQL\(/, /\bnew Database\(/, /\bBun\.serve\(/, /\bnew WebSocket\(/],
+    // A bare `fetch(` only: `http.fetch(` is an injected service.
+    patterns: [/(?<![.\w$])fetch\(/, /\b(globalThis|window|self)\.fetch\b/, /\bnew SQL\(/, /\bnew Database\(/, /\bBun\.serve\(/, /\bnew WebSocket\(/],
   },
   {
     kind: "stdio / signals",

@@ -1,7 +1,10 @@
 // How one metric scores a value of its instrument: shared by a run's aggregation and by
 // `measure()`, the test helper, which ships in the package, so it imports only the api and instruments.
 import type { Metric } from "./declarations.ts";
-import { type Instrument, instruments, STATS } from "../instruments/instruments.ts";
+import { STATS } from "./stats.ts";
+
+/** What scoring takes of each instrument, by its name: the score a metric without one of its own reads. */
+export type ScoringInstruments = Readonly<Record<string, { defaultScore?: { score: (value: never) => unknown } }>>;
 
 const show = (value: unknown) => (typeof value === "number" ? String(value) : (JSON.stringify(value) ?? String(value)));
 
@@ -10,12 +13,12 @@ export type Scored = { score: number | boolean } | { notApplicable: true } | { f
 
 /**
  * Reads `value`, a stored measure of `instrument`, with `metric`: its own `score`, or the
- * instrument's default. A score that throws, or isn't a number or a boolean of the kind its
+ * default of that instrument in `instruments`. A score that throws, or isn't a number or a boolean of the kind its
  * `stat` combines, fails, with why. `undefined` doesn't apply.
  */
-export function scoreOf(instrument: string, metric: Metric, value: unknown): Scored {
+export function scoreOf(instruments: ScoringInstruments, instrument: string, metric: Metric, value: unknown): Scored {
   const kind = STATS[metric.stat];
-  const score = (metric.score ?? (instruments as Record<string, Instrument<unknown, unknown>>)[instrument]?.defaultScore?.score) as
+  const score = (metric.score ?? instruments[instrument]?.defaultScore?.score) as
     | ((value: unknown) => unknown)
     | undefined;
   if (!score) return { failed: `${instrument} has no default score, and the metric no score` };

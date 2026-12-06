@@ -10,7 +10,6 @@
  */
 
 // Timing a phase of the execution into the run state, where `--timings` and `--json` show it.
-import { addTiming, updateRun } from "../../../services/ApplicationState/ApplicationState.ts";
 import type { Dependencies } from "../types.ts";
 
 /** The phases, in the order they're shown. */
@@ -27,6 +26,6 @@ export async function timed<T>(deps: Pick<Dependencies, "state" | "clock" | "tra
     return await deps.tracer.span(phase, { parent }, job);
   } finally {
     const ms = deps.clock.now() - startedAt;
-    deps.state.update(updateRun((run) => addTiming(run, phase, ms)));
+    deps.state.addTiming(phase, ms);
   }
 }

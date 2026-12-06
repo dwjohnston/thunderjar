@@ -1,20 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { countTasks, parseTasksQuery, tasksHash } from "./tasks.ts";
-
-describe(countTasks, () => {
-  it("counts each task, most first, then by name", () => {
-    const chores = [{ task: "wash" }, { task: "cook" }, { task: "dry" }, { task: "cook" }];
-    expect(countTasks(chores)).toEqual([
-      { task: "cook", executions: 2 },
-      { task: "dry", executions: 1 },
-      { task: "wash", executions: 1 },
-    ]);
-  });
-
-  it("is empty for no items", () => {
-    expect(countTasks([])).toEqual([]);
-  });
-});
+import { parseTasksQuery, tasksHash } from "./tasks.ts";
 
 describe(parseTasksQuery, () => {
   it("reads the view and the open items", () => {

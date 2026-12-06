@@ -9,11 +9,12 @@ What `thunderjar run` runs. See `project-md/human-safe-space/refactor-work/archi
 flowchart TD
   index["src/main.ts: builds every service"] -->|"Services"| program["createProgram(services)"]
   program --> cmd["createRunCommand(services)"]
-  cmd -->|"on action"| deps["dependencies(services): renames, picks: no new services"]
+  cmd -->|"on action: the parsed options"| run["run(name, options, services): prints a known error, returns the exit code"]
+  run --> deps["dependencies(services): renames, picks: no new services"]
   deps -->|"Dependencies"| L1["runCommand(name, options, deps)"]
   L1 -->|"resolveTestCase, preflight"| L2["runTestCase(config, deps, mode)"]
   L2 -->|"plan, ensureImages"| L3["runManifest(manifest, config, deps)"]
-  L3 -->|"scheduler"| run["runPermutation(run, context, deps, uploads)"]
+  L3 -->|"scheduler"| one["runPermutation(run, context, deps, uploads)"]
 ```
 
 `dependencies()` only maps one shape onto the other:
@@ -30,6 +31,8 @@ Never build a service here or in the command: add it to `Services` and build it 
 
 ## Where each thing lives
 
+- `run.ts`
+  - What the command calls. Runs level 1, prints an error it knows (`runFailure/` words it), and returns the exit code. The command sets it.
 - `runCommand/`
   - Level 1. Splits the options, resolves the test case, checks what must hold before anything is built, drives the displayer, and listens for Ctrl+C while it runs.
 - `runTestCase/`
@@ -67,7 +70,12 @@ There is no graceful wind down: the terminal sends Ctrl+C to the `docker` childr
   - Not `main`: a SIGINT listener replaces the default exit, so every other command would stop exiting on Ctrl+C.
 - An interrupted `run` exits 130, or 143 for SIGTERM.
 
-Lower levels never print. They write to the run state, and the displayer draws it with `renderRun` (src/services/Displayer/renderRun/renderRun.ts), or prints it as JSON with `--json`.
+Lower levels never print. They write to the run state, through `deps.state`'s methods, e.g. `state.patchRun(runId, { status: "running" })`, and the displayer draws it with `renderRun` (src/services/Displayer/renderRun/renderRun.ts), or prints it as JSON with `--json`.
+
+## Tests
+
+- `run.test.ts` runs the whole feature on a project in memory: `servicesFor()` in `testing/project.ts` gives every service as a fake.
+- Each level's own tests start from a resolved config: `config()` and `fakes()` in `testing/fixtures.ts`.
 
 ## Where it differs from the architecture plan
 

@@ -24,8 +24,6 @@ import { DEFAULT_IMAGE_PREFIX, executionContainerPrefix } from "../../../domain/
 import { ImageStoreLoginError } from "../../../domain/imageStore.ts";
 import { planExecution } from "../../../domain/planExecution.ts";
 import { moduleLogger } from "../../../log/logger.ts";
-import { addNote, updateRun } from "../../../services/ApplicationState/ApplicationState.ts";
-import { interruptedExitCode } from "../../../services/Interrupts/Interrupts.ts";
 import { runHook } from "../hooks/hooks.ts";
 import { runTestCase } from "../runTestCase/runTestCase.ts";
 import type { Dependencies, OutputFormat, RunMode, RunOptions, RunResult, TestCaseConfig } from "../types.ts";
@@ -40,7 +38,7 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 /**
  * Runs test case `testCaseName`, as far as its mode goes, and returns the exit code: 1 if any run
  * didn't complete, or the execution failed. An error is left in the state, for `--json`, and
- * thrown: the command says what went wrong.
+ * thrown: `run` says what went wrong.
  *
  * While it runs, it listens for Ctrl+C. Interrupted, it returns 130, or 143 for SIGTERM.
  *
@@ -57,9 +55,9 @@ export async function runCommand(testCaseName: string, options: RunOptions, deps
   const interrupted = Promise.withResolvers<number>();
   const signalOf = (signal: AbortSignal) => (signal.reason === "SIGTERM" ? "SIGTERM" : "SIGINT");
   const onForceQuit = async () => {
-    state.update(updateRun((run) => ({ ...run, stopping: true, error: run.error ?? `Interrupted (${signalOf(forceQuit)})` })));
+    state.updateRun((run) => ({ ...run, stopping: true, error: run.error ?? `Interrupted (${signalOf(forceQuit)})` }));
     const manifest = state.get().run.manifest;
-    if (manifest === undefined || config === undefined || mode === "dry-run") return interrupted.resolve(interruptedExitCode(interrupts));
+    if (manifest === undefined || config === undefined || mode === "dry-run") return interrupted.resolve(interrupts.exitCode());
     deps.stderr.write(`Interrupted (${signalOf(forceQuit)}): stopping execution ${manifest.executionId}'s containers.\n`);
     try {
       const removed = await deps.runtimeDocker.removeContainersNamed(executionContainerPrefix(manifest.executionId, manifest.imagePrefix));
@@ -69,7 +67,7 @@ export async function runCommand(testCaseName: string, options: RunOptions, deps
     }
     // Level 2 runs it as it ends, but nothing waits for that now. It runs once.
     await runHook(deps, "afterExecution", manifest, config).catch((error: unknown) => deps.stderr.write(`The runtime's afterExecution failed: ${message(error)}\n`));
-    interrupted.resolve(interruptedExitCode(interrupts));
+    interrupted.resolve(interrupts.exitCode());
   };
   const forceQuitting = () => void onForceQuit();
   forceQuit.addEventListener("abort", forceQuitting, { once: true });
@@ -84,11 +82,11 @@ export async function runCommand(testCaseName: string, options: RunOptions, deps
   try {
     config = await tracer.span("setup", {}, async () => {
       const resolved = await resolveTestCase(testCaseName, { overrides, concurrency: options.concurrency, imagePrefix: options.imagePrefix }, deps);
-      if (options.timings) state.update(updateRun((run) => ({ ...run, showTimings: true })));
+      if (options.timings) state.updateRun((run) => ({ ...run, showTimings: true }));
       if (mode !== "dry-run") {
         await preflight(resolved, deps);
         const recordedIn = await deps.runStoreLocation();
-        state.update(updateRun((run) => ({ ...run, recordedIn })));
+        state.updateRun((run) => ({ ...run, recordedIn }));
       }
       return resolved;
     });
@@ -104,7 +102,7 @@ export async function runCommand(testCaseName: string, options: RunOptions, deps
   } catch (error) {
     if (forceQuit.aborted) return { exitCode: await interrupted.promise };
     const why = error instanceof ConfigError ? error.problems.join("\n") : message(error);
-    state.update(updateRun((run) => ({ ...run, error: run.error ?? why })));
+    state.updateRun((run) => ({ ...run, error: run.error ?? why }));
     throw error;
   } finally {
     unlisten();
@@ -140,7 +138,7 @@ export async function resolveTestCase(testCaseName: string, given: Given, deps: 
   const project = await loadProjectConfig(deps, root);
   for (const deprecation of project.deprecations) {
     deps.stderr.write(`Warning: ${deprecation}\n`);
-    deps.state.update(updateRun((run) => addNote(run, deprecation)));
+    deps.state.addNote(deprecation);
   }
   const testCase = await loadTestCase(deps, instruments, root, testCaseName, given.overrides);
   await checkRequiredEnv(deps, root, testCase, env.variables);

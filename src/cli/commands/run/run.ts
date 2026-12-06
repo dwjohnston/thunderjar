@@ -9,28 +9,16 @@
  * Humans: add your notes here
  */
 
-// `run`: the command line of src/runNext/.
+// `run`: its command line. src/features/run does the work.
 import { Command, InvalidArgumentError, Option } from "commander";
-import { FOLDER } from "../../../domain/config/projectLayout.ts";
-import type { Overrides } from "../../../domain/config/overrides.ts";
-import { isConcurrency } from "../../../domain/config/projectConfig.ts";
-import { runCommand } from "../../../features/run/runCommand/runCommand.ts";
-import type { Dependencies, RunOptions } from "../../../features/run/types.ts";
-import { reportingConfigErrors } from "../../configErrors.ts";
+import { FOLDER, isConcurrency, run, type RunOptions } from "../../../features/run/run.ts";
 import { dataDirOption } from "../../dataDir.ts";
 import { imagePrefixOption } from "../../imagePrefix.ts";
 import { jsonOption } from "../../json.ts";
 import { overridesOf, withOverrideOptions } from "../../overrides.ts";
 import type { Services } from "../../services.ts";
-import { describeFailure } from "./runFailure.ts";
 
-/** The services `runNext` uses, picked from those src/main.ts built. */
-function dependencies(services: Services): Dependencies {
-  const { io, runSettings, runDataStore, runDataStoreLocation, ...rest } = services;
-  return { ...rest, settings: runSettings, runStore: runDataStore, runStoreLocation: runDataStoreLocation, stdout: io.stdout, stderr: io.stderr };
-}
-
-type Options = Overrides & { dryRun?: boolean; buildOnly?: boolean; concurrency?: number; imagePrefix: string; dataDir?: string; json?: boolean; timings?: boolean };
+type Options = RunOptions & { imagePrefix: string; dataDir?: string };
 
 export function createRunCommand(services: Services): Command {
   return withOverrideOptions(new Command("run"))
@@ -51,33 +39,22 @@ export function createRunCommand(services: Services): Command {
     .addOption(imagePrefixOption())
     .addOption(dataDirOption())
     .addOption(jsonOption())
-    .action(
-      reportingConfigErrors(services, async (name: string, options: Options) => {
-        const overrides = overridesOf(options);
-        const { cwd } = services.env;
-        const given: RunOptions = {
-          ...overrides,
+    .action(async (name: string, options: Options) => {
+      const exitCode = await run(
+        name,
+        {
+          ...overridesOf(options),
           dryRun: options.dryRun,
           buildOnly: options.buildOnly,
           json: options.json,
           concurrency: options.concurrency,
           imagePrefix: options.imagePrefix,
           timings: options.timings,
-        };
-        try {
-          const { exitCode, error } = await runCommand(name, given, dependencies(services));
-          if (error !== undefined) services.displayer.printError(error);
-          // Interrupted: its containers are gone, and whatever was waiting on them is left behind.
-          if (exitCode >= 128) services.io.exit(exitCode);
-          if (exitCode !== 0) services.io.setExitCode(exitCode);
-        } catch (caught) {
-          const failure = describeFailure(caught, cwd, services.state.get().run.execution !== undefined);
-          if (failure === undefined) throw caught;
-          services.displayer.printError(failure);
-          // Its afterExecution ran as it stopped: if that failed too, level 2 left why in the notes.
-          for (const note of services.state.get().run.notes ?? []) if (note.startsWith("The runtime's afterExecution failed")) services.displayer.printError(note);
-          services.io.setExitCode(1);
-        }
-      }),
-    );
+        },
+        services,
+      );
+      // Interrupted: its containers are gone, and whatever was waiting on them is left behind.
+      if (exitCode >= 128) services.io.exit(exitCode);
+      services.io.setExitCode(exitCode);
+    });
 }

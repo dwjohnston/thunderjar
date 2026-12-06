@@ -5,9 +5,26 @@ import { harnessArg, isHook, runHookCommand } from "./cli/commands/capture/hook.
 // A capture hook runs twice a turn, so it skips loading the rest of the CLI: see commands/capture/hook.ts.
 const [command, hook, ...rest] = process.argv.slice(2);
 if (command === "capture" && isHook(hook)) {
-  await runHookCommand(hook, harnessArg(rest));
+  // Only the services a hook uses, so nothing else is loaded.
+  const [{ createClockService }, { createEnvService }, { createFsService }, { createIoService }, { createProcessService }, { createRandomService }] = await Promise.all([
+    import("./services/Clock/Clock.ts"),
+    import("./services/Env/Env.ts"),
+    import("./services/Fs/Fs.ts"),
+    import("./services/Io/Io.ts"),
+    import("./services/Process/Process.ts"),
+    import("./services/Random/Random.ts"),
+  ]);
+  const clock = createClockService();
+  await runHookCommand(hook, harnessArg(rest), {
+    clock,
+    env: createEnvService(),
+    fs: createFsService(),
+    io: createIoService(),
+    process: createProcessService(),
+    random: createRandomService(clock),
+  });
 } else {
-  const [{ createProgram }, { createClockService }, { createEnvService }, { createIoService }, { createDockerService }, { findThunderjarRoot }, { ConfigError }, { loadProjectConfig }, { dataDirFromArgs }, { lazyRunDataStore }, { openRunDataStore, RunDataStoreUrlUnsetError }, { resolvePath }, { createRandomService }, { createFsService }, { createApplicationStateService }, { createDisplayerService }, { renderRun, fitTo }, { painter }, { createInterrupts }, { createProcessService }, { createHttpService }, { createModuleLoaderService }] =
+  const [{ createProgram }, { createClockService }, { createEnvService }, { createIoService }, { createDockerService }, { findThunderjarRoot }, { ConfigError }, { loadProjectConfig }, { dataDirFromArgs }, { lazyRunDataStore }, { openRunDataStore, RunDataStoreUrlUnsetError }, { resolvePath }, { createRandomService }, { createFsService }, { createApplicationStateService }, { createDisplayerService }, { renderRun, fitTo }, { painter }, { createInterrupts }, { createProcessService }, { createHttpService }, { createModuleLoaderService }, { createHttpServerService }] =
     await Promise.all([
       import("./cli/program.ts"),
       import("./services/Clock/Clock.ts"),
@@ -31,6 +48,7 @@ if (command === "capture" && isHook(hook)) {
       import("./services/Process/Process.ts"),
       import("./services/Http/Http.ts"),
       import("./services/ModuleLoader/ModuleLoader.ts"),
+      import("./services/HttpServer/HttpServer.ts"),
     ]);
   /**
    * The runtime's command, from the config of the project in `cwd`. Null with no runtime, or no
@@ -128,11 +146,13 @@ if (command === "capture" && isHook(hook)) {
     runtimeDocker,
     runDataStore,
     runDataStoreLocation: async () => (await openOnce()).where,
+    runDataStoreMigrator: (await import("./services/RunDataStoreMigrator/RunDataStoreMigrator.ts")).createRunDataStoreMigratorService(),
     random: createRandomService(clock),
     fs,
     moduleLoader,
     process: processes,
     http,
+    httpServer: createHttpServerService(),
     state,
     displayer,
     tracer,

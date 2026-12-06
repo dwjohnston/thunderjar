@@ -14,6 +14,7 @@
 import type { Measurement } from "./config/measurements.ts";
 import { moduleLogger } from "../log/logger.ts";
 import type { ContainerRunRecord, RunDataStore } from "../services/RunDataStore/RunDataStore.ts";
+import type { ScoringInstruments } from "./scoreOf.ts";
 import { scoreRuns } from "./scoreRuns.ts";
 
 const log = moduleLogger("recordScores");
@@ -28,9 +29,9 @@ export type ScoreAndRecordInput = {
 };
 
 /** Scores `runs` by `measurements`, and records the scores in `store`. Logs a warning, never throws. */
-export async function scoreAndRecord(store: Pick<RunDataStore, "recordScores">, input: ScoreAndRecordInput): Promise<void> {
+export async function scoreAndRecord(store: Pick<RunDataStore, "recordScores">, instruments: ScoringInstruments, input: ScoreAndRecordInput): Promise<void> {
   try {
-    const { scoring, unscored } = scoreRuns(input);
+    const { scoring, unscored } = scoreRuns(instruments, input);
     if (unscored.length > 0) log.debug({ unscored: unscored.map(({ run, reason }) => ({ executionId: run.executionId, permutation: run.permutation, iteration: run.iteration, reason })) }, "runs not scored");
     if (scoring.runs.length > 0) await store.recordScores(scoring);
   } catch (error) {

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { Stat } from "./declarations.ts";
 import type { ContainerRunRecord, MetricValue, RecordedOutcome } from "../services/RunDataStore/RunDataStore.ts";
 import { type AggregatedMetric, aggregateScored, combine } from "./aggregate.ts";
+import { instruments } from "../instruments/instruments.ts";
 import { scoreOf } from "./scoreOf.ts";
 
 describe("combine", () => {
@@ -26,30 +27,30 @@ describe("scoreOf", () => {
   const SHELL = { exitCode: 0, stdout: '{"lines":3}\n', stdoutTruncated: false };
 
   test("without a score of its own, a metric reads the instrument's default score", () => {
-    expect(scoreOf("shell", { stat: "rate" }, SHELL)).toEqual({ score: true });
-    expect(scoreOf("shell", { stat: "rate" }, { ...SHELL, exitCode: 1 })).toEqual({ score: false });
-    expect(scoreOf("bunTestFile", { stat: "mean" }, { passed: 3, total: 4 })).toEqual({ score: 0.75 });
-    expect(scoreOf("grep", { stat: "max" }, 2)).toEqual({ score: 2 });
+    expect(scoreOf(instruments, "shell", { stat: "rate" }, SHELL)).toEqual({ score: true });
+    expect(scoreOf(instruments, "shell", { stat: "rate" }, { ...SHELL, exitCode: 1 })).toEqual({ score: false });
+    expect(scoreOf(instruments, "bunTestFile", { stat: "mean" }, { passed: 3, total: 4 })).toEqual({ score: 0.75 });
+    expect(scoreOf(instruments, "grep", { stat: "max" }, 2)).toEqual({ score: 2 });
   });
 
   test("a score of its own reads the value", () => {
     const lines = (v: typeof SHELL) => (JSON.parse(v.stdout) as { lines: number }).lines;
-    expect(scoreOf("shell", { stat: "median", score: lines as never }, SHELL)).toEqual({ score: 3 });
+    expect(scoreOf(instruments, "shell", { stat: "median", score: lines as never }, SHELL)).toEqual({ score: 3 });
   });
 
   test("undefined doesn't apply", () => {
-    expect(scoreOf("bunTestFile", { stat: "mean" }, { passed: 0, total: 0 })).toEqual({ notApplicable: true });
+    expect(scoreOf(instruments, "bunTestFile", { stat: "mean" }, { passed: 0, total: 0 })).toEqual({ notApplicable: true });
   });
 
   test("a score that throws, or isn't a number or boolean of the kind its stat combines, fails, with why", () => {
     const score = (f: (v: never) => unknown) => ({ stat: "mean" as const, score: f });
-    expect(scoreOf("shell", score((v: typeof SHELL) => JSON.parse(v.stdout.slice(1))), SHELL)).toEqual({
+    expect(scoreOf(instruments, "shell", score((v: typeof SHELL) => JSON.parse(v.stdout.slice(1))), SHELL)).toEqual({
       failed: expect.stringMatching(/^score threw: /),
     });
-    expect(scoreOf("shell", score((v: typeof SHELL) => v.stdout), SHELL)).toEqual({ failed: 'score returned "{\\"lines\\":3}\\n", not a number, which "mean" combines' });
-    expect(scoreOf("shell", score(() => true), SHELL)).toEqual({ failed: 'score returned true, not a number, which "mean" combines' });
-    expect(scoreOf("shell", { stat: "rate", score: () => 1 }, SHELL)).toEqual({ failed: 'score returned 1, not a boolean, which "rate" combines' });
-    expect(scoreOf("shell", score(() => Number("x")), SHELL)).toEqual({ failed: "score returned NaN" });
+    expect(scoreOf(instruments, "shell", score((v: typeof SHELL) => v.stdout), SHELL)).toEqual({ failed: 'score returned "{\\"lines\\":3}\\n", not a number, which "mean" combines' });
+    expect(scoreOf(instruments, "shell", score(() => true), SHELL)).toEqual({ failed: 'score returned true, not a number, which "mean" combines' });
+    expect(scoreOf(instruments, "shell", { stat: "rate", score: () => 1 }, SHELL)).toEqual({ failed: 'score returned 1, not a boolean, which "rate" combines' });
+    expect(scoreOf(instruments, "shell", score(() => Number("x")), SHELL)).toEqual({ failed: "score returned NaN" });
   });
 });
 

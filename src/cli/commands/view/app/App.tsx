@@ -10,7 +10,7 @@ import { showStat } from "../../../../domain/format.ts";
 import { abbreviateHash, type Axis } from "../../../../domain/config/permutations.ts";
 import type { AggregatedMetric } from "../../../../domain/aggregate.ts";
 import type { ExecutionSummary, PermutationSummary, Spread } from "../../../../domain/executionSummary.ts";
-import type { ExecutionPage, ExecutionsQuery, ExecutionSummary as ExecutionListItem } from "../view.ts";
+import type { ExecutionPage, ExecutionsQuery, ExecutionSummary as ExecutionListItem } from "../../../../domain/viewData.ts";
 import { useDataSource, usePrefetch, type ViewDataSource } from "./dataSource.ts";
 import { parseTasksQuery, tasksHash, type TasksState } from "./tasks.ts";
 

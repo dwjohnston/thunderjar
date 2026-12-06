@@ -1,11 +1,20 @@
 // Taking a task's measurements of one container run. The run is reached only through the
 // measurement contexts it's given, so measuring a fresh run and a past one is the same.
-import type { MeasurementResult } from "./declarations.ts";
+import type { MeasurementContext, MeasurementResult } from "./declarations.ts";
 import type { Measurement } from "./config/measurements.ts";
-import { type Instrument, instruments } from "../instruments/instruments.ts";
 import type { RecordedMeasure, RecordedOutcome } from "../services/RunDataStore/RunDataStore.ts";
 import type { Services } from "../services/Services.ts";
 import type { OpenedMeasurementContext } from "./measurementContext.ts";
+
+/** What taking a measure takes of its instrument: the parts of an Instrument that measure. */
+export type MeasuringInstrument = {
+  evaluate(config: never, ctx: MeasurementContext): Promise<MeasurementResult<unknown>>;
+  /** False for one that only reads what was recorded of the run, so it needs no measurement container. */
+  usesContainer?: false;
+};
+
+/** Every instrument a measurement can name, by that name: src/instruments' `instruments`. */
+export type MeasuringInstruments = Readonly<Record<string, MeasuringInstrument>>;
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -30,7 +39,7 @@ const bundledFileReader =
   };
 
 /**
- * Takes each measurement, and returns each measure, dated when it's taken, by `clock`, in the order
+ * Takes each measurement, with its instrument in `instruments`, and returns each measure, dated when it's taken, by `clock`, in the order
  * of `measurements`. Those whose instrument needs a measurement container share one, from
  * `open(true)`, opened for the first and closed after the last, and are taken one after another,
  * in that order: on a remote runtime, starting a container costs far more than the commands
@@ -41,16 +50,17 @@ const bundledFileReader =
  */
 export async function measureContainerRun(
   { clock }: Pick<Services, "clock">,
+  instruments: MeasuringInstruments,
   measurements: Measurement[],
   open: (usesContainer: boolean) => Promise<OpenedMeasurementContext>,
 ): Promise<Record<string, RecordedMeasure>> {
   const taken = new Map<string, RecordedMeasure>();
-  const instrumentOf = ({ declaration }: Measurement) => instruments[declaration.instrument] as Instrument<Record<string, string | string[]>, unknown>;
+  const instrumentOf = ({ declaration }: Measurement) => instruments[declaration.instrument]!;
   const take = async (measurement: Measurement, ctx: OpenedMeasurementContext) => {
     const { name, declaration, config, contentHash } = measurement;
     let outcome: RecordedOutcome;
     try {
-      outcome = recordable(await instrumentOf(measurement).evaluate(config, { ...ctx, readBundledFile: bundledFileReader(measurement) }));
+      outcome = recordable(await instrumentOf(measurement).evaluate(config as never, { ...ctx, readBundledFile: bundledFileReader(measurement) }));
     } catch (error) {
       outcome = { outcome: "erroredWhileMeasuring", error: { message: message(error) } };
     }

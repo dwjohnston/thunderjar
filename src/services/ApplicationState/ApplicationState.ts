@@ -70,6 +70,28 @@ export interface ApplicationStateService<M = unknown> {
   get(): ApplicationState<M>;
   /** Replaces the state with what `fn` returns. `fn` must return a new object, never mutate. */
   update(fn: (s: ApplicationState<M>) => ApplicationState<M>): void;
+  /** Replaces the run state with what `fn` returns. `fn` must return a new object, never mutate. */
+  updateRun(fn: (run: RunState<M>) => RunState<M>): void;
+  /** Merges `progress` into what's known of run `runId`. A run not yet known starts `queued`. */
+  patchRun(runId: string, progress: Partial<RunProgress>): void;
+  /** Adds one run of `phase`, which took `ms`, to the timings. */
+  addTiming(phase: string, ms: number): void;
+  addNote(note: string): void;
+  setImageStatus(reference: string, status: ImageBuildStatus): void;
+  setUploadBacklog(backlog: number): void;
+}
+
+/** The run state's writers of an ApplicationStateService, each through its `update`. Shared by the real one and the fake. */
+export function runStateWriters<M>(update: ApplicationStateService<M>["update"]): Omit<ApplicationStateService<M>, "get" | "update"> {
+  const run = (fn: (run: RunState<M>) => RunState<M>) => update(updateRun(fn));
+  return {
+    updateRun: run,
+    patchRun: (runId, progress) => run((state) => patchRun(state, runId, progress)),
+    addTiming: (phase, ms) => run((state) => addTiming(state, phase, ms)),
+    addNote: (note) => run((state) => addNote(state, note)),
+    setImageStatus: (reference, status) => run((state) => setImageStatus(state, reference, status)),
+    setUploadBacklog: (backlog) => run((state) => setUploadBacklog(state, backlog)),
+  };
 }
 
 export function emptyRunState<M = unknown>(): RunState<M> {
@@ -83,12 +105,10 @@ export function emptyApplicationState<M = unknown>(): ApplicationState<M> {
 /** In memory. Built at an entry point; tests use FakeApplicationState. */
 export function createApplicationStateService<M = unknown>(initial: ApplicationState<M> = emptyApplicationState<M>()): ApplicationStateService<M> {
   let state = initial;
-  return {
-    get: () => state,
-    update: (fn) => {
-      state = fn(state);
-    },
+  const update: ApplicationStateService<M>["update"] = (fn) => {
+    state = fn(state);
   };
+  return { get: () => state, update, ...runStateWriters<M>(update) };
 }
 
 /** Lifts a change to the run state into a change to the application state. */

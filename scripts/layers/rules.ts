@@ -42,7 +42,8 @@ const VIEW_APP = "src/cli/commands/view/app/";
 /** The layer of `path`, relative to the repo root, or undefined if the check doesn't apply to it. */
 export function layerOf(path: string): Layer | undefined {
   if (!/^src\/.*\.tsx?$/.test(path) || path.startsWith("src/gauntlet/")) return undefined;
-  if (path === "src/main.ts") return "main";
+  // The composition roots: the CLI's, and the viewer's app's in the browser.
+  if (path === "src/main.ts" || path === `${VIEW_APP}main.tsx`) return "main";
   if (path.startsWith(VIEW_APP)) return "viewApp";
   const [, top, second] = path.split("/");
   if (top === "features") return `features/${second}`;
@@ -102,6 +103,8 @@ export function violations(path: string, source: string): Violation[] {
   const test = isTestCode(path);
   const found: Violation[] = [];
   for (const { line, specifier, target, typeOnly, names } of importsOf(path, source)) {
+    // A page, a stylesheet or data isn't code of a layer, e.g. the viewer's index.html, which `view`'s command hands to its feature.
+    if (/\.(html|css|json|svg|png)$/.test(target)) continue;
     const to = layerOf(target.endsWith(".ts") || target.endsWith(".tsx") ? target : `${target}.ts`);
     if (to === undefined) continue;
     const say = (message: string) => found.push({ path, line, message: `${message}: ${specifier}` });

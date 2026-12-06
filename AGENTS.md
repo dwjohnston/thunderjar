@@ -147,7 +147,7 @@ bun test src/runNext/plan/plan.test.ts
 
 ❌ **Don't** run the whole suite, with `bun run test` or bare `bun test`.
 
-**Why:** the whole suite takes over a minute, and its slowest files, `src/cli/commands/run/*.test.ts` and `src/docker/docker.test.ts`, wait out real timeouts. CI runs the whole suite.
+**Why:** the whole suite takes over a minute, and its slowest files wait out real timeouts. CI runs the whole suite.
 
 ## Fixtures 
 

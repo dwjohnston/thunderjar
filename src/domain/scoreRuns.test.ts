@@ -15,6 +15,7 @@ import { richRuns } from "../services/RunDataStore/relational/samples.ts";
 import type { ContainerRunRecord, RecordedMeasure } from "../services/RunDataStore/RunDataStore.ts";
 import { containerRunId } from "./containerRunId.ts";
 import { completeMetricsHash, metricHashes } from "./metricHash.ts";
+import { instruments } from "../instruments/instruments.ts";
 import { scoreRuns } from "./scoreRuns.ts";
 
 const SCORED_AT = "2026-12-01T00:00:00.000Z";
@@ -45,7 +46,7 @@ const run = (result: Record<string, RecordedMeasure>, more: Partial<ContainerRun
 
 describe(scoreRuns, () => {
   test("scores each metric of a run's latest pass, booleans as 1 and 0", () => {
-    const { scoring, unscored } = scoreRuns({ task: "notes", measurements: [words], runs: [run({ words: measured("7") })], scoredAt: SCORED_AT });
+    const { scoring, unscored } = scoreRuns(instruments, { task: "notes", measurements: [words], runs: [run({ words: measured("7") })], scoredAt: SCORED_AT });
 
     expect(unscored).toEqual([]);
     const metrics = metricHashes(words.contentHash, words.declaration.metrics);
@@ -65,7 +66,7 @@ describe(scoreRuns, () => {
   });
 
   test("records the definitions it scored by, and the task's description", () => {
-    const { scoring } = scoreRuns({ task: "notes", description: "Write notes.", measurements: [words], runs: [], scoredAt: SCORED_AT });
+    const { scoring } = scoreRuns(instruments, { task: "notes", description: "Write notes.", measurements: [words], runs: [], scoredAt: SCORED_AT });
 
     expect(scoring.task).toBe("notes");
     expect(scoring.description).toBe("Write notes.");
@@ -78,7 +79,7 @@ describe(scoreRuns, () => {
   });
 
   test("editing the task's description changes no hash", () => {
-    const score = (description: string) => scoreRuns({ task: "notes", description, measurements: [words], runs: [run({ words: measured("7") })], scoredAt: SCORED_AT }).scoring;
+    const score = (description: string) => scoreRuns(instruments, { task: "notes", description, measurements: [words], runs: [run({ words: measured("7") })], scoredAt: SCORED_AT }).scoring;
     const [before, after] = [score("Write notes."), score("Write short notes.")];
 
     expect(after.runs[0]!.metricsHash).toBe(before.runs[0]!.metricsHash);
@@ -87,7 +88,7 @@ describe(scoreRuns, () => {
   });
 
   test("a score that doesn't apply, or fails, is a value saying so", () => {
-    const { scoring } = scoreRuns({ task: "notes", measurements: [words], runs: [run({ words: measured("") })], scoredAt: SCORED_AT });
+    const { scoring } = scoreRuns(instruments, { task: "notes", measurements: [words], runs: [run({ words: measured("") })], scoredAt: SCORED_AT });
 
     const byMetric = Object.fromEntries(scoring.runs[0]!.values.map((v) => [v.metric, v]));
     expect(byMetric.long).toMatchObject({ outcome: "notApplicable" });
@@ -97,21 +98,21 @@ describe(scoreRuns, () => {
   test("a measure that was skipped or errored scores each metric as not applicable or errored, with why", () => {
     const skipped: RecordedMeasure = { ...measured(""), outcome: { outcome: "skipped", reason: "no tool calls" } };
     const errored: RecordedMeasure = { ...measured(""), outcome: { outcome: "erroredWhileMeasuring", error: { message: "boom" } } };
-    const { scoring } = scoreRuns({ task: "notes", measurements: [words], runs: [run({ words: skipped }), run({ words: errored }, { iteration: 2 })], scoredAt: SCORED_AT });
+    const { scoring } = scoreRuns(instruments, { task: "notes", measurements: [words], runs: [run({ words: skipped }), run({ words: errored }, { iteration: 2 })], scoredAt: SCORED_AT });
 
     expect(scoring.runs[0]!.values.map((v) => [v.outcome, v.message])).toEqual(Array(3).fill(["notApplicable", "no tool calls"]));
     expect(scoring.runs[1]!.values.map((v) => [v.outcome, v.message])).toEqual(Array(3).fill(["errored", "boom"]));
   });
 
   test("scores the latest pass of a remeasured run", () => {
-    const { scoring } = scoreRuns({ task: "notes", measurements: [words], runs: [run({ words: measured("3") }, { earlierResults: [{ words: measured("1") }] })], scoredAt: SCORED_AT });
+    const { scoring } = scoreRuns(instruments, { task: "notes", measurements: [words], runs: [run({ words: measured("3") }, { earlierResults: [{ words: measured("1") }] })], scoredAt: SCORED_AT });
 
     expect(scoring.runs[0]!.pass).toBe(2);
     expect(scoring.runs[0]!.values[0]!.value).toBe(3);
   });
 
   test("leaves out, with why, a run never measured, or whose measures aren't of the measurements as they are", () => {
-    const { scoring, unscored } = scoreRuns({
+    const { scoring, unscored } = scoreRuns(instruments, {
       task: "notes",
       measurements: [words],
       runs: [run({}), run({ words: measured("3", "old") }, { iteration: 2 }), run({ other: measured("3") }, { iteration: 3 })],
@@ -127,7 +128,7 @@ describe(scoreRuns, () => {
   });
 
   test("records a bare definition, hash and instrument only, of a measure taken by a measurement edited since", () => {
-    const { scoring } = scoreRuns({
+    const { scoring } = scoreRuns(instruments, {
       task: "notes",
       measurements: [words],
       runs: [run({ words: measured("3", "old") }), run({ words: measured("3", "old") }, { iteration: 2 }), run({ gone: measured("3", "g") }, { iteration: 3 })],

@@ -10,7 +10,6 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { patchRun, updateRun } from "../../../services/ApplicationState/ApplicationState.ts";
 import { fakes } from "../testing/fixtures.ts";
 import { CANCELLED, createUploadQueue } from "./uploadQueue.ts";
 
@@ -71,7 +70,7 @@ describe(createUploadQueue, () => {
 
   test("a committed run goes to uploading, then uploaded", async () => {
     const deps = fakes();
-    deps.state.update(updateRun((run) => patchRun(run, "run-1", { status: "committed" })));
+    deps.state.patchRun("run-1", { status: "committed" });
     const { docker, finish } = manualPush();
     const queue = createUploadQueue(docker, deps, 1);
 
@@ -85,7 +84,7 @@ describe(createUploadQueue, () => {
 
   test("a run that crashed keeps that status while its image is pushed", async () => {
     const deps = fakes();
-    deps.state.update(updateRun((run) => patchRun(run, "run-1", { status: "crashed" })));
+    deps.state.patchRun("run-1", { status: "crashed" });
     const { docker, finish } = manualPush();
     const queue = createUploadQueue(docker, deps, 1);
 

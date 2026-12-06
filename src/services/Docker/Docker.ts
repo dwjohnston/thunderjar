@@ -7,6 +7,8 @@
 //   imports only types, and the error classes in dockerCli.ts and registry.ts, from this folder.
 // - The real one's methods are the functions in dockerCli.ts, shellSession.ts and registry.ts.
 // - FakeDockerService.ts is the same interface in memory, for tests.
+// - FakeDocker.ts fakes only `ContainerRuns`, the `docker run` processes under `run`, so the real
+//   `runContainer`'s timeouts can be tested on a fake clock.
 
 import type { Clock } from "../Clock/Clock.ts";
 import type { Env } from "../Env/Env.ts";

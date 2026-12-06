@@ -25,9 +25,9 @@ export type ProbeHooks = {
  * step that fails.
  */
 export async function probeRuntime(
-  { hostDocker, runtimeDocker, fs, process, env, random }: Pick<Services, "hostDocker" | "runtimeDocker" | "fs" | "process" | "env" | "random">,
   imageStore: ImageStore,
-  hooks: ProbeHooks = {},
+  hooks: ProbeHooks,
+  { hostDocker, runtimeDocker, fs, process, env, random }: Pick<Services, "hostDocker" | "runtimeDocker" | "fs" | "process" | "env" | "random">,
 ): Promise<void> {
   const reference = probeReference(imageStore.repository);
   const contextDir = `${env.variables.TMPDIR || "/tmp"}/thunderjar-probe-${random.uuid()}`;

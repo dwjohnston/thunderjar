@@ -14,9 +14,9 @@ import { hasOverrides } from "../../../domain/config/overrides.ts";
 import { matrixShape } from "../../../domain/config/permutations.ts";
 import { executionContainerPrefix } from "../../../domain/images.ts";
 import { saveSummary } from "../../../domain/saveSummary.ts";
+import { instruments } from "../../../instruments/instruments.ts";
 import { scoreAndRecord } from "../../../domain/recordScores.ts";
 import { moduleLogger } from "../../../log/logger.ts";
-import { patchRun, updateRun } from "../../../services/ApplicationState/ApplicationState.ts";
 import type { ExecutionRecord, ExecutionStatus, RunDataStore } from "../../../services/RunDataStore/RunDataStore.ts";
 import { abandonRun, runPermutation } from "../runPermutation/runPermutation.ts";
 import { createScheduler } from "../scheduler/scheduler.ts";
@@ -70,7 +70,7 @@ export async function runManifest(manifest: Manifest, config: TestCaseConfig, de
   });
   const record = async (execution: ExecutionRecord) => {
     await deps.tracer.span("record execution", { attributes: { "thunderjar.status": execution.status } }, () => runStore.recordExecution(execution));
-    state.update(updateRun((run) => ({ ...run, execution })));
+    state.updateRun((run) => ({ ...run, execution }));
   };
 
   // The summary is saved after each container run is recorded, so a page reading it, e.g. from
@@ -86,7 +86,7 @@ export async function runManifest(manifest: Manifest, config: TestCaseConfig, de
       recordContainerRun: async (record) => {
         await runStore.recordContainerRun(record);
         // Its own runs only: earlier runs of the task are rescored on demand, by `thunderjar rescore`.
-        await scoreAndRecord(runStore, {
+        await scoreAndRecord(runStore, instruments, {
           task: manifest.task,
           ...(config.taskDescription === undefined ? {} : { description: config.taskDescription }),
           measurements: config.measurements,
@@ -108,7 +108,8 @@ export async function runManifest(manifest: Manifest, config: TestCaseConfig, de
     } satisfies RunDataStore,
   };
 
-  state.update(updateRun((run) => manifest.runs.reduce((queued, { runId }) => patchRun(queued, runId, { status: "queued" }), run)));
+  // In one update, so no state has only some of them.
+  state.updateRun((run) => ({ ...run, runs: { ...run.runs, ...Object.fromEntries(manifest.runs.map(({ runId }) => [runId, { ...run.runs[runId], status: "queued" as const }])) } }));
   log.info({ executionId: manifest.executionId, testCase: manifest.testCaseName, runs: manifest.runs.length, concurrency: manifest.concurrency }, "execution starting");
   await record(executionRecord("running"));
 

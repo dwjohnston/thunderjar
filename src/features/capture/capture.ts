@@ -14,16 +14,30 @@
 // under an annotated tag whose message is the record as JSON; or, with THUNDERJAR_CAPTURE_STORE=branch,
 // as commits on refs/heads/thunderjar/capture/<session>. The branch, the index and the working tree are
 // left as they are.
-import { ADAPTERS, type CaptureEvent, type HarnessId } from "./adapters.ts";
-import { addPending, clearPending, type Env, logError, modelsOf, readPending, readTranscript, verboseLogger, versionOf } from "./files.ts";
-import { git, gitSucceeds, repoRoot, snapshotTree, treeOf, tryGit } from "./git.ts";
-import type { StartRecord, TurnRecord } from "./records.ts";
-import { configuredStore, nextTurnIn, readRecordIn, startedIn, writeRecordIn } from "./store.ts";
+import { ADAPTERS, type Adapter, type CaptureEvent, isHarness, parseCliVersion } from "../../domain/capture/adapters.ts";
+import { git, gitSucceeds, repoRoot, tryGit } from "../../domain/capture/git.ts";
+import type { HarnessId, StartRecord, TurnRecord } from "../../domain/capture/records.ts";
+import { captureEnabled, configuredStore } from "../../domain/capture/settings.ts";
+import { modelsOf, versionOf } from "../../domain/capture/transcript.ts";
+import type { Services } from "../../services/Services.ts";
+import { addPending, clearPending, logError, readPending, readTranscript, verboseLogger } from "./files.ts";
+import { snapshotTree, treeOf } from "./git.ts";
+import { nextTurnIn, readRecordIn, startedIn, writeRecordIn } from "./store.ts";
 
-/** Capture is on wherever its hooks are installed, unless `THUNDERJAR_CAPTURE` is `0` or `false`. */
-export function captureEnabled(env: Env): boolean {
-  const value = env.THUNDERJAR_CAPTURE?.trim().toLowerCase();
-  return value !== "0" && value !== "false";
+/** What a hook uses: the environment, the repository's files, git, the time, and an ID for its copy of the index. */
+export type HookDeps = Pick<Services, "env" | "fs" | "process" | "clock" | "random">;
+
+const now = (deps: Pick<Services, "clock">) => new Date(deps.clock.now()).toISOString();
+
+/** The version the harness's own CLI prints, or null if it can't be run or prints none. */
+async function cliVersion(adapter: Adapter, deps: Pick<Services, "process">): Promise<string | null> {
+  if (adapter.versionCommand === null) return null;
+  try {
+    const result = await deps.process.run(adapter.versionCommand);
+    return result.exitCode === 0 ? parseCliVersion(result.stdout) : null;
+  } catch {
+    return null;
+  }
 }
 
 export type PromptResult =
@@ -35,39 +49,40 @@ export type PromptResult =
  * On the session's first prompt, snapshots the working tree as its start. On a later one, leaves the
  * prompt in `<git-dir>/thunderjar/<session>/pending.json` for `captureStop`.
  */
-export async function capturePrompt(event: CaptureEvent, env: Env): Promise<PromptResult> {
-  if (!captureEnabled(env)) return { captured: "nothing" };
-  const log = verboseLogger(event.cwd, "prompt", env);
+export async function capturePrompt(event: CaptureEvent, deps: HookDeps): Promise<PromptResult> {
+  const variables = deps.env.variables;
+  if (!captureEnabled(variables)) return { captured: "nothing" };
+  const log = verboseLogger(event.cwd, "prompt", deps);
   await log(`${event.harness} session ${event.sessionId}, cwd ${event.cwd}`);
-  const root = repoRoot(event.cwd);
+  const root = await repoRoot(deps, event.cwd);
   if (!root) return { captured: "nothing" };
 
   const { sessionId } = event;
   const prompt = event.prompt ?? "";
-  const store = configuredStore(env);
-  const existing = startedIn(root, sessionId);
+  const store = configuredStore(variables);
+  const existing = await startedIn(root, sessionId, deps);
   if (existing) {
-    await addPending(root, sessionId, prompt);
+    await addPending(root, sessionId, prompt, deps);
     await log(`start exists in the ${existing} store: prompt (${prompt.length} chars) added to pending`);
     return { captured: "pending" };
   }
 
-  const entries = await readTranscript(event.transcriptPath);
-  const headAtStart = tryGit(root, ["rev-parse", "--verify", "--quiet", "HEAD"]);
-  const branch = tryGit(root, ["branch", "--show-current"]) || null;
+  const entries = await readTranscript(event.transcriptPath, deps);
+  const headAtStart = await tryGit(deps, root, ["rev-parse", "--verify", "--quiet", "HEAD"]);
+  const branch = (await tryGit(deps, root, ["branch", "--show-current"])) || null;
   await log(`first prompt: branch ${branch ?? "(detached)"}, HEAD ${headAtStart ?? "(none)"}, ${entries.length} transcript entries`);
-  const tree = await snapshotTree(root);
-  const dirty = tree !== treeOf(root, headAtStart);
+  const tree = await snapshotTree(root, deps);
+  const dirty = tree !== (await treeOf(root, headAtStart, deps));
   await log(`snapshot tree ${tree}${dirty ? " (dirty)" : ""}`);
 
   const record: StartRecord = {
     schemaVersion: 1,
     kind: "start",
-    capturedAt: new Date().toISOString(),
+    capturedAt: now(deps),
     prompt,
     agent: {
       harness: event.harness,
-      harnessVersion: event.harnessVersion ?? ADAPTERS[event.harness].version(env) ?? versionOf(entries),
+      harnessVersion: event.harnessVersion ?? (await cliVersion(ADAPTERS[event.harness], deps)) ?? versionOf(entries),
       harnessSurface: event.harnessSurface ?? null,
       effort: event.effort ?? null,
       sessionId,
@@ -76,7 +91,7 @@ export async function capturePrompt(event: CaptureEvent, env: Env): Promise<Prom
     },
     repository: { root, branch, headAtStart, dirty },
   };
-  const { ref, commit } = writeRecordIn(root, store, sessionId, "start", tree, headAtStart, record);
+  const { ref, commit } = await writeRecordIn(root, store, { sessionId, kind: "start", tree, head: headAtStart, record }, deps);
   await log(`wrote ${ref} -> ${commit}`);
   return { captured: "start", ref, commit, record };
 }
@@ -84,47 +99,49 @@ export async function capturePrompt(event: CaptureEvent, env: Env): Promise<Prom
 export type StopResult = { captured: false } | { captured: true; ref: string; commit: string; record: TurnRecord };
 
 /** Snapshots the working tree at the end of a turn, as the session's next `turn-<n>`. */
-export async function captureStop(event: CaptureEvent, env: Env): Promise<StopResult> {
-  if (!captureEnabled(env)) return { captured: false };
-  const log = verboseLogger(event.cwd, "stop", env);
+export async function captureStop(event: CaptureEvent, deps: HookDeps): Promise<StopResult> {
+  const variables = deps.env.variables;
+  if (!captureEnabled(variables)) return { captured: false };
+  const log = verboseLogger(event.cwd, "stop", deps);
   await log(`${event.harness} session ${event.sessionId}, cwd ${event.cwd}`);
-  const root = repoRoot(event.cwd);
+  const root = await repoRoot(deps, event.cwd);
   if (!root) return { captured: false };
   const { sessionId } = event;
   // A session stays in the store its start is in; an invalid THUNDERJAR_CAPTURE_STORE still fails here.
-  configuredStore(env);
-  const store = startedIn(root, sessionId);
+  configuredStore(variables);
+  const store = await startedIn(root, sessionId, deps);
   if (!store) {
     await log(`no start for session ${sessionId}: nothing to capture`);
     return { captured: false };
   }
 
-  const start = readRecordIn<StartRecord>(root, store, sessionId, "start");
-  const turn = nextTurnIn(root, store, sessionId);
+  const start = await readRecordIn<StartRecord>(root, store, sessionId, "start", deps);
+  const turn = await nextTurnIn(root, store, sessionId, deps);
   const previousHead =
-    turn === 1 ? start.repository.headAtStart : readRecordIn<TurnRecord>(root, store, sessionId, `turn-${turn - 1}`).repository.headAtStop;
+    turn === 1 ? start.repository.headAtStart : (await readRecordIn<TurnRecord>(root, store, sessionId, `turn-${turn - 1}`, deps)).repository.headAtStop;
 
-  const headAtStop = tryGit(root, ["rev-parse", "--verify", "--quiet", "HEAD"]);
+  const headAtStop = await tryGit(deps, root, ["rev-parse", "--verify", "--quiet", "HEAD"]);
   await log(`turn ${turn}: previous HEAD ${previousHead ?? "(none)"}, HEAD ${headAtStop ?? "(none)"}`);
-  const tree = await snapshotTree(root);
+  const tree = await snapshotTree(root, deps);
   await log(`snapshot tree ${tree}`);
 
   const lines = (output: string) => output.split("\n").filter(Boolean);
-  const agentCommits = headAtStop ? lines(git(root, ["log", "--reverse", "--format=%H %s", previousHead ? `${previousHead}..HEAD` : "HEAD"])) : [];
+  const agentCommits = headAtStop ? lines(await git(deps, root, ["log", "--reverse", "--format=%H %s", previousHead ? `${previousHead}..HEAD` : "HEAD"])) : [];
   const leftUncommitted = lines(
-    headAtStop ? git(root, ["diff", "--name-only", "--no-renames", headAtStop, tree]) : git(root, ["ls-tree", "-r", "--name-only", tree]),
+    headAtStop ? await git(deps, root, ["diff", "--name-only", "--no-renames", headAtStop, tree]) : await git(deps, root, ["ls-tree", "-r", "--name-only", tree]),
   );
-  const isAncestor = (base: string | null) => base === null || (headAtStop !== null && gitSucceeds(root, ["merge-base", "--is-ancestor", base, headAtStop]));
-  const historyRewritten = !isAncestor(start.repository.headAtStart) || !isAncestor(previousHead);
+  const isAncestor = async (base: string | null) =>
+    base === null || (headAtStop !== null && (await gitSucceeds(deps, root, ["merge-base", "--is-ancestor", base, headAtStop])));
+  const historyRewritten = !(await isAncestor(start.repository.headAtStart)) || !(await isAncestor(previousHead));
 
-  const prompts = (await readPending(root, sessionId)).prompts.map((prompt) => prompt.text);
-  const entries = event.harness === "claude-code" ? await readTranscript(event.transcriptPath) : [];
+  const prompts = (await readPending(root, sessionId, deps)).prompts.map((prompt) => prompt.text);
+  const entries = event.harness === "claude-code" ? await readTranscript(event.transcriptPath, deps) : [];
   const model = event.model ?? null;
 
   const record: TurnRecord = {
     schemaVersion: 1,
     kind: "turn",
-    capturedAt: new Date().toISOString(),
+    capturedAt: now(deps),
     turn,
     prompt: turn === 1 ? null : (prompts[0] ?? null),
     laterPrompts: turn === 1 ? prompts : prompts.slice(1),
@@ -140,30 +157,43 @@ export async function captureStop(event: CaptureEvent, env: Env): Promise<StopRe
       transcriptPath: event.transcriptPath ?? start.agent.transcriptPath,
       permissionMode: event.permissionMode ?? null,
     },
-    repository: { branch: tryGit(root, ["branch", "--show-current"]) || null, headAtStop, agentCommits, leftUncommitted, historyRewritten },
+    repository: { branch: (await tryGit(deps, root, ["branch", "--show-current"])) || null, headAtStop, agentCommits, leftUncommitted, historyRewritten },
     lastAssistantMessage: event.lastAssistantMessage ?? null,
   };
   await log(`${agentCommits.length} agent commits, ${leftUncommitted.length} files uncommitted, ${prompts.length} pending prompts, historyRewritten ${historyRewritten}`);
-  const { ref, commit } = writeRecordIn(root, store, sessionId, `turn-${turn}`, tree, headAtStop, record);
+  const { ref, commit } = await writeRecordIn(root, store, { sessionId, kind: `turn-${turn}`, tree, head: headAtStop, record }, deps);
   await log(`wrote ${ref} -> ${commit}${store === "branch" ? ` (turn-${turn})` : ""}`);
-  await clearPending(root, sessionId);
+  await clearPending(root, sessionId, deps);
   return { captured: true, ref, commit, record };
 }
+
+export const HOOKS = ["prompt", "stop"] as const;
+export type Hook = (typeof HOOKS)[number];
 
 /**
  * A hook's whole run: `input` is the JSON the harness passed on stdin. Never throws and never prints,
  * so it can't fail or change the agent's session: errors go to `.thunderjar/logs/capture.log`.
  */
-export async function runHook(hook: "prompt" | "stop", harness: HarnessId, input: string, env: Env): Promise<void> {
-  if (!captureEnabled(env)) return;
+export async function runHook(hook: Hook, harness: HarnessId, input: string, deps: HookDeps): Promise<void> {
+  const variables = deps.env.variables;
+  if (!captureEnabled(variables)) return;
   const adapter = ADAPTERS[harness];
-  if (!adapter.runningUnder(env)) return;
-  let cwd = process.cwd();
+  if (!adapter.runningUnder(variables)) return;
+  let cwd = deps.env.cwd;
   try {
-    const event = adapter.toEvent(JSON.parse(input) as Record<string, unknown>, env);
+    const event = adapter.toEvent(JSON.parse(input) as Record<string, unknown>, variables, cwd);
     cwd = event.cwd;
-    await (hook === "prompt" ? capturePrompt(event, env) : captureStop(event, env));
+    await (hook === "prompt" ? capturePrompt(event, deps) : captureStop(event, deps));
   } catch (error) {
-    await logError(cwd, hook, error);
+    await logError(cwd, hook, error, deps);
   }
+}
+
+/**
+ * `thunderjar capture prompt|stop --harness <harness>`: runs the hook on the JSON the harness passed on
+ * stdin. Does nothing for an unknown harness, prints nothing, and never throws.
+ */
+export async function runHookFromStdin(hook: Hook, harness: string | undefined, deps: HookDeps & Pick<Services, "io">): Promise<void> {
+  if (harness === undefined || !isHarness(harness)) return;
+  await runHook(hook, harness, await deps.io.stdin.readAll(), deps);
 }

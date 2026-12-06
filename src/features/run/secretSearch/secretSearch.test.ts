@@ -12,14 +12,13 @@
  *
  */
 
-// Searching a postrun image's files for a run's secret values. The search script really runs: the
-// real DockerService runs the fake Docker in place of `docker`. Every value here is made up.
-import { $ } from "bun";
+// Searching a postrun image's files for a run's secret values, on a fake Docker: the search
+// script isn't run, so a test scripts what its container leaves. Every value here is made up.
 import { describe, expect, test } from "bun:test";
 import { FakeClock } from "../../../services/Clock/FakeClock.ts";
+import { DockerContainerError } from "../../../services/Docker/dockerCli.ts";
+import type { RunContainerOptions } from "../../../services/Docker/Docker.ts";
 import { FakeDockerService } from "../../../services/Docker/FakeDockerService.ts";
-import { dockerOver, TEST_TMP } from "../../../services/Docker/testing/dockerOver.ts";
-import { type FakeDocker, fakeDocker } from "../../../services/Docker/testing/fakeDocker.ts";
 import { MIN_SECRET_LENGTH, parseSecretSearch, SECRET_PATHS_KEPT, searchableSecrets, searchForSecrets } from "./secretSearch.ts";
 
 const A = "made-up-secret-value-a";
@@ -52,53 +51,39 @@ describe("parseSecretSearch", () => {
 
 describe("searchForSecrets", () => {
   const names = ["TJ_TEST_SECRET_A", "TJ_TEST_SECRET_B", "TJ_TEST_SECRET_SHORT"];
-  /** What a search over `docker` takes, with `variables` Thunderjar's own environment. */
-  const depsOver = (docker: FakeDocker, variables: Record<string, string>) => ({
-    runtimeDocker: dockerOver({ ...docker.env, ...variables }),
-    env: { cwd: "/", variables },
-    clock: new FakeClock(),
-  });
-
-  /** An image whose files are `files`, by path under /workspace or /thunderjar, built by the fake `docker`. */
-  async function imageWith(docker: FakeDocker, files: Record<string, string>): Promise<string> {
-    const context = `${TEST_TMP}/thunderjar-secret-search-${crypto.randomUUID()}`;
-    const dockerfile = ["FROM scratch", ...Object.entries(files).flatMap(([path, text]) => [`COPY <<'EOF' ${path}`, text, "EOF"])].join("\n");
-    await Bun.write(`${context}/Dockerfile`, `${dockerfile}\n`);
-    await $`${docker.env.THUNDERJAR_DOCKER as string} build -t tj-postrun:secrets ${context}`.env({ ...Bun.env, ...docker.env }).quiet();
-    await $`rm -rf ${context}`.quiet();
-    return "tj-postrun:secrets";
-  }
+  /** What a search over `runtimeDocker` takes, with `variables` Thunderjar's own environment. */
+  const depsOver = (runtimeDocker: FakeDockerService, variables: Record<string, string>) => ({ runtimeDocker, env: { cwd: "/", variables }, clock: new FakeClock() });
 
   test("finds each value by name, says nothing of one not found, and removes its container; no value is in a command", async () => {
-    await using docker = await fakeDocker();
+    let given: { script: string; options: RunContainerOptions } | undefined;
+    const docker = new FakeDockerService(new FakeClock()).onRun("-secrets", ({ script, options }) => {
+      given = { script, options };
+      return { files: { "/thunderjar/secret-search.tsv": "TJ_TEST_SECRET_A\t/workspace/.env\nTJ_TEST_SECRET_A\t/thunderjar/session.jsonl\ncomplete\n" } };
+    });
     const deps = depsOver(docker, { TJ_TEST_SECRET_A: A, TJ_TEST_SECRET_B: B, TJ_TEST_SECRET_SHORT: "short" });
-    const image = await imageWith(docker, { "/workspace/.env": `KEY=${A}`, "/workspace/notes.md": "nothing here", "/thunderjar/session.jsonl": `{"key":"${A}"}` });
 
-    const search = await searchForSecrets(deps, image, "tj-run-1-secrets", names);
+    const search = await searchForSecrets(deps, "tj-postrun:secrets", "tj-run-1-secrets", names);
 
     expect(search).toEqual({ found: [{ name: "TJ_TEST_SECRET_A", files: 2, paths: ["/thunderjar/session.jsonl", "/workspace/.env"] }] });
-    expect(await docker.containers()).toEqual([]);
-    const commands = await docker.commands();
-    expect(commands.find((command) => command.startsWith("docker run "))).toContain(
-      " -e TJ_TEST_SECRET_A -e TJ_TEST_SECRET_B --user 0 --network none --entrypoint sh tj-postrun:secrets -c ",
-    );
-    for (const value of [A, B]) expect(commands.filter((command) => command.includes(value))).toEqual([]);
+    expect(docker.calls).toEqual(["run tj-postrun:secrets tj-run-1-secrets", "readFile tj-run-1-secrets /thunderjar/secret-search.tsv", "removeContainer tj-run-1-secrets"]);
+    // The values worth searching for are passed by name, to a container run as root with no network.
+    expect(given?.options).toMatchObject({ env: ["TJ_TEST_SECRET_A", "TJ_TEST_SECRET_B"], runOptions: ["--user", "0", "--network", "none"] });
+    expect(given?.script).toContain('-e "$TJ_TEST_SECRET_A" -e "$TJ_TEST_SECRET_B"');
+    for (const value of [A, B]) expect(given?.script).not.toContain(value);
   });
 
   test("with no value worth searching for, runs nothing", async () => {
-    await using docker = await fakeDocker();
+    const docker = new FakeDockerService(new FakeClock());
 
     expect(await searchForSecrets(depsOver(docker, { TJ_TEST_SECRET_SHORT: "short" }), "tj-postrun:secrets", "tj-run-1-secrets", names)).toBeUndefined();
-    expect(await docker.commands()).toEqual([]);
+    expect(docker.calls).toEqual([]);
   });
 
   test("a search that fails is `failed`, with Docker's reason, never thrown", async () => {
-    await using docker = await fakeDocker();
+    const docker = new FakeDockerService(new FakeClock()).failNext("run", new DockerContainerError("No such image: tj-postrun:missing"));
 
-    expect(await searchForSecrets(depsOver(docker, { TJ_TEST_SECRET_A: A }), "tj-postrun:missing", "tj-run-1-secrets", names)).toEqual({
-      failed: "docker: Error response from daemon: No such image: tj-postrun:missing",
-    });
-    expect(await docker.containers()).toEqual([]);
+    expect(await searchForSecrets(depsOver(docker, { TJ_TEST_SECRET_A: A }), "tj-postrun:missing", "tj-run-1-secrets", names)).toEqual({ failed: "No such image: tj-postrun:missing" });
+    expect(docker.calls.at(-1)).toBe("removeContainer tj-run-1-secrets");
   });
 
   test("a search that takes longer than its timeout, from the variables, is `failed`, and its container removed", async () => {

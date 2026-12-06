@@ -14,7 +14,7 @@ import { prerunRepository } from "../../../domain/images.ts";
 import { inParallel } from "../../../domain/inParallel.ts";
 import { buildPrerunImage } from "../prerunBuilds/prerunBuilds.ts";
 import { moduleLogger } from "../../../log/logger.ts";
-import { type ImageBuildStatus, setImageStatus, updateRun } from "../../../services/ApplicationState/ApplicationState.ts";
+import type { ImageBuildStatus } from "../../../services/ApplicationState/ApplicationState.ts";
 import { runsFrom } from "../plan/plan.ts";
 import { timed } from "../timed/timed.ts";
 import type { Dependencies, Manifest, PlannedPermutation, TestCaseConfig } from "../types.ts";
@@ -42,7 +42,7 @@ export async function ensureImages(
   // One per image: permutations that build the same image share it.
   const images = [...new Map(manifest.permutations.map((permutation) => [permutation.imageHash, permutation])).values()];
   if (images.length === 0) return;
-  const set = (permutation: PlannedPermutation, status: ImageBuildStatus) => state.update(updateRun((run) => setImageStatus(run, runsFrom(permutation), status)));
+  const set = (permutation: PlannedPermutation, status: ImageBuildStatus) => state.setImageStatus(runsFrom(permutation), status);
   for (const image of images) set(image, "checking");
 
   // What the runtime already has, asked once for each repository.

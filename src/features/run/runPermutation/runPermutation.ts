@@ -14,6 +14,7 @@ import type { Reply } from "../../../domain/declarations.ts";
 import { AXES, parsePair } from "../../../domain/config/permutations.ts";
 import { agentOutput, head, storedStderr } from "../../../domain/agentOutput.ts";
 import { parseExecution } from "../../../domain/containerRun.ts";
+import { instruments } from "../../../instruments/instruments.ts";
 import { measureContainerRun, withCollectorsVersion } from "../../../domain/measure.ts";
 import { openMeasurementContext, recordedContext } from "../../../domain/measurementContext.ts";
 import { collectReply } from "../../../domain/reply.ts";
@@ -21,7 +22,7 @@ import { RESULT_PATH, RUN_PATH, START_MARKER, STDERR_PATH, timedRun } from "../.
 import { searchableSecrets, searchForSecrets, type SecretSearch } from "../secretSearch/secretSearch.ts";
 import { collectTokenCosts } from "../../../domain/tokenCosts.ts";
 import { moduleLogger } from "../../../log/logger.ts";
-import { patchRun, type RunProgress, updateRun } from "../../../services/ApplicationState/ApplicationState.ts";
+import type { RunProgress } from "../../../services/ApplicationState/ApplicationState.ts";
 import type { ContainerRunRecord, Execution } from "../../../services/RunDataStore/RunDataStore.ts";
 import { runsFrom } from "../plan/plan.ts";
 import { timed } from "../timed/timed.ts";
@@ -118,7 +119,7 @@ export async function abandonRun(
     log.error({ ...at, err: caught }, "couldn't record an abandoned container run");
     error = message(caught);
   }
-  deps.state.update(updateRun((s) => patchRun(s, run.runId, { status: "abandoned", finishedAt, ...(record !== undefined && { record }), ...(error !== undefined && { error }) })));
+  deps.state.patchRun(run.runId, { status: "abandoned", finishedAt, ...(record !== undefined && { record }), ...(error !== undefined && { error }) });
   return { runId: run.runId, outcome: "abandoned", startedAt, finishedAt, ...(record !== undefined && { containerRun: record }), ...(error !== undefined && { error }) };
 }
 
@@ -162,7 +163,7 @@ async function runContainer(
   const runStore = { recordContainerRun: (record: ContainerRunRecord) => tracer.span("record container run", { parent: run.runId }, () => deps.runStore.recordContainerRun(record)) };
   const { forceQuit } = deps.interrupts;
   const { manifest, config } = context;
-  const set = (progress: Partial<RunProgress>) => state.update(updateRun((s) => patchRun(s, run.runId, progress)));
+  const set = (progress: Partial<RunProgress>) => state.patchRun(run.runId, progress);
   const at = { executionId: manifest.executionId, runId: run.runId, permutation: run.permutation, iteration: run.iteration };
   const spawnedAt = clock.now();
   let record: ContainerRunRecord | undefined;
@@ -268,7 +269,7 @@ async function runContainer(
       // In a throwaway container from the postrun image, so the image is exactly what the agent left.
       const open = async (usesContainer: boolean) =>
         usesContainer ? openMeasurementContext(run.postrunImage, `${run.container}-measure-${++opened}`, recorded, docker, secretEnv) : recordedContext(recorded);
-      const measures = await timed(deps, "measure", () => measureContainerRun(deps, config.measurements, open), run.runId);
+      const measures = await timed(deps, "measure", () => measureContainerRun(deps, instruments, config.measurements, open), run.runId);
       measuring = false;
       // Its measurement containers were killed under it: what it measured since isn't to be trusted.
       if (forceQuit.aborted) {

@@ -11,7 +11,6 @@
 
 // Pushes committed post-run images, with its own concurrency, so a run slot frees up at commit.
 import { moduleLogger } from "../../../log/logger.ts";
-import { patchRun, setUploadBacklog, updateRun } from "../../../services/ApplicationState/ApplicationState.ts";
 import type { DockerService } from "../../../services/Docker/Docker.ts";
 import { timed } from "../timed/timed.ts";
 import type { CommittedImage, Dependencies } from "../types.ts";
@@ -54,7 +53,7 @@ export function createUploadQueue(
   let drained: PromiseWithResolvers<void> | undefined;
   const backlog = () => waiting.length + active;
   const changed = () => {
-    state.update(updateRun((run) => setUploadBacklog(run, backlog())));
+    state.setUploadBacklog(backlog());
     if (backlog() === 0) {
       drained?.resolve();
       drained = undefined;
@@ -63,13 +62,13 @@ export function createUploadQueue(
   const statusOf = (runId: string) => state.get().run.runs[runId]?.status;
   const fail = (image: CommittedImage, reason: string) => {
     failed.push({ image, reason });
-    state.update(updateRun((run) => patchRun(run, image.runId, { error: `Its postrun image wasn't pushed to ${image.reference}: ${reason}` })));
+    state.patchRun(image.runId, { error: `Its postrun image wasn't pushed to ${image.reference}: ${reason}` });
   };
   const upload = async (image: CommittedImage) => {
-    if (statusOf(image.runId) === "committed") state.update(updateRun((run) => patchRun(run, image.runId, { status: "uploading" })));
+    if (statusOf(image.runId) === "committed") state.patchRun(image.runId, { status: "uploading" });
     try {
       await timed(deps, "pushPostrun", () => docker.push(image.image, image.reference, forceQuit));
-      if (statusOf(image.runId) === "uploading") state.update(updateRun((run) => patchRun(run, image.runId, { status: "uploaded" })));
+      if (statusOf(image.runId) === "uploading") state.patchRun(image.runId, { status: "uploaded" });
     } catch (error) {
       if (forceQuit?.aborted) {
         log.warn({ ...image }, "push cancelled");
@@ -83,7 +82,7 @@ export function createUploadQueue(
     "abort",
     () => {
       for (const image of waiting.splice(0)) fail(image, CANCELLED);
-      state.update(updateRun((run) => setUploadBacklog(run, backlog())));
+      state.setUploadBacklog(backlog());
       drained?.resolve();
       drained = undefined;
     },
@@ -104,7 +103,7 @@ export function createUploadQueue(
     enqueue(image) {
       if (forceQuit?.aborted) return fail(image, CANCELLED);
       waiting.push(image);
-      state.update(updateRun((run) => setUploadBacklog(run, backlog())));
+      state.setUploadBacklog(backlog());
       pump();
     },
     backlog,

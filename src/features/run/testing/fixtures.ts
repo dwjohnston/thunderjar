@@ -98,6 +98,7 @@ export type Fakes = Dependencies & {
   moduleLoader: FakeModuleLoader;
   process: FakeProcess;
   state: FakeApplicationState<Manifest>;
+  displayer: FakeDisplayer;
   hostDocker: FakeDockerService;
   runtimeDocker: FakeDockerService;
   runStore: FakeRunDataStore;

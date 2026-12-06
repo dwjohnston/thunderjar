@@ -26,6 +26,7 @@ function fakes() {
   const clock = new FakeClock();
   const registry = new Set<string>();
   return {
+    clock,
     hostDocker: new FakeDockerService(clock, registry),
     runtimeDocker: new FakeDockerService(clock, registry),
     fs: new FakeFs(),
@@ -40,7 +41,7 @@ describe("probeRuntime", () => {
     const deps = fakes();
     const steps: string[] = [];
 
-    await probeRuntime(deps, STORE, { onStep: (step, target) => steps.push(`${step} ${target}`), onStepDone: (step) => steps.push(`${step} done`) });
+    await probeRuntime(STORE, { onStep: (step, target) => steps.push(`${step} ${target}`), onStepDone: (step) => steps.push(`${step} done`) }, deps);
 
     expect(deps.hostDocker.calls).toEqual([`build ${PROBE_IMAGE}`, `push ${PROBE_IMAGE} ${REFERENCE}`]);
     expect(deps.runtimeDocker.calls).toEqual([`pull ${REFERENCE}`]);
@@ -50,7 +51,7 @@ describe("probeRuntime", () => {
   test("the probe's build context is a folder of its own under the temporary folder, removed once it's built", async () => {
     const deps = fakes();
 
-    await probeRuntime(deps, STORE);
+    await probeRuntime(STORE, {}, deps);
 
     const contextDir = deps.hostDocker.buildContexts.get(PROBE_IMAGE) as string;
     expect(contextDir).toMatch(/^\/tmp\/example\/thunderjar-probe-[0-9a-f-]{36}$/);
@@ -62,8 +63,7 @@ describe("probeRuntime", () => {
     const deps = fakes();
     deps.hostDocker.failNext("build", new DockerBuildError("no space left on device", PROBE_IMAGE));
 
-    expect(probeRuntime(deps, STORE)).rejects.toThrow("no space left on device");
-    await deps.clock.advance(0);
+    await expect(probeRuntime(STORE, {}, deps)).rejects.toThrow("no space left on device");
 
     expect(deps.hostDocker.calls).toEqual([`build ${PROBE_IMAGE}`]);
     expect(deps.runtimeDocker.calls).toEqual([]);
