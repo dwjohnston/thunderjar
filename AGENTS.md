@@ -75,6 +75,24 @@ print(`${built.length} built`);
 console.log(`docker failed: ${stderr}`);
 ```
 
+## Ambient non-determinism
+
+Code in `src/` outside `src/services`, `src/log` and `src/cli/index.ts` takes the clock, randomness, env, files, shell, network and stdio from an injected service, never from the global. `bun run lint` runs `scripts/lint-ambient.ts` and fails on a new use.
+
+```ts
+// ✅ Do
+export function expired(clock: Clock, at: number) {
+  return clock.now() > at;
+}
+
+// ❌ Don't
+export function expired(at: number) {
+  return Date.now() > at;
+}
+```
+
+Code that predates the rule is listed in `scripts/lint-ambient.exceptions.json`, per file and category. Remove an entry once its file is clean; the lint fails on an entry with nothing left to list. Test files are exempt.
+
 ## Versioning while in 0.x
 
 While the package is below 1.0.0, shift every changeset bump down one level.
