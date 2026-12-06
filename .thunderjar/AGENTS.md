@@ -67,7 +67,6 @@ scripts/gauntlet/bootstrap.sh run run gauntlet-wrong-failing-test
 
 `env.sh` also sets, unless already set:
 
-- `THUNDERJAR_RUN_DATA=sqlite`: run data goes to the local SQLite file, for sandboxes that can't reach Postgres. Set it to `postgres` to use Supabase.
 - `THUNDERJAR_GAUNTLET_PAIRS=openrouter`, only when there's no `ANTHROPIC_API_KEY` (or `AAK`): just the Copilot and OpenCode pairs. With a key, all 12 pairs run.
 - `THUNDERJAR_DOCKER` to `fly-client/docker`: prerun images build on the Fly machine.
 
