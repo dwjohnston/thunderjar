@@ -1,0 +1,260 @@
+{
+  "src/capture/adapters.ts": [
+    "env",
+    "shell"
+  ],
+  "src/capture/capture.ts": [
+    "clock",
+    "env"
+  ],
+  "src/capture/files.ts": [
+    "clock",
+    "files"
+  ],
+  "src/capture/git.ts": [
+    "env",
+    "files",
+    "random",
+    "shell"
+  ],
+  "src/capture/purge.ts": [
+    "clock"
+  ],
+  "src/cli/colour.ts": [
+    "env"
+  ],
+  "src/cli/commands/capture/capture.ts": [
+    "env"
+  ],
+  "src/cli/commands/capture/hook.ts": [
+    "env",
+    "stdio"
+  ],
+  "src/cli/commands/capture/install.ts": [
+    "files"
+  ],
+  "src/cli/commands/capture/sampleRepoImage.ts": [
+    "files",
+    "shell"
+  ],
+  "src/cli/commands/checkout/checkout.ts": [
+    "env"
+  ],
+  "src/cli/commands/db/db.ts": [
+    "env"
+  ],
+  "src/cli/commands/doctor/doctor.ts": [
+    "env"
+  ],
+  "src/cli/commands/executions/executions.ts": [
+    "env"
+  ],
+  "src/cli/commands/generate/generate.ts": [
+    "env"
+  ],
+  "src/cli/commands/generate/parameterNames.ts": [
+    "files"
+  ],
+  "src/cli/commands/init/init.ts": [
+    "env",
+    "files",
+    "shell"
+  ],
+  "src/cli/commands/init/scaffold.ts": [
+    "env",
+    "stdio"
+  ],
+  "src/cli/commands/purge/capture.ts": [
+    "clock",
+    "env",
+    "stdio"
+  ],
+  "src/cli/commands/purge/purge.ts": [
+    "clock",
+    "env",
+    "shell",
+    "stdio"
+  ],
+  "src/cli/commands/remeasure/remeasure.ts": [
+    "clock",
+    "env"
+  ],
+  "src/cli/commands/rescore/rescore.ts": [
+    "clock",
+    "env"
+  ],
+  "src/cli/commands/run/runTestSupport.ts": [
+    "env",
+    "files",
+    "random",
+    "shell"
+  ],
+  "src/cli/commands/show/show.ts": [
+    "env"
+  ],
+  "src/cli/commands/view/app/dataSource.ts": [
+    "clock",
+    "network"
+  ],
+  "src/cli/commands/view/app/main.tsx": [
+    "network"
+  ],
+  "src/cli/commands/view/view.ts": [
+    "env",
+    "network"
+  ],
+  "src/cli/confirm.ts": [
+    "stdio"
+  ],
+  "src/cli/dataDir.ts": [
+    "env"
+  ],
+  "src/cli/liveRows.ts": [
+    "clock"
+  ],
+  "src/cli/output.ts": [
+    "stdio"
+  ],
+  "src/cli/program.ts": [
+    "clock",
+    "env"
+  ],
+  "src/cli/textOutput.ts": [
+    "stdio"
+  ],
+  "src/cli/waitingLine.ts": [
+    "clock"
+  ],
+  "src/config/folders.ts": [
+    "files"
+  ],
+  "src/config/loader.ts": [
+    "files"
+  ],
+  "src/config/measurements.ts": [
+    "files"
+  ],
+  "src/config/projectConfig.ts": [
+    "env"
+  ],
+  "src/config/requiredEnv.ts": [
+    "env"
+  ],
+  "src/config/taskDescription.ts": [
+    "files"
+  ],
+  "src/config/testCase.ts": [
+    "files"
+  ],
+  "src/docker/docker.ts": [
+    "clock",
+    "env",
+    "files",
+    "random",
+    "shell"
+  ],
+  "src/docker/localImages.ts": [
+    "shell"
+  ],
+  "src/docker/registry.ts": [
+    "env",
+    "files",
+    "network",
+    "shell"
+  ],
+  "src/docker/shellSession.ts": [
+    "clock",
+    "env",
+    "shell"
+  ],
+  "src/execution/checkout.ts": [
+    "files",
+    "random",
+    "shell"
+  ],
+  "src/execution/hashPermutations.ts": [
+    "files",
+    "shell"
+  ],
+  "src/execution/measure.ts": [
+    "clock"
+  ],
+  "src/execution/measurementContext.ts": [
+    "files"
+  ],
+  "src/execution/prerunBuilds.ts": [
+    "env",
+    "files",
+    "random",
+    "shell"
+  ],
+  "src/execution/purge.ts": [
+    "clock"
+  ],
+  "src/execution/runtimeHooks.ts": [
+    "env",
+    "shell"
+  ],
+  "src/execution/runtimeProbe.ts": [
+    "env",
+    "files",
+    "random",
+    "shell"
+  ],
+  "src/execution/secretSearch.ts": [
+    "clock",
+    "env"
+  ],
+  "src/execution/ulid.ts": [
+    "clock",
+    "random"
+  ],
+  "src/instruments/bunTestFile/bunTestFile.ts": [
+    "files"
+  ],
+  "src/instruments/fileRead/fileRead.ts": [
+    "files"
+  ],
+  "src/instruments/filesChanged/filesChanged.ts": [
+    "files"
+  ],
+  "src/measureTesting/measure.ts": [
+    "env",
+    "files",
+    "random",
+    "shell"
+  ],
+  "src/runNext/scheduler/scheduler.ts": [
+    "clock"
+  ],
+  "src/testing/cli.ts": [
+    "env",
+    "files",
+    "random",
+    "shell"
+  ],
+  "src/testing/fakeCommand.ts": [
+    "env",
+    "files",
+    "random",
+    "shell"
+  ],
+  "src/testing/fakeDocker.ts": [
+    "clock",
+    "env",
+    "files",
+    "random",
+    "shell",
+    "stdio"
+  ],
+  "src/testing/fakeRegistry.ts": [
+    "network"
+  ],
+  "src/testing/pullImage.ts": [
+    "clock",
+    "shell"
+  ],
+  "src/testing/scenario.ts": [
+    "files"
+  ]
+}
