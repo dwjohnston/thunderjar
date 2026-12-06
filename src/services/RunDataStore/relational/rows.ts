@@ -188,7 +188,7 @@ function measureFromRow(row: MeasureRow): RecordedMeasure {
       : row.outcome === "skipped"
         ? { outcome: "skipped", ...present("reason", row.message) }
         : { outcome: "erroredWhileMeasuring", error: { message: row.message ?? "" } };
-  return { instrument: row.instrument, contentHash: row.measurement_hash, measuredAt: row.measured_at, outcome };
+  return { instrument: row.instrument, contentHash: row.measurement_hash, measuredAt: row.measured_at, outcome, ...present("collectorsVersion", row.collectors_version) };
 }
 
 export function containerRunRows(record: ContainerRunRecord): ContainerRunRows {
@@ -205,7 +205,7 @@ export function containerRunRows(record: ContainerRunRecord): ContainerRunRows {
       pass: index + 1,
       measurement,
       measurement_hash: measure.contentHash,
-      collectors_version: null,
+      collectors_version: measure.collectorsVersion ?? null,
       instrument: measure.instrument,
       measured_at: measure.measuredAt,
       ...measureColumns(measure),

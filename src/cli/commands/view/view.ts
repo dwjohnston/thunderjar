@@ -3,9 +3,8 @@
 // read afresh on each request, so a reload shows runs recorded since the page opened.
 import { Command, Option } from "commander";
 import { ConfigError, findThunderjarRoot } from "../../../config/loader.ts";
-import { loadMeasurements, type Measurement } from "../../../config/measurements.ts";
-import { loadTaskDescription } from "../../../config/taskDescription.ts";
 import { type ExecutionSummary as Summary, summariseExecution } from "../../../execution/executionSummary.ts";
+import { storedScoresOf } from "../show/show.ts";
 import { type ContainerRunRecord, type ExecutionRecord, type RunDataStore, RunDataStoreError } from "../../../store/runDataStore.ts";
 import { painter } from "../../colour.ts";
 import { reportingConfigErrors } from "../../configErrors.ts";
@@ -26,13 +25,7 @@ export type ExecutionSummary = ExecutionRecord & { totals: RunTotals };
 /** One execution as its page shows it: its summary, as `show --json` prints it, and its container runs. */
 export type ExecutionPage = { summary: Summary; containerRuns: ContainerRunRecord[] };
 
-/** The measurements of `task`, as declared today. */
-export type MeasurementsOf = (task: string) => Promise<Measurement[]>;
-
-/** The description of `task`, its `description.md` as it is today, or undefined if it has none. */
-export type DescriptionOf = (task: string) => Promise<string | undefined>;
-
-/** A task as its row shows it, from the project's config. */
+/** A task as its row shows it: its description, as the store has it from its last scoring. */
 export type TaskInfo = { task: string; description?: string };
 
 /** A task and how many executions ran it, as the Tasks tab lists it. */
@@ -71,18 +64,18 @@ async function json(read: () => Promise<unknown>): Promise<Response> {
 }
 
 /**
- * Serves the viewer of `store` on `port`, 0 for any free one. An execution's measures are
- * aggregated by `measurementsOf` its task, the project's as declared today, as `show` does.
+ * Serves the viewer of `store` on `port`, 0 for any free one. An execution's metrics are the
+ * store's, as `show` gives them: no project code is read.
  *
  *   GET /                                       the app
  *   GET /api/executions?offset&limit&task       a Page of ExecutionSummary, newest first
- *   GET /api/executions/:id                     an ExecutionPage, or a 404
+ *   GET /api/executions/:id?metricsHash         an ExecutionPage, of the group metricsHash names or the newest, or a 404
  *   GET /api/tasks                              every TaskCount
- *   GET /api/tasks/:task                        a TaskInfo, from `descriptionOf`
+ *   GET /api/tasks/:task                        a TaskInfo
  *
  * Only a page's executions have their container runs read, for their totals.
  */
-export function startViewServer(store: RunDataStore, port: number, measurementsOf: MeasurementsOf, descriptionOf: DescriptionOf, dev = false) {
+export function startViewServer(store: RunDataStore, port: number, dev = false) {
   return Bun.serve({
     port,
     development: dev && { hmr: true },
@@ -100,13 +93,14 @@ export function startViewServer(store: RunDataStore, port: number, measurementsO
           const execution = await store.getExecution(id);
           if (execution === undefined) return Response.json({ error: `No execution ${id} recorded.` }, { status: 404 });
           const containerRuns = await store.containerRunsOf(id);
-          const page: ExecutionPage = { summary: summariseExecution(execution, containerRuns, await measurementsOf(execution.task)), containerRuns };
+          const stored = await storedScoresOf(store, execution, new URL(req.url).searchParams.get("metricsHash") ?? undefined);
+          const page: ExecutionPage = { summary: summariseExecution(execution, containerRuns, stored), containerRuns };
           return page;
         }),
       "/api/tasks/:task": (req) =>
         json(async () => {
           const { task } = req.params;
-          const description = await descriptionOf(task);
+          const { description } = await store.comparisonOf(task);
           return { task, ...(description !== undefined && { description }) } satisfies TaskInfo;
         }),
       "/api/*": () => Response.json({ error: "Not found." }, { status: 404 }),
@@ -144,14 +138,14 @@ async function supabaseConfig(root: string): Promise<SupabaseConfig> {
 }
 
 /**
- * Serves the viewer on `port`. Like `show`, it needs the project's `.thunderjar/` folder, in `cwd`
- * or above it, for the measurements that aggregate an execution's measures, even with `dataDir`.
+ * Serves the viewer on `port`. It needs the project's `.thunderjar/` folder, in `cwd` or above it,
+ * for its config, unless given `dataDir`.
  * With `dev`, Bun rebuilds the app when its files change and reloads the page.
  */
 async function view(cwd: string, port: number, dataDir?: string, supabase = false, dev = false): Promise<void> {
-  const root = await findThunderjarRoot(cwd);
+  const root = supabase || dataDir === undefined ? await findThunderjarRoot(cwd) : undefined;
   if (supabase) {
-    const config = await supabaseConfig(root);
+    const config = await supabaseConfig(root!);
     process.chdir(import.meta.dir); // as below
     const server = startSupabaseViewServer(config, port, dev);
     const paint = painter();
@@ -163,7 +157,7 @@ async function view(cwd: string, port: number, dataDir?: string, supabase = fals
   // Built into dist/, Bun finds the app's files relative to the working directory rather than to
   // the bundle, on every request. So serve from the bundle's folder. The store's path is absolute.
   process.chdir(import.meta.dir);
-  const server = startViewServer(store, port, (task) => loadMeasurements(root, task), (task) => loadTaskDescription(root, task), dev);
+  const server = startViewServer(store, port, dev);
   const paint = painter();
   print(`${paint.dim("Viewing")} ${paint.cyan(where)}`);
   print(`${paint.dim("Open")} ${paint.bold(paint.cyan(String(server.url)))}`);

@@ -89,6 +89,12 @@ const scoresFor = (run: ContainerRunRecord, pass: number, metricsHash: string, v
   ],
 });
 
+/** richRuns.remeasured, its latest pass read with its harness's collectors at version 2. */
+const atVersion2: ContainerRunRecord = {
+  ...richRuns.remeasured,
+  result: Object.fromEntries(Object.entries(richRuns.remeasured.result).map(([name, measure]) => [name, { ...measure, collectorsVersion: 2 }])),
+};
+
 /** A scoring of the is-prime task's runs. */
 const scoring = (runs: RunScores[]): Scoring => ({
   task: "is-prime",
@@ -224,6 +230,42 @@ for (const [name, kind, create] of stores) {
       expect(await store.scoresOf(EXECUTION_ID)).toEqual([scoresFor(remeasured, 2, "h1", 0)]);
     });
 
+    test("compares a task's runs by their metrics hash: groups newest first, the shown group's metrics, the description and collectors versions", async () => {
+      const store = await create();
+      const later = "01KCCCCCCCCCCCCCCCCCCCCCCC";
+      const [a, b, c] = [richRuns.plain, atVersion2, { ...richRuns.plain, executionId: later }];
+      for (const run of [a, b, c, richRuns.severalTurns]) await store.recordContainerRun(run);
+      const definitions = (hash: string) =>
+        ["passes", "slow"].map((metric) => ({ task: "is-prime", measurement: "tests", metric, metricHash: `${hash}-${metric}`, measurementHash: "m".repeat(64), stat: "rate" as const, scoreSource: "<default score>" }));
+      await store.recordScores({ ...scoring([scoresFor(a, 1, "h1", 1), scoresFor(c, 1, "h1", 0)]), metrics: definitions("h1") });
+      await store.recordScores({ ...scoring([scoresFor(b, 3, "h2", 1)]), metrics: definitions("h2") });
+
+      expect(await store.comparisonOf("is-prime")).toEqual({
+        task: "is-prime",
+        description: "Write isPrime.",
+        groups: [
+          { metricsHash: "h1", latestExecutionId: later, runs: 2 },
+          { metricsHash: "h2", latestExecutionId: EXECUTION_ID, runs: 1 },
+        ],
+        shown: "h1",
+        metrics: definitions("h1"),
+        collectorsVersions: { alpha: 2 },
+      });
+      expect((await store.comparisonOf("is-prime", "h2")).metrics).toEqual(definitions("h2"));
+      expect((await store.comparisonOf("is-prime", "nope")).shown).toBe("h1");
+      expect(await store.comparisonOf("wait")).toEqual({ task: "wait", groups: [], metrics: [], collectorsVersions: { alpha: 2 } });
+    });
+
+    test("a harness's collectors version is the highest seen: a run recorded with a lower one doesn't lower it", async () => {
+      const store = await create();
+      await store.recordContainerRun(atVersion2);
+      const lower: ContainerRunRecord = { ...richRuns.plain, result: { tests: { ...richRuns.plain.result.tests!, collectorsVersion: 1 } } };
+      await store.recordContainerRun(lower);
+
+      expect((await store.comparisonOf("is-prime")).collectorsVersions).toEqual({ alpha: 2 });
+      expect(await store.containerRunsOf(EXECUTION_ID)).toEqual([lower, atVersion2]);
+    });
+
     test("scores of a run not recorded are ignored", async () => {
       const store = await create();
       await store.recordScores(scoring([scoresFor(richRuns.plain, 1, "h1", 1)]));
@@ -248,6 +290,7 @@ for (const [name, kind, create] of stores) {
         expect(await store.executionsPage({ offset: 0, limit: 5 })).toEqual({ items: [], total: 0 });
         expect(await store.markPostrunsPurged(EXECUTION_ID, PURGE)).toEqual([]);
         expect(await store.scoresOf(EXECUTION_ID)).toEqual([]);
+        expect(await store.comparisonOf("is-prime")).toEqual({ task: "is-prime", groups: [], metrics: [], collectorsVersions: {} });
         await store.recordScores(scoring([]));
         await store.check();
         expect(await Bun.file(file).exists()).toBe(false);

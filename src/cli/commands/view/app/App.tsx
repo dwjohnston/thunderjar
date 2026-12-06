@@ -5,7 +5,7 @@
 import { Fragment, useEffect, useState } from "react";
 import type { ContainerRunRecord, ExecutionRecord, RecordedMeasure } from "../../../../store/runDataStore.ts";
 import { agentEnd, dollars, duration, knownCost, minute, plural, type RunTotals, runTotals, showStat, thousands, totalTokens } from "../../../format.ts";
-import type { Axis } from "../../../../config/permutations.ts";
+import { abbreviateHash, type Axis } from "../../../../config/permutations.ts";
 import type { AggregatedMetric } from "../../../../execution/aggregate.ts";
 import type { ExecutionSummary, PermutationSummary, Spread } from "../../../../execution/executionSummary.ts";
 import type { ExecutionPage, ExecutionsQuery, ExecutionSummary as ExecutionListItem } from "../view.ts";
@@ -242,12 +242,61 @@ function measureText({ outcome }: RecordedMeasure): string {
   return `errored: ${outcome.error.message}`;
 }
 
-function MeasureCell({ measure, span }: { measure: RecordedMeasure | undefined; span: number }) {
+function MeasureCell({ measure, span, outdated }: { measure: RecordedMeasure | undefined; span: number; outdated?: boolean }) {
+  if (outdated) {
+    return (
+      <td className="measure" colSpan={span} title="Scored under another metrics hash, or never: not compared with the runs shown">
+        outdated
+      </td>
+    );
+  }
   const text = measure === undefined ? "" : measureText(measure);
   return (
     <td className="measure" colSpan={span}>
       {text}
     </td>
+  );
+}
+
+/** How a run stands against the group of metrics shown, from its permutation's summary. */
+export type RunMarks = { outdated: boolean; purged: boolean; olderCollectors?: { collectorsVersion?: number; highest: number } };
+
+/** `run`'s marks, as `summary` lists them. */
+export function marksOf(summary: PermutationSummary, run: ContainerRunRecord): RunMarks {
+  const name = `${run.permutation}-${run.iteration}`;
+  const older = summary.olderCollectors.find((o) => o.run === name);
+  return {
+    outdated: summary.outdated.some((o) => o.run === name),
+    purged: run.postrunPurge !== undefined,
+    ...(older === undefined ? {} : { olderCollectors: { ...(older.collectorsVersion === undefined ? {} : { collectorsVersion: older.collectorsVersion }), highest: older.highest } }),
+  };
+}
+
+/** A run's name, with a `purged` badge, and an asterisk if it read older collectors. */
+export function RunName({ name, marks }: { name: string; marks: RunMarks }) {
+  const older = marks.olderCollectors;
+  return (
+    <>
+      {name}
+      {older !== undefined && (
+        <span
+          className="older-collectors"
+          title={`Measured with collectors ${older.collectorsVersion === undefined ? "of an unknown version" : `v${older.collectorsVersion}`}; its harness's latest are v${older.highest}. Remeasure it to read the latest.`}
+        >
+          *
+        </span>
+      )}
+      {marks.purged && (
+        <span className="badge" title={marks.outdated ? "Its postrun image was purged, so it can't be remeasured: it stays outdated" : "Its postrun image was purged: its measures count, but can't be retaken"}>
+          purged
+        </span>
+      )}
+      {marks.outdated && (
+        <span className="badge" title="Scored under another metrics hash, or never: left out of the metrics shown">
+          outdated
+        </span>
+      )}
+    </>
   );
 }
 
@@ -297,14 +346,17 @@ function MetricCell({ metric, iterations }: { metric: AggregatedMetric | undefin
   );
 }
 
-type Columns = { axes: Axis[]; measurements: ExecutionSummary["measurements"] };
+export type Columns = { axes: Axis[]; measurements: ExecutionSummary["measurements"] };
 
-/** One container run's row: a measure's recorded value spans its measurement's metrics. */
-function RunRow({ run, columns, nested }: { run: ContainerRunRecord; columns: Columns; nested?: boolean }) {
+/**
+ * One container run's row: a measure's recorded value spans its measurement's metrics. An outdated
+ * run's are blank, its costs and timings shown.
+ */
+export function RunRow({ run, columns, nested, marks }: { run: ContainerRunRecord; columns: Columns; nested?: boolean; marks: RunMarks }) {
   return (
-    <tr className={nested ? "iteration" : undefined}>
+    <tr className={[nested ? "iteration" : "", marks.outdated ? "outdated" : ""].filter(Boolean).join(" ") || undefined}>
       <td>
-        {run.permutation}-{run.iteration}
+        <RunName name={`${run.permutation}-${run.iteration}`} marks={marks} />
       </td>
       {columns.axes.map((axis) => (
         <td key={axis}>{axis === "harnessModel" ? harnessModelText(run.harnessModel) : run.parameters[axis].name}</td>
@@ -314,7 +366,7 @@ function RunRow({ run, columns, nested }: { run: ContainerRunRecord; columns: Co
       <TokensCell run={run} />
       <CostCell run={run} />
       {columns.measurements.map(({ name, metrics }) => (
-        <MeasureCell key={name} measure={run.result[name]} span={metrics.length} />
+        <MeasureCell key={name} measure={run.result[name]} span={metrics.length} outdated={marks.outdated} />
       ))}
     </tr>
   );
@@ -348,7 +400,19 @@ function PermutationRows({
   return (
     <>
       <tr className={`permutation${open ? " open" : ""}`} onClick={onToggle} aria-expanded={open}>
-        <Cell text={<><span className="chevron">▶</span> {permutation}</>} detail={plural(iterations, "iteration")} />
+        <Cell
+          text={
+            <>
+              <span className="chevron">▶</span> {permutation}
+              {summary.olderCollectors.length > 0 && (
+                <span className="older-collectors" title={`${plural(summary.olderCollectors.length, "run")} measured with older collectors than their harness's latest`}>
+                  *
+                </span>
+              )}
+            </>
+          }
+          detail={[plural(iterations, "iteration"), summary.outdated.length > 0 ? `${summary.outdated.length} outdated` : undefined].filter(Boolean).join(" · ")}
+        />
         {columns.axes.map((axis) => (
           <td key={axis}>{axis === "harnessModel" && harnessModel ? harnessModelText(harnessModel) : parameters[axis]}</td>
         ))}
@@ -360,13 +424,41 @@ function PermutationRows({
           metrics.map((metric) => <MetricCell key={`${name}-${metric.name}`} metric={measures[name]?.metrics[metric.name]} iterations={iterations} />),
         )}
       </tr>
-      {open && runs.map((run) => <RunRow key={run.iteration} run={run} columns={columns} nested />)}
+      {open && runs.map((run) => <RunRow key={run.iteration} run={run} columns={columns} nested marks={marksOf(summary, run)} />)}
     </>
   );
 }
 
+/**
+ * Which group of the task's runs the metrics are of: those scored under one complete metrics hash
+ * compare. A choice when the task has more than one.
+ */
+export function MetricsGroupPicker({ summary, onPick }: { summary: ExecutionSummary; onPick: (metricsHash: string) => void }) {
+  const { metricsHash, groups } = summary;
+  if (metricsHash === undefined) return <p className="muted">No metrics: the task's runs were never scored. Score them with <code>thunderjar rescore {summary.execution.task}</code>.</p>;
+  const outdated = summary.permutations.reduce((n, p) => n + p.outdated.length, 0);
+  return (
+    <p className="muted">
+      Metrics of the runs scored under{" "}
+      {groups.length > 1 ? (
+        <select value={metricsHash} onChange={(e) => onPick(e.target.value)} aria-label="Metrics hash">
+          {groups.map((g, i) => (
+            <option key={g.metricsHash} value={g.metricsHash}>
+              {abbreviateHash(g.metricsHash)} · {plural(g.runs, "run")}
+              {i === 0 ? " · newest" : ""}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <code>{abbreviateHash(metricsHash)}</code>
+      )}
+      {outdated > 0 && ` · ${plural(outdated, "run")} of this execution outdated: left out`}
+    </p>
+  );
+}
+
 /** One execution's permutations, aggregated as `show` does, and the parameters they all share. */
-function Permutations({ summary, containerRuns }: ExecutionPage) {
+export function Permutations({ summary, containerRuns }: ExecutionPage) {
   const [hideCommon, setHideCommon] = useState(true);
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
   const { commonParameters, measurements, permutations } = summary;
@@ -450,8 +542,9 @@ function Permutations({ summary, containerRuns }: ExecutionPage) {
   );
 }
 
-function Execution({ id }: { id: string }) {
-  const loaded = useLoaded((source) => source.getExecution(id), id);
+export function Execution({ id }: { id: string }) {
+  const [metricsHash, setMetricsHash] = useState<string | undefined>(undefined);
+  const loaded = useLoaded((source) => source.getExecution(id, metricsHash), `${id}:${metricsHash ?? ""}`);
   return (
     <>
       <p>
@@ -473,7 +566,14 @@ function Execution({ id }: { id: string }) {
               <p>
                 Took {executionDuration(execution)} · <TokensTotal totals={totals} /> tokens · <CostTotal totals={totals} />
               </p>
-              {page.containerRuns.length === 0 ? <p className="muted">No container runs recorded.</p> : <Permutations {...page} />}
+              {page.containerRuns.length === 0 ? (
+                <p className="muted">No container runs recorded.</p>
+              ) : (
+                <>
+                  <MetricsGroupPicker summary={page.summary} onPick={setMetricsHash} />
+                  <Permutations {...page} />
+                </>
+              )}
             </>
           );
         }}

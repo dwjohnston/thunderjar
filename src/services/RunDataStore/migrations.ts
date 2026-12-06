@@ -130,6 +130,43 @@ const migration4: Migration = {
   },
 };
 
+/**
+ * Views the viewer reads to show metrics as the store has them, with no project code: each
+ * task's description, each harness's collectors version, each task's groups of runs by complete
+ * metrics hash, each group's metric definitions, and each run's metric values of its current pass.
+ * Whoever could read the viewer's views is granted these too.
+ */
+const migration5: Migration = {
+  id: 5,
+  name: "viewer views of tasks, harnesses, metric groups, their metrics, and metric values",
+  up: async (tx, schema, name) => {
+    const viewer = quoted(viewerSchema(name));
+    const readers = (
+      (await tx`SELECT DISTINCT a.grantee::regrole::text AS grantee FROM pg_class c, aclexplode(c.relacl) a
+        WHERE c.relnamespace = to_regnamespace(${viewer}) AND c.relname = 'executions'
+          AND a.privilege_type = 'SELECT' AND a.grantee <> 0 AND a.grantee <> c.relowner`) as { grantee: string }[]
+    ).map((row) => row.grantee);
+    const t = (table: string) => `${schema}.thunderjar_${table}`;
+    await tx.unsafe(`CREATE VIEW ${viewer}.tasks AS SELECT task, description FROM ${t("tasks")}`);
+    await tx.unsafe(`CREATE VIEW ${viewer}.harnesses AS SELECT harness, collectors_version FROM ${t("harnesses")}`);
+    await tx.unsafe(`CREATE VIEW ${viewer}.metric_groups AS
+      SELECT task, metrics_hash, max(execution_id) AS latest_execution_id, count(*)::int AS runs
+      FROM ${t("container_runs_v2")} WHERE metrics_hash IS NOT NULL GROUP BY task, metrics_hash`);
+    await tx.unsafe(`CREATE VIEW ${viewer}.group_metrics AS
+      SELECT DISTINCT r.metrics_hash, m.task, m.measurement, m.metric_hash, m.measurement_hash, m.metric, m.stat, m.better, m.score_source
+      FROM ${t("metric_definitions")} m
+      JOIN ${t("metric_values")} v ON v.measurement = m.measurement AND v.metric_hash = m.metric_hash
+      JOIN ${t("container_runs_v2")} r ON r.container_run_id = v.container_run_id AND r.measured_pass = v.pass AND r.task = m.task
+      WHERE r.metrics_hash IS NOT NULL`);
+    await tx.unsafe(`CREATE VIEW ${viewer}.metric_values AS
+      SELECT r.execution_id, v.* FROM ${t("metric_values")} v
+      JOIN ${t("container_runs_v2")} r ON r.container_run_id = v.container_run_id AND r.measured_pass = v.pass`);
+    for (const reader of readers) await tx.unsafe(`GRANT SELECT ON ALL TABLES IN SCHEMA ${viewer} TO ${reader}`);
+  },
+  // A SQLite file has no viewer schema.
+  sqlite: () => {},
+};
+
 export const migrations: readonly Migration[] = [
   {
     id: 1,
@@ -160,6 +197,7 @@ export const migrations: readonly Migration[] = [
   migration2,
   migration3,
   migration4,
+  migration5,
 ];
 
 /** The version this thunderjar needs: its last migration's id. */

@@ -103,7 +103,8 @@ runDataStore: postgresStore({ urlEnv: "THUNDERJAR_DB_URL", schema: "evals", admi
 
 - It needs `SUPABASE_URL` and `SUPABASE_ANON_KEY`, the project's URL and anon (publishable) key.
 - The views are the relational tables', e.g. `executions`, `container_runs`, `turns` and `measures`, so the page is put together from rows. A page built before migration 4 reads views that no longer exist: deploy the page again after `db migrate`.
-- An execution's page shows the summary saved after its latest container run, its measures scored as the task's measurements were then. `remeasure` saves a new one. Executions run before summaries were saved have none until remeasured.
+- An execution's page works out its metrics from the views of the store's metric values and definitions, as `thunderjar view` does, so it needs no project code. Runs that were never scored, e.g. backfilled ones, show none until `thunderjar rescore <task>` is run from a checkout.
+- Migration 5 adds the views of tasks, harnesses, metric groups and metric values. A page built before it can't show metrics: deploy the page again after `db migrate`.
 - Nobody can read the views until the user grants them, by hand, once:
 
   ```sql
@@ -112,7 +113,7 @@ runDataStore: postgresStore({ urlEnv: "THUNDERJAR_DB_URL", schema: "evals", admi
   ```
 
   Then add `thunderjar_viewer` to *Project Settings → Data API → Exposed schemas*.
-- A `db migrate` that rebuilds the views, e.g. migration 4, grants the new ones to every role that could read the old ones, so the grant needn't be run again.
+- A `db migrate` that rebuilds or adds views, e.g. migrations 4 and 5, grants the new ones to every role that could read the old ones, so the grant needn't be run again.
 
 ✅ **Do** leave the grant to the user, and tell them what it exposes.
 

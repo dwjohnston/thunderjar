@@ -292,6 +292,8 @@ export const opencode: OpenCode = ({ version, models = OPENCODE_MODELS, provider
     collectTokenCosts: (raw, ctx) => opencodeTokenCosts(raw, ctx.modelId),
     collectSkillsInvoked: collectOpenCodeSkillsInvoked,
     collectToolCalls: collectOpenCodeToolCalls,
+    // Raise when either collector above changes: measures taken with the older ones get an asterisk.
+    collectorsVersion: 1,
     requiredEnv: requiredEnv ?? (provider ? [provider.apiKeyEnv] : ["OPENCODE_API_KEY"]),
   });
 };

@@ -3,7 +3,7 @@
 // tables read-only.
 import { SQL } from "bun";
 import { afterEach, describe, expect, test } from "bun:test";
-import { migratePostgres, migrations } from "../migrations.ts";
+import { LATEST_VERSION, migratePostgres, migrations } from "../migrations.ts";
 import type { ContainerRunRecord } from "../RunDataStore.ts";
 import { relationalPostgresStore } from "./relationalStore.ts";
 import { richExecutions, richRuns } from "./samples.ts";
@@ -47,7 +47,7 @@ describe.skipIf(!POSTGRES_URL)("migration 4 on Postgres", () => {
     const runs = Object.values(richRuns) as ContainerRunRecord[];
     const schema = await schemaHolding(runs);
 
-    expect((await migratePostgres(POSTGRES_URL!, schema)).applied.map((m) => m.id)).toEqual([4]);
+    expect((await migratePostgres(POSTGRES_URL!, schema)).applied.map((m) => m.id)).toEqual([4, 5]);
 
     const store = relationalPostgresStore(POSTGRES_URL!, "test db", { schema, retryDelaysMs: [] });
     expect(await store.listExecutions()).toEqual([...richExecutions].reverse());
@@ -100,7 +100,7 @@ describe.skipIf(!POSTGRES_URL)("migration 4 on Postgres", () => {
   test("an empty schema is migrated with nothing to copy", async () => {
     const schema = await schemaHolding([]);
 
-    expect((await migratePostgres(POSTGRES_URL!, schema)).version).toBe(4);
+    expect((await migratePostgres(POSTGRES_URL!, schema)).version).toBe(LATEST_VERSION);
   });
 
   test("two runs of one execution with one container run ID stop the migration, which copies nothing", async () => {
@@ -131,7 +131,21 @@ describe.skipIf(!POSTGRES_URL)("migration 4 on Postgres", () => {
           await tx.unsafe(`SET LOCAL ROLE ${reader}`);
           return tx.unsafe(`SELECT count(*)::int AS n FROM ${schema}_viewer.${view}`).then(() => "read", (error: Error) => error.message);
         });
-      const views = ["executions", "execution_summaries", "container_runs", "permutations", "permutation_parameters", "turns", "token_costs", "measures"];
+      const views = [
+        "executions",
+        "execution_summaries",
+        "container_runs",
+        "permutations",
+        "permutation_parameters",
+        "turns",
+        "token_costs",
+        "measures",
+        "tasks",
+        "harnesses",
+        "metric_groups",
+        "group_metrics",
+        "metric_values",
+      ];
       expect(await Promise.all(views.map(readable))).toEqual(views.map(() => "read"));
     } finally {
       await sql.unsafe(`DROP SCHEMA IF EXISTS ${schema}, ${schema}_viewer CASCADE`);

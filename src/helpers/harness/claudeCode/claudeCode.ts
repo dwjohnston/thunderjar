@@ -249,6 +249,8 @@ export const claudeCode: ClaudeCode = ({ version, models = CLAUDE_CODE_MODELS, c
     collectTokenCosts: claudeCodeTokenCosts,
     collectSkillsInvoked: collectClaudeCodeSkillsInvoked,
     collectToolCalls: collectClaudeCodeToolCalls,
+    // Raise when either collector above changes: measures taken with the older ones get an asterisk.
+    collectorsVersion: 1,
     requiredEnv: requiredEnv ?? (provider ? [provider.apiKeyEnv] : [{ oneOf: ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"] }]),
   });
 };

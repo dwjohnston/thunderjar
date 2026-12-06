@@ -7,8 +7,6 @@ import { sqliteStore, storeFileIn } from "../../../store/runDataStore.ts";
 import { scenario } from "../../../testing/scenario.ts";
 import { $ } from "bun";
 import { copyScenarioProject, TMP_DIR, thunderjar } from "../../../testing/cli.ts";
-import { loadMeasurements } from "../../../config/measurements.ts";
-import { loadTaskDescription } from "../../../config/taskDescription.ts";
 import { type ExecutionPage, startViewServer } from "./view.ts";
 
 const STORE = () => `${scenario("0203")}/.thunderjar/.data`;
@@ -17,12 +15,7 @@ const servers: ReturnType<typeof startViewServer>[] = [];
 
 /** A viewer of `dataDir`'s store on a free port, stopped after the test. */
 function serve(dataDir = STORE()) {
-  const server = startViewServer(
-    sqliteStore(storeFileIn(dataDir)),
-    0,
-    (task) => loadMeasurements(`${scenario("0203")}/.thunderjar`, task),
-    (task) => loadTaskDescription(`${scenario("0203")}/.thunderjar`, task),
-  );
+  const server = startViewServer(sqliteStore(storeFileIn(dataDir)), 0);
   servers.push(server);
   return (path: string) => fetch(new URL(path, server.url));
 }
@@ -42,7 +35,7 @@ describe("0203 recorded executions", () => {
     expect(html).toMatch(/<script type="module"[^>]* src="[^"]+\.js"/);
   });
 
-  test("/api/tasks/:task: the task's description, from the project's config", async () => {
+  test("/api/tasks/:task: the task's description, as the store has it from its last scoring", async () => {
     expect(await (await serve()("/api/tasks/is-prime")).json()).toEqual({ task: "is-prime", description: "Write an `isPrime` function, with tests." });
   });
 
@@ -171,10 +164,10 @@ describe("through the CLI", () => {
     }
   });
 
-  test("outside a project it's an error, as show is: it needs the measurements to aggregate by", async () => {
+  test("outside a project, without --data-dir, it's an error: there's no config to find the store by", async () => {
     // Outside the repo, whose own .thunderjar/ would otherwise be found above it.
     await using copy = await copyScenarioProject("0101", { outsideRepo: true });
-    const { stdout, stderr, exitCode } = await thunderjar(copy.dir, ["view", "--port", "0", "--data-dir", STORE()]);
+    const { stdout, stderr, exitCode } = await thunderjar(copy.dir, ["view", "--port", "0"]);
 
     expect(stdout).toBe("");
     expect(stderr).toBe("Error: No .thunderjar/ folder in <PROJECT> or any folder above it. Run `thunderjar init` first.\n");

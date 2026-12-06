@@ -20,7 +20,7 @@ import type { Measurement } from "../config/measurements.ts";
 import { type DockerRuntime, localRuntime } from "../docker/docker.ts";
 import type { ContainerRunRecord, RecordedMeasure } from "../store/runDataStore.ts";
 import { containerName } from "./images.ts";
-import { measureContainerRun } from "./measure.ts";
+import { measureContainerRun, withCollectorsVersion } from "./measure.ts";
 import { type Collectors, openMeasurementContext, type Recorded, recordedContext } from "./measurementContext.ts";
 
 /**
@@ -41,7 +41,9 @@ function recordedOf({ harnessResult, reply, turns }: ContainerRunRecord): Record
  * postrun image, named after its container run's container, under `imagePrefix`. Its secret
  * variables are passed in by name, from Thunderjar's own environment, as for `run`. Throws a
  * DockerContainerError if a container can't be started, e.g. its postrun image is gone.
- * `collectors` are its harness's `collectSkillsInvoked` and `collectToolCalls`, as it is on disk now, if it has them.
+ * `collectors` are its harness's `collectSkillsInvoked` and `collectToolCalls`, as it is on disk now, if it has them,
+ * and their `collectorsVersion`, stamped on every measure of the new pass. Every measurement is
+ * taken again: nothing is carried forward from the run's earlier passes.
  */
 export async function remeasureContainerRun(
   record: ContainerRunRecord,
@@ -54,9 +56,10 @@ export async function remeasureContainerRun(
   const recorded = { ...recordedOf(record), ...collectors };
   const secretEnv = [...new Set([...(record.harnessEnv ?? []), ...(record.secretEnv ?? [])])];
   let opened = 0;
-  return measureContainerRun(measurements, async (usesContainer) =>
+  const measures = await measureContainerRun(measurements, async (usesContainer) =>
     usesContainer ? openMeasurementContext(record.postrunImage, `${container}-remeasure-${++opened}`, recorded, runtime, secretEnv) : recordedContext(recorded),
   );
+  return withCollectorsVersion(measures, collectors.collectorsVersion);
 }
 
 /** Why `record` can't be remeasured, or undefined if it can. */

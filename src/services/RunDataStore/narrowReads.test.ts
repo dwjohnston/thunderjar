@@ -101,6 +101,18 @@ for (const [name, create] of stores) {
       expect(page.items[1]?.totals).toMatchObject({ runs: 0 });
     });
 
+    test("executionsPage takes a finished execution's totals from its saved summary, not its runs", async () => {
+      const store = await create();
+      await store.recordExecution(execution("01A"));
+      await store.recordContainerRun(run("01A", 1, 0.5));
+      const saved = { runs: 7, clean: 7, withTokens: 0, withCost: 0 };
+      await store.recordSummary("01A", { summary: {} as never, totals: saved });
+
+      const page = await store.executionsPage({ offset: 0, limit: 10 });
+
+      expect(page.items[0]?.totals).toEqual(saved);
+    });
+
     test("executionsPage of every task", async () => {
       const store = await create();
       await store.recordExecution(execution("01A"));

@@ -166,6 +166,18 @@ Each run's scores are stored under hashes, so an edit decides what has to happen
 - `run` scores only its own runs, and `remeasure` the runs it measured again. Nothing rescores on its own.
 - Runs compare when their complete metrics hashes, of every metric of the task, are equal.
 
+- `remeasure` takes a new pass of every measurement of the task, in a container, even those unchanged. Nothing is carried forward from earlier passes, and the latest pass is what's shown.
+- A run whose postrun image was purged can't be remeasured. It keeps comparing while its scores' hash matches, and is outdated for good once a measurement changes.
+
+### What `show` and `view` show
+
+Metrics are read from the store, never from the project's code, so editing a measurement changes nothing shown until runs are rescored or remeasured.
+
+- A task's runs are grouped by complete metrics hash. The group of the latest execution is shown by default. Pick another with `show --metrics-hash <prefix>`, or the picker above the table in `view`.
+- A run outside the group shown is outdated: its metric cells are blank, its costs and timings still shown.
+- A purged run follows the same rule, and has a `purged` badge.
+- A run measured with older collectors than its harness's `collectorsVersion` gets an asterisk. Remeasure it to read the latest.
+
 ✅ **Do** run `thunderjar rescore <task>` after editing only metrics.
 
 **Why:** past runs keep the scores they had until they're rescored, so they no longer compare with new runs.

@@ -13,6 +13,13 @@ const recordable = (result: MeasurementResult<unknown>): RecordedOutcome =>
   result.outcome === "erroredWhileMeasuring" ? { outcome: "erroredWhileMeasuring", error: { message: message(result.error) } } : result;
 
 /**
+ * `measures`, a pass, each stamped with `collectorsVersion`, the version of the harness's
+ * collectors it could read; as they were if the harness declares none.
+ */
+export const withCollectorsVersion = (measures: Record<string, RecordedMeasure>, collectorsVersion: number | undefined): Record<string, RecordedMeasure> =>
+  collectorsVersion === undefined ? measures : Object.fromEntries(Object.entries(measures).map(([name, measure]) => [name, { ...measure, collectorsVersion }]));
+
+/**
  * Takes each measurement, and returns each measure, dated when it's taken, in the order of
  * `measurements`. Those whose instrument needs a measurement container share one, from
  * `open(true)`, opened for the first and closed after the last, and are taken one after another,

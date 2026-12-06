@@ -53,7 +53,8 @@ describe.skipIf(!Bun.env.THUNDERJAR_DOCKER_TESTS)("remeasure, against real Docke
       `${copy.dir}/${MEASUREMENTS}/tsIgnoreCount.ts`,
       `import { declareMeasurement } from "thunderjar";\n\nexport default declareMeasurement({\n  instrument: "grep",\n  config: { glob: "**/*.ts", pattern: "isPrime" },\n  metrics: { count: { stat: "mean" } },\n});\n`,
     );
-    expect(await metric()).toStartWith("stale");
+    // show reads metrics from the store, not project code: the stored pass stands until remeasure.
+    expect(await metric()).toBe("1");
 
     const { stdout, stderr, exitCode } = await thunderjar(copy.dir, ["remeasure", id, "--image-prefix", PREFIX], options);
     expect({ stdout, stderr, exitCode }).toEqual({ stdout: "remeasured 2 runs\n", stderr: "", exitCode: 0 });

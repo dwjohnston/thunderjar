@@ -325,6 +325,49 @@ describe.skipIf(!POSTGRES_URL)("postgresStore", () => {
     }
   });
 
+  test("a role granted only the viewer schema reads each task's description, metric groups, their metrics, and runs' current metric values", async () => {
+    const schema = `tj_test_${crypto.randomUUID().replaceAll("-", "")}`;
+    schemas.push(schema);
+    await setupPostgres(POSTGRES_URL!, schema);
+    const store = postgresStore(POSTGRES_URL!, "test db", { schema });
+    const id = "01kfa1bgz0aaaaaaaaaaaaaaaa";
+    const measured = { ...containerRun(id, 1, 1), result: { tests: { instrument: "shell", contentHash: "m", measuredAt: "2026-11-01T02:02:00.000Z", outcome: { outcome: "measured" as const, data: 0 }, collectorsVersion: 3 } } };
+    await store.recordExecution(execution(id));
+    await store.recordContainerRun(measured);
+    await store.recordScores({
+      task: "is-prime",
+      description: "Write isPrime.",
+      measurements: [{ task: "is-prime", measurement: "tests", measurementHash: "m", instrument: "shell", config: {} }],
+      metrics: [{ task: "is-prime", measurement: "tests", metric: "passes", metricHash: "p", measurementHash: "m", stat: "rate", scoreSource: "<default score>" }],
+      runs: [{ containerRunId: `${id}-h11111111-i00`, pass: 1, metricsHash: "h", scoredAt: "2026-12-01T00:00:00.000Z", values: [{ measurement: "tests", metric: "passes", metricHash: "p", outcome: "scored", value: 1 }] }],
+    });
+
+    const admin = new SQL(POSTGRES_URL!);
+    const reader = `${schema}_reader`;
+    try {
+      await admin.unsafe(`CREATE ROLE ${reader}`);
+      await admin.unsafe(`GRANT USAGE ON SCHEMA ${schema}_viewer TO ${reader}`);
+      await admin.unsafe(`GRANT SELECT ON ALL TABLES IN SCHEMA ${schema}_viewer TO ${reader}`);
+      const asReader = (query: string) =>
+        admin.begin(async (tx) => {
+          await tx.unsafe(`SET LOCAL ROLE ${reader}`);
+          return [...(await tx.unsafe(query))];
+        });
+
+      expect(await asReader(`SELECT * FROM ${schema}_viewer.tasks`)).toEqual([{ task: "is-prime", description: "Write isPrime." }]);
+      expect(await asReader(`SELECT * FROM ${schema}_viewer.harnesses`)).toEqual([{ harness: "fake-harness-alpha", collectors_version: 3 }]);
+      expect(await asReader(`SELECT * FROM ${schema}_viewer.metric_groups`)).toEqual([{ task: "is-prime", metrics_hash: "h", latest_execution_id: id, runs: 1 }]);
+      expect(await asReader(`SELECT metrics_hash, measurement, metric, metric_hash, stat FROM ${schema}_viewer.group_metrics`)).toEqual([
+        { metrics_hash: "h", measurement: "tests", metric: "passes", metric_hash: "p", stat: "rate" },
+      ]);
+      expect(await asReader(`SELECT execution_id, metric, value FROM ${schema}_viewer.metric_values`)).toEqual([{ execution_id: id, metric: "passes", value: 1 }]);
+    } finally {
+      await admin.unsafe(`DROP SCHEMA IF EXISTS ${schema}, ${schema}_viewer CASCADE`);
+      await admin.unsafe(`DROP ROLE IF EXISTS ${reader}`);
+      await admin.close();
+    }
+  });
+
   test("setupPostgres creates the tables in a schema that exists, as a role that owns it but may not create schemas", async () => {
     const schema = `tj_test_${crypto.randomUUID().replaceAll("-", "")}`;
     schemas.push(schema);

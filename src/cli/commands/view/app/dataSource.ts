@@ -13,6 +13,9 @@ import {
   type TurnRow,
 } from "../../../../services/RunDataStore/relational/rows.ts";
 import * as T from "../../../../services/RunDataStore/relational/tables.ts";
+import { shownGroup, sortedGroups, sortedMetrics } from "../../../../services/RunDataStore/comparison.ts";
+import type { MetricDefinition, MetricValue, RunScores, TaskComparison } from "../../../../services/RunDataStore/RunDataStore.ts";
+import { summariseExecution } from "../../../../execution/executionSummary.ts";
 import type { RunTotals } from "../../../format.ts";
 import { countTasks } from "./tasks.ts";
 import type { ExecutionPage, ExecutionsQuery, ExecutionSummary, Page, TaskCount, TaskInfo } from "../view.ts";
@@ -22,9 +25,12 @@ export interface ViewDataSource {
   listExecutions(query: ExecutionsQuery): Promise<Page<ExecutionSummary>>;
   /** Each task and how many executions ran it, most first. */
   listTasks(): Promise<TaskCount[]>;
-  /** One execution and its container runs. Rejects with a readable message if there's none. */
-  getExecution(id: string): Promise<ExecutionPage>;
-  /** A task, from the project's config. Without the config, e.g. from Supabase, it has no description. */
+  /**
+   * One execution and its container runs, its metrics of the group of the task's runs `metricsHash`
+   * names, or else the newest. Rejects with a readable message if there's none.
+   */
+  getExecution(id: string, metricsHash?: string): Promise<ExecutionPage>;
+  /** A task, and its description as the store has it. */
   getTask(task: string): Promise<TaskInfo>;
 }
 
@@ -44,7 +50,8 @@ export function apiDataSource(base = ""): ViewDataSource {
       return getJson(`${base}/api/executions?${params}`);
     },
     listTasks: () => getJson(`${base}/api/tasks`),
-    getExecution: (id) => getJson(`${base}/api/executions/${encodeURIComponent(id)}`),
+    getExecution: (id, metricsHash) =>
+      getJson(`${base}/api/executions/${encodeURIComponent(id)}${metricsHash === undefined ? "" : `?metricsHash=${encodeURIComponent(metricsHash)}`}`),
     getTask: (task) => getJson(`${base}/api/tasks/${encodeURIComponent(task)}`),
   };
 }
@@ -64,8 +71,9 @@ const selectOf = (table: T.Table) =>
 /**
  * Reads the read-only views in `schema` through the Supabase Data API at `url`, as the anon role.
  * The schema must be exposed, and granted to anon: see the tj-config skill. The views are the
- * relational tables' (migration 4), and an execution's container runs are put together from their
- * rows as the store does.
+ * relational tables' (migrations 4 and 5), and an execution's container runs are put together from
+ * their rows as the store does. Its summary is worked out here, from the store's metric values and
+ * definitions, as `thunderjar view` does: no project code.
  */
 export function supabaseDataSource({ url, anonKey, schema }: SupabaseConfig): ViewDataSource {
   /** The rows, and with `count`, how many match in all, from the Content-Range header, e.g. `0-24/310`. */
@@ -79,6 +87,46 @@ export function supabaseDataSource({ url, anonKey, schema }: SupabaseConfig): Vi
     return { rows: body as R[], ...(Number.isFinite(total) && { total }) };
   };
   const rows = async <R>(view: string, query: string): Promise<R[]> => (await counted<R>(view, query)).rows;
+  /** How `task`'s runs compare, as the store's comparisonOf gives it, from the views. */
+  const comparisonOf = async (task: string, metricsHash?: string): Promise<TaskComparison> => {
+    const of = `task=eq.${encodeURIComponent(task)}`;
+    const [tasks, harnesses, groups] = await Promise.all([
+      rows<{ description: string | null }>("tasks", `select=description&${of}`),
+      rows<{ harness: string; collectors_version: number | null }>("harnesses", "select=harness,collectors_version"),
+      rows<{ metrics_hash: string; latest_execution_id: string; runs: number }>("metric_groups", `select=metrics_hash,latest_execution_id,runs&${of}`),
+    ]);
+    const sorted = sortedGroups(groups.map((g) => ({ metricsHash: g.metrics_hash, latestExecutionId: g.latest_execution_id, runs: Number(g.runs) })));
+    const shown = shownGroup(sorted, metricsHash);
+    const metrics =
+      shown === undefined
+        ? []
+        : (
+            await rows<{ task: string; measurement: string; metric: string; metric_hash: string; measurement_hash: string; stat: string; better: string | null; score_source: string | null }>(
+              "group_metrics",
+              `select=task,measurement,metric,metric_hash,measurement_hash,stat,better,score_source&${of}&metrics_hash=eq.${encodeURIComponent(shown)}`,
+            )
+          ).map(
+            (m): MetricDefinition => ({
+              task: m.task,
+              measurement: m.measurement,
+              metric: m.metric,
+              metricHash: m.metric_hash,
+              measurementHash: m.measurement_hash,
+              stat: m.stat,
+              ...(m.better === null ? {} : { better: m.better as "higher" | "lower" }),
+              scoreSource: m.score_source ?? "",
+            }),
+          );
+    const description = tasks[0]?.description;
+    return {
+      task,
+      ...(description === null || description === undefined ? {} : { description }),
+      groups: sorted,
+      ...(shown === undefined ? {} : { shown }),
+      metrics: sortedMetrics(metrics),
+      collectorsVersions: Object.fromEntries(harnesses.flatMap((h) => (h.collectors_version === null ? [] : [[h.harness, Number(h.collectors_version)]]))),
+    };
+  };
   /** Every row of `table`'s view of execution `id`, decoded, read a page at a time. */
   const rowsOf = async <R>(table: T.Table, view: string, id: string, order: string): Promise<R[]> => {
     const all: T.Row[] = [];
@@ -107,24 +155,64 @@ export function supabaseDataSource({ url, anonKey, schema }: SupabaseConfig): Vi
       // Only each execution's task, so this stays small.
       return countTasks(await rows<{ task: string }>("executions", "select=task"));
     },
-    async getExecution(id) {
+    async getExecution(id, metricsHash) {
       const eq = `execution_id=eq.${encodeURIComponent(id)}`;
-      const [summaries, runs, permutations, parameters, turns, tokenCosts, measures] = await Promise.all([
-        rows<{ summary: ExecutionPage["summary"] }>("execution_summaries", `select=summary&${eq}`),
+      const [executions, runs, permutations, parameters, turns, tokenCosts, measures, values] = await Promise.all([
+        rows<T.Row>("executions", `select=${selectOf(T.executions)}&${eq}`),
         rowsOf<ContainerRunRow>(T.containerRuns, "container_runs", id, "permutation,iteration"),
         rowsOf<PermutationRow>(T.permutations, "permutations", id, "permutation"),
         rowsOf<ParameterRow>(T.permutationParameters, "permutation_parameters", id, "permutation,axis"),
         rowsOf<TurnRow>(T.turns, "turns", id, "container_run_id,turn"),
         rowsOf<TokenCostRow>(T.tokenCosts, "token_costs", id, "container_run_id,model"),
         rowsOf<MeasureRow>(T.measures, "measures", id, "container_run_id,pass,measurement"),
+        rowsOf<MetricValueRow>(T.metricValues, "metric_values", id, "container_run_id,measurement,metric"),
       ]);
-      const [saved] = summaries;
-      if (saved === undefined) throw new Error(`No summary saved for execution ${id}: it's still running, or ran before summaries were saved. Run \`thunderjar remeasure ${id}\` to save one.`);
-      return { summary: saved.summary, containerRuns: containerRunsFromTables({ runs, permutations, parameters, turns, tokenCosts, measures }) };
+      const [row] = executions;
+      if (row === undefined) throw new Error(`No execution ${id} recorded.`);
+      const execution = executionFromRow(T.decode(T.executions, row) as ExecutionRow);
+      const containerRuns = containerRunsFromTables({ runs, permutations, parameters, turns, tokenCosts, measures });
+      const comparison = await comparisonOf(execution.task, metricsHash);
+      return { summary: summariseExecution(execution, containerRuns, { comparison, scores: scoresOf(runs, values) }), containerRuns };
     },
-    // Supabase has only the run data, not the project's config.
-    getTask: async (task) => ({ task }),
+    async getTask(task) {
+      const [found] = await rows<{ description: string | null }>("tasks", `select=description&task=eq.${encodeURIComponent(task)}`);
+      const description = found?.description ?? undefined;
+      return { task, ...(description === undefined ? {} : { description }) };
+    },
   };
+}
+
+type MetricValueRow = { container_run_id: string; measurement: string; metric: string; metric_hash: string; scored_at: string; outcome: MetricValue["outcome"]; value: number | null; message: string | null; pass: number };
+
+/**
+ * Each run's current scores, from its row and the metric values of its current pass: those last
+ * scored, as the store's scoresOf gives them. A run never scored is left out.
+ */
+export function scoresOf(runs: ContainerRunRow[], values: MetricValueRow[]): RunScores[] {
+  return runs.flatMap((run) => {
+    if (run.metrics_hash === null || run.measured_pass === null) return [];
+    const ofRun = values.filter((v) => v.container_run_id === run.container_run_id && v.pass === run.measured_pass);
+    const scoredAt = ofRun.map((v) => v.scored_at).reduce<string | undefined>((a, b) => (a === undefined || b > a ? b : a), undefined);
+    if (scoredAt === undefined) return [];
+    return [
+      {
+        containerRunId: run.container_run_id,
+        pass: run.measured_pass,
+        metricsHash: run.metrics_hash,
+        scoredAt,
+        values: ofRun
+          .filter((v) => v.scored_at === scoredAt)
+          .map((v) => ({
+            measurement: v.measurement,
+            metric: v.metric,
+            metricHash: v.metric_hash,
+            outcome: v.outcome,
+            ...(v.value === null ? {} : { value: Number(v.value) }),
+            ...(v.message === null ? {} : { message: v.message }),
+          })),
+      },
+    ];
+  });
 }
 
 /** How the page should read its data, as its server's `view-config.json` says. */
@@ -150,7 +238,7 @@ export function cachedDataSource(source: ViewDataSource, ttlMs = 30_000, now = (
   const self: CachedDataSource = {
     listExecutions: (query) => cached(`executions:${JSON.stringify([query.offset, query.limit, query.task])}`, () => source.listExecutions(query)),
     listTasks: () => cached("tasks", () => source.listTasks()),
-    getExecution: (id) => cached(`execution:${id}`, () => source.getExecution(id)),
+    getExecution: (id, metricsHash) => cached(`execution:${id}:${metricsHash ?? ""}`, () => source.getExecution(id, metricsHash)),
     getTask: (task) => cached(`task:${task}`, () => source.getTask(task)),
     prefetch: (load) => void load(self).catch(() => {}),
   };
