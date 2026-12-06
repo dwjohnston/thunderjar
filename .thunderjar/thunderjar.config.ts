@@ -1,9 +1,20 @@
-import { declareConfig, postgresStore } from "thunderjar";
+import { declareConfig, postgresStore, sqliteStore } from "thunderjar";
 
-// Images go to ghcr and run data to Supabase, wherever containers run. Set THUNDERJAR_REMOTE=1 to
-// build and run them on Fly.io: the `/slow-tests` PR comment does that in CI. Without it, they build
-// and run on the local Docker daemon.
-const remote = Bun.env.THUNDERJAR_REMOTE === "1";
+// THUNDERJAR_REMOTE picks one of three modes:
+//
+// | Value    | Containers build and run on | Images | Run data          |
+// | -------- | --------------------------- | ------ | ----------------- |
+// | unset    | the local Docker daemon     | local  | local SQLite file |
+// | `stores` | the local Docker daemon     | ghcr   | Supabase          |
+// | `1`      | Fly.io                      | ghcr   | Supabase          |
+//
+// The `/slow-tests` PR comment sets `1` in CI.
+const mode = Bun.env.THUNDERJAR_REMOTE || "";
+if (!["", "stores", "1"].includes(mode)) {
+  throw new Error(`THUNDERJAR_REMOTE must be unset, 'stores' or '1', got '${mode}'`);
+}
+const remoteRuntime = mode === "1";
+const remoteStores = mode !== "";
 // How many containers run at once on the Fly machine: its CPUs, FLYIO_INSTANCE_SIZE (which the Fly
 // client sizes it to), times CONCURRENCY_RATIO. Set both in .env.
 const positive = (name: string, fallback: number): number => {
@@ -14,12 +25,21 @@ const positive = (name: string, fallback: number): number => {
 const remoteConcurrency = Math.max(1, Math.round(positive("FLYIO_INSTANCE_SIZE", 16) * positive("CONCURRENCY_RATIO", 2)));
 
 export default declareConfig({
-  // Prerun and postrun images are pushed here, from whichever daemon built them.
-  // Needs `docker login ghcr.io` with a token that can write packages.
-  imageStore: { repository: Bun.env.THUNDERJAR_IMAGE_REPOSITORY || "ghcr.io/dwjohnston/thunderjar-images" },
-  // Supabase Postgres. Use its pooler URL: the direct one is IPv6 only, and GitHub's runners aren't.
-  runDataStore: postgresStore({ urlEnv: "THUNDERJAR_DB_URL" }),
-  ...(remote
+  ...(remoteStores
+    ? {
+      // Prerun and postrun images are pushed here, from whichever daemon built them.
+      // Needs `docker login ghcr.io` with a token that can write packages.
+      imageStore: { repository: Bun.env.THUNDERJAR_IMAGE_REPOSITORY || "ghcr.io/dwjohnston/thunderjar-images" },
+      // Supabase Postgres. Use its pooler URL: the direct one is IPv6 only, and GitHub's runners aren't.
+      runDataStore: postgresStore({ urlEnv: "THUNDERJAR_DB_URL" }),
+    }
+    : {
+      // Images stay in the local Docker daemon.
+      imageStore: null,
+      // Runs are recorded in a local file.
+      runDataStore: sqliteStore({ path: "./.thunderjar/.data/runs.sqlite" }),
+    }),
+  ...(remoteRuntime
     ? {
       // Containers run on a Docker daemon on the Fly machine in FLY_APP. Every docker command goes
       // through the Fly client, which creates and starts the machine when needed, and stops it when

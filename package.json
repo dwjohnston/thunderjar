@@ -48,6 +48,7 @@
     "fixture": "bun scripts/fixture.ts",
     "ci-metrics:grafana": "bun scripts/ci-metrics/grafana-start.ts",
     "dogfood:local": "bun src/cli/index.ts run compare-models",
+    "dogfood:stores": "THUNDERJAR_REMOTE=stores bun src/cli/index.ts run compare-models",
     "dogfood:remote": "THUNDERJAR_REMOTE=1 bun src/cli/index.ts run compare-models",
     "docs:data": "bun scripts/docs-data.ts",
     "docs:data:watch": "bun scripts/docs-data-watch.ts",

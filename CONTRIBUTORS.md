@@ -64,7 +64,23 @@ bun run dogfood:local
 
 ### Remote runs
 
-With `THUNDERJAR_REMOTE=1`, `.thunderjar/thunderjar.config.ts` runs containers on a Docker daemon on Fly.io, pushes images to ghcr, and records runs in Supabase Postgres:
+`THUNDERJAR_REMOTE` picks where `.thunderjar/thunderjar.config.ts` runs containers and keeps their results:
+
+| `THUNDERJAR_REMOTE` | Containers build and run on | Images | Run data          | Script           |
+| ------------------- | --------------------------- | ------ | ----------------- | ---------------- |
+| unset               | the local Docker daemon     | local  | local SQLite file | `dogfood:local`  |
+| `stores`            | the local Docker daemon     | ghcr   | Supabase Postgres | `dogfood:stores` |
+| `1`                 | a Docker daemon on Fly.io   | ghcr   | Supabase Postgres | `dogfood:remote` |
+
+Bun reads `.env`, so a `THUNDERJAR_REMOTE` line there applies to every command. `.env.template` has `1`.
+
+`stores` needs `docker login ghcr.io`, `THUNDERJAR_DB_URL` and `ANTHROPIC_API_KEY`.
+
+```sh
+bun run dogfood:stores
+```
+
+`1` runs everything on Fly.io:
 
 ```sh
 bun run dogfood:remote
