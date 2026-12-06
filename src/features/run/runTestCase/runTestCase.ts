@@ -27,13 +27,13 @@ export async function runTestCase(config: TestCaseConfig, deps: Dependencies, mo
   deps.tracer.annotate(deps.tracer.root, { "thunderjar.execution_id": manifest.executionId, "thunderjar.runs": manifest.runs.length, "thunderjar.mode": mode });
   deps.state.update(updateRun((run) => ({ ...run, manifest, ...(mode !== "full" && { mode }) })));
   if (mode === "dry-run") return; // the displayer shows it
-  await runHook("beforeExecution", manifest, config);
+  await runHook(deps, "beforeExecution", manifest, config);
   try {
     await ensureImages(manifest, config, deps);
     if (mode === "build-only") return;
     return await runManifest(manifest, config, deps);
   } finally {
-    await runHook("afterExecution", manifest, config).catch((error: unknown) => {
+    await runHook(deps, "afterExecution", manifest, config).catch((error: unknown) => {
       const why = `The runtime's afterExecution failed: ${error instanceof Error ? error.message : String(error)}`;
       deps.state.update(updateRun((run) => ({ ...addNote(run, why), error: run.error ?? why })));
     });

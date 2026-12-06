@@ -35,7 +35,7 @@ const log = moduleLogger("runNext");
 export async function ensureImages(
   manifest: Manifest,
   config: TestCaseConfig,
-  deps: Pick<Dependencies, "hostDocker" | "runtimeDocker" | "state" | "clock" | "tracer" | "interrupts">,
+  deps: Pick<Dependencies, "hostDocker" | "runtimeDocker" | "state" | "clock" | "tracer" | "interrupts" | "fs" | "process" | "env" | "random">,
 ): Promise<void> {
   const { hostDocker, runtimeDocker, state } = deps;
   const { forceQuit } = deps.interrupts;
@@ -62,7 +62,7 @@ export async function ensureImages(
       set(image, "building");
       const permutation = dockerfileOf.get(image.imageHash);
       if (permutation === undefined) throw new Error(`No Dockerfile for ${prerunImage}: the manifest isn't this config's.`);
-      await timed(deps, "build", () => buildPrerunImage(config.root, { permutation, image: prerunImage }, {}, config.build, runtimeDocker), prerunImage);
+      await timed(deps, "build", () => buildPrerunImage(deps, config.root, { permutation, image: prerunImage }, {}, config.build), prerunImage);
     };
     try {
       if (reference === undefined) {

@@ -10,6 +10,7 @@
  */
 
 // Level 1: from the command line to a resolved test case, a mode and an output format.
+import { instruments } from "../../../instruments/instruments.ts";
 import { ConfigError } from "../../../domain/config/problems.ts";
 import { findThunderjarRoot } from "../../../domain/config/projectFiles.ts";
 import { loadMeasurements } from "../../../domain/config/measurements.ts";
@@ -67,7 +68,7 @@ export async function runCommand(testCaseName: string, options: RunOptions, deps
       deps.stderr.write(`Couldn't remove its containers: ${message(error)}\n`);
     }
     // Level 2 runs it as it ends, but nothing waits for that now. It runs once.
-    await runHook("afterExecution", manifest, config).catch((error: unknown) => deps.stderr.write(`The runtime's afterExecution failed: ${message(error)}\n`));
+    await runHook(deps, "afterExecution", manifest, config).catch((error: unknown) => deps.stderr.write(`The runtime's afterExecution failed: ${message(error)}\n`));
     interrupted.resolve(interruptedExitCode(interrupts));
   };
   const forceQuitting = () => void onForceQuit();
@@ -141,12 +142,12 @@ export async function resolveTestCase(testCaseName: string, given: Given, deps: 
     deps.stderr.write(`Warning: ${deprecation}\n`);
     deps.state.update(updateRun((run) => addNote(run, deprecation)));
   }
-  const testCase = await loadTestCase(deps, root, testCaseName, given.overrides);
+  const testCase = await loadTestCase(deps, instruments, root, testCaseName, given.overrides);
   await checkRequiredEnv(deps, root, testCase, env.variables);
   const imagePrefix = given.imagePrefix ?? DEFAULT_IMAGE_PREFIX;
   // The execution ID only names post-run images, which `plan` names itself.
   const { permutations } = await planExecution(deps, root, testCase, "unplanned", imagePrefix);
-  const measurements = await loadMeasurements(deps, root, testCase.task);
+  const measurements = await loadMeasurements(deps, instruments, root, testCase.task);
   const taskDescription = await loadTaskDescription(deps, root, testCase.task);
   const { runtime } = project;
   return {

@@ -18,7 +18,7 @@
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import { $ } from "bun";
-import { sqliteStore } from "../../../services/RunDataStore/RunDataStore.ts";
+import { sqliteStore } from "../../../testing/sqliteStore.ts";
 import { copyScenarioProject, type ProjectCopy, TMP_DIR, thunderjar } from "../../../testing/cli.ts";
 import { type FakeDocker, fakeDocker } from "../../../testing/fakeDocker.ts";
 import { fakeRegistry } from "../../../testing/fakeRegistry.ts";

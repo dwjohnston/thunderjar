@@ -12,7 +12,7 @@
 // `thunderjar rescore`, through the CLI, on a copy of 0203's project, whose own run data store it
 // writes. It needs no Docker: it reads stored measures only.
 import { afterEach, describe, expect, test } from "bun:test";
-import { sqliteStore } from "../../../services/RunDataStore/RunDataStore.ts";
+import { sqliteStore } from "../../../testing/sqliteStore.ts";
 import { copyScenarioProject, type ProjectCopy, thunderjar } from "../../../testing/cli.ts";
 
 /** Two-harnesses: 2 container runs, 1-1 and 2-1. */

@@ -7,14 +7,14 @@
 //   Dockerfile
 //   parameters/<role>/     each folder parameter's files/ folder, at its ctx.dir: see PARAMETER_DIRS.
 //                          Its index.ts, and anything else beside files/, is never copied.
-import type { DockerService } from "../../../services/Docker/Docker.ts";
-import { $ } from "bun";
 import type { BuildOptions } from "../../../domain/declarations.ts";
 import { FILES, PARAMETERS } from "../../../domain/config/projectLayout.ts";
 import { type HashedPermutation, parsePair } from "../../../domain/config/permutations.ts";
-import { buildImage, type DockerRuntime, imagesIn, isRuntime, localRuntime } from "../../../services/Docker/dockerCli.ts";
-import { prerunImage, prerunRepository } from "../../../domain/images.ts";
 import { type FolderRole, PARAMETER_DIRS } from "../../../domain/prerunDockerfile.ts";
+import type { Services } from "../../../services/Services.ts";
+
+/** What building a prerun image takes: the runtime's Docker, and what assembles its build context. */
+export type PrerunBuildDeps = Pick<Services, "runtimeDocker" | "fs" | "process" | "env" | "random">;
 
 /** Where each folder parameter of `permutation` is, relative to `.thunderjar/`. */
 const parameterFolders = (permutation: HashedPermutation): Record<FolderRole, string> => ({
@@ -25,24 +25,25 @@ const parameterFolders = (permutation: HashedPermutation): Record<FolderRole, st
 });
 
 /** A fresh, empty folder under the system's temporary folder. */
-async function temporaryFolder(): Promise<string> {
-  const dir = `${Bun.env.TMPDIR || "/tmp"}/thunderjar-build-${crypto.randomUUID()}`;
-  await $`mkdir -p ${dir}`.quiet();
+async function temporaryFolder({ fs, env, random }: PrerunBuildDeps): Promise<string> {
+  const dir = `${env.variables.TMPDIR || "/tmp"}/thunderjar-build-${random.uuid()}`;
+  await fs.mkdir(dir);
   return dir;
 }
 
 /**
  * Copies the `files/` folder of each folder parameter of `permutation`, under `root`, into
- * `contextDir`, following symlinks. A parameter without one copies nothing.
+ * `contextDir`, following symlinks, with `cp`, which keeps each file's mode. A parameter without
+ * one copies nothing.
  */
-async function copyParameters(root: string, permutation: HashedPermutation, contextDir: string): Promise<void> {
+async function copyParameters({ fs, process }: PrerunBuildDeps, root: string, permutation: HashedPermutation, contextDir: string): Promise<void> {
   const folders = parameterFolders(permutation);
   for (const role of Object.keys(PARAMETER_DIRS) as FolderRole[]) {
-    const files = `${folders[role]}/${FILES}/`;
-    if ((await $`test -d ${root}/${files}`.quiet().nothrow()).exitCode !== 0) continue;
+    const files = `${root}/${folders[role]}/${FILES}`;
+    if (!(await fs.isDirectory(files))) continue;
     const dest = `${contextDir}/${PARAMETER_DIRS[role]}`;
-    await $`mkdir -p ${dest}`.quiet();
-    await $`cp -RL ${root}/${files}. ${dest}`.quiet();
+    await fs.mkdir(dest);
+    await process.runOrThrow(["cp", "-RL", `${files}/.`, dest]);
   }
 }
 
@@ -57,50 +58,26 @@ export type PrerunBuildHooks = {
 export type PrerunImage = { permutation: HashedPermutation; image: string };
 
 /**
- * The prerun image of each of `permutations`, once per image hash, in plan order, each with
- * whether it exists in `runtime`'s Docker daemon, the local one by default: where it's built.
- * Throws a DockerUnavailableError if Docker can't be asked.
- */
-export async function prerunImages(
-  permutations: HashedPermutation[],
-  imagePrefix?: string,
-  runtime: DockerRuntime = localRuntime(),
-): Promise<(PrerunImage & { exists: boolean })[]> {
-  const unique = [...new Map(permutations.map((permutation) => [permutation.imageHash, permutation])).values()];
-  const existing = await imagesIn(prerunRepository(imagePrefix), runtime);
-  return unique.map((permutation) => {
-    const image = prerunImage(permutation.imageHash, imagePrefix);
-    return { permutation, image, exists: existing.has(image) };
-  });
-}
-
-/** The prerun image of each of `permutations`, once per image hash, in plan order, none looked for in the local Docker daemon. */
-export function storedPrerunImages(permutations: HashedPermutation[], imagePrefix?: string): (PrerunImage & { exists: boolean })[] {
-  const unique = [...new Map(permutations.map((permutation) => [permutation.imageHash, permutation])).values()];
-  return unique.map((permutation) => ({ permutation, image: prerunImage(permutation.imageHash, imagePrefix), exists: false }));
-}
-
-/**
  * Builds `image` from `permutation`'s Dockerfile, of a test case under `root` (the `.thunderjar/`
- * folder), on `runtime`'s daemon, the local one by default, given `build`'s secrets and SSH agent,
- * calling `hooks`. Throws a ConfigError, or a DockerBuildError if the build fails.
+ * folder), on the runtime's daemon, given `build`'s secrets and SSH agent, calling `hooks`. Its
+ * build context is removed after, whether or not the build succeeds. Throws a DockerBuildError if
+ * the build fails.
  */
 export async function buildPrerunImage(
+  deps: PrerunBuildDeps,
   root: string,
   { permutation, image }: PrerunImage,
   hooks: PrerunBuildHooks = {},
   build: BuildOptions = {},
-  where: DockerRuntime | Pick<DockerService, "build"> = localRuntime(),
 ): Promise<void> {
   hooks.onBuilding?.(image);
-  const contextDir = await temporaryFolder();
+  const contextDir = await temporaryFolder(deps);
   try {
-    await copyParameters(root, permutation, contextDir);
-    await Bun.write(`${contextDir}/Dockerfile`, permutation.dockerfile);
-    if (isRuntime(where)) await buildImage(contextDir, image, build, where);
-    else await where.build(contextDir, image, build);
+    await copyParameters(deps, root, permutation, contextDir);
+    await deps.fs.write(`${contextDir}/Dockerfile`, permutation.dockerfile);
+    await deps.runtimeDocker.build(contextDir, image, build);
   } finally {
-    await $`rm -rf ${contextDir}`.quiet();
+    await deps.process.run(["rm", "-rf", contextDir]);
   }
   hooks.onBuilt?.(image);
 }

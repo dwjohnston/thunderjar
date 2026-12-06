@@ -20,7 +20,7 @@
 import { $ } from "bun";
 import { afterAll, describe, expect, test } from "bun:test";
 import { abbreviateHash } from "../../../domain/config/permutations.ts";
-import { sqliteStore } from "../../../services/RunDataStore/RunDataStore.ts";
+import { sqliteStore } from "../../../testing/sqliteStore.ts";
 import { copyScenarioProject, type ProjectCopy, thunderjar } from "../../../testing/cli.ts";
 
 const PREFIX = `tj-test-${crypto.randomUUID().slice(0, 8)}`;

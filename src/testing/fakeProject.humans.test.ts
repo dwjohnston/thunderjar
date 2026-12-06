@@ -12,6 +12,7 @@
 import { describe, expect, it } from "bun:test";
 import { loadTestCase } from "../domain/config/testCase.ts";
 import { declareTestCase } from "../export/declarations.ts";
+import { instruments } from "../instruments/instruments.ts";
 import { fakeProject, smallProject } from "./fakeProject.ts";
 
 describe(fakeProject, () => {
@@ -31,7 +32,7 @@ describe(fakeProject, () => {
       },
     });
 
-    const testCase = await loadTestCase(project, project.root, "three-times");
+    const testCase = await loadTestCase(project, instruments, project.root, "three-times");
 
     expect(testCase.iterations).toBe(3);
     expect(project.root).toBe("/project/.thunderjar");

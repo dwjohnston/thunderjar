@@ -19,6 +19,7 @@
 // test case's, of every past execution of it. Nothing is carried forward: the new pass becomes the
 // run's `result`, stamped with its harness's collectors version; earlier passes are kept beside it,
 // in `earlierResults`. Each run remeasured is then scored, at its new pass.
+import { instruments } from "../../../instruments/instruments.ts";
 import type { Services } from "../../services.ts";
 import { saveSummary } from "../../../domain/saveSummary.ts";
 import { scoreAndRecord } from "../../../domain/recordScores.ts";
@@ -93,7 +94,7 @@ async function remeasure(services: Out, cwd: string, target: string, { imagePref
   const collectors = new Map<string, Promise<Collectors>>();
   const collectorOf = (harness: string) => collectors.get(harness) ?? collectors.set(harness, collectorsOf(services, root, harness)).get(harness)!;
   for (const execution of executions) {
-    const measurements = await loadMeasurements(services, root, execution.task);
+    const measurements = await loadMeasurements(services, instruments, root, execution.task);
     const description = await loadTaskDescription(services, root, execution.task);
     const measured = [];
     for (const run of await store.containerRunsOf(execution.executionId)) {

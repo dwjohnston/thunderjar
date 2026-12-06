@@ -13,6 +13,7 @@
 // metrics as they are on disk now, and records the scores under their hashes, with no container.
 // For a metric changed alone, e.g. mean to median. A run whose measures aren't of the task's
 // measurements as they are now needs `remeasure`, and is left as it was. Nothing rescores on its own.
+import { instruments } from "../../../instruments/instruments.ts";
 import type { Services } from "../../services.ts";
 import { Command } from "commander";
 import { findThunderjarRoot } from "../../../domain/config/projectFiles.ts";
@@ -46,7 +47,7 @@ async function rescore(services: Out, cwd: string, task: string, { json = false 
     services.io.setExitCode(1);
     return;
   }
-  const measurements = await loadMeasurements(services, root, task);
+  const measurements = await loadMeasurements(services, instruments, root, task);
   const description = await loadTaskDescription(services, root, task);
   const runs = [];
   for (const execution of executions) runs.push(...(await store.containerRunsOf(execution.executionId)));

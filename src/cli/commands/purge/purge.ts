@@ -15,6 +15,7 @@
 // `thunderjar purge image`: deletes the images executions left, from the local Docker daemon and
 // the image store, and marks each postrun image purged on its container run's record. It says
 // what it would purge and asks first. `purge` is a group: `capture` (capture.ts) is its other command.
+import { instruments } from "../../../instruments/instruments.ts";
 import type { Services } from "../../services.ts";
 import { Command, Option } from "commander";
 import { findThunderjarRoot } from "../../../domain/config/projectFiles.ts";
@@ -163,7 +164,7 @@ async function purgeImage(services: Out, cwd: string, executionIds: string[], op
     let prerunTargets: PrerunTarget[] = [];
     if (preruns && selection.all) prerunTargets = await everyPrerun(imagePrefix, imageStore, places, registry);
     if (preruns && selection.testCase !== undefined) {
-      const permutations = await hashPermutations(services, root, await loadTestCase(services, root, selection.testCase));
+      const permutations = await hashPermutations(services, root, await loadTestCase(services, instruments, root, selection.testCase));
       prerunTargets = prerunTargetsOf(permutations.map(({ imageHash }) => imageHash), imagePrefix, imageStore, places);
     }
 
