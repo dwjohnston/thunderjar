@@ -9,7 +9,7 @@ import { type ExecutionSummary as Summary, summariseExecution } from "../../../e
 import { type ContainerRunRecord, type ExecutionRecord, type RunDataStore, RunDataStoreError } from "../../../store/runDataStore.ts";
 import { painter } from "../../colour.ts";
 import { reportingConfigErrors } from "../../configErrors.ts";
-import { type RunTotals, runTotals } from "../../format.ts";
+import type { RunTotals } from "../../format.ts";
 import { dataDirOption, openStore } from "../../dataDir.ts";
 import app from "./app/index.html";
 import { print } from "../../output.ts";
@@ -91,21 +91,13 @@ export function startViewServer(store: RunDataStore, port: number, measurementsO
       "/view-config.json": Response.json({ source: "api" } satisfies ViewConfig),
       "/api/executions": (req) =>
         json(async (): Promise<Page<ExecutionSummary>> => {
-          const { offset, limit, task } = executionsQuery(new URL(req.url));
-          const all = await store.listExecutions();
-          const matching = task === undefined ? all : all.filter((e) => e.task === task);
-          const items = await Promise.all(
-            matching
-              .slice(offset, offset + limit)
-              .map(async (e): Promise<ExecutionSummary> => ({ ...e, totals: runTotals(await store.containerRunsOf(e.executionId)) })),
-          );
-          return { items, total: matching.length };
+          return store.executionsPage(executionsQuery(new URL(req.url)));
         }),
       "/api/tasks": () => json(async () => countTasks(await store.listExecutions())),
       "/api/executions/:id": (req) =>
         json(async () => {
           const { id } = req.params;
-          const execution = (await store.listExecutions()).find((e) => e.executionId === id);
+          const execution = await store.getExecution(id);
           if (execution === undefined) return Response.json({ error: `No execution ${id} recorded.` }, { status: 404 });
           const containerRuns = await store.containerRunsOf(id);
           const page: ExecutionPage = { summary: summariseExecution(execution, containerRuns, await measurementsOf(execution.task)), containerRuns };

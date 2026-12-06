@@ -382,7 +382,7 @@ async function show(cwd: string, executionId: string, containerRun?: string, dat
   let execution: ExecutionRecord | undefined;
   let runs: ContainerRunRecord[];
   try {
-    execution = (await store.listExecutions()).find((record) => record.executionId === executionId);
+    execution = await store.getExecution(executionId);
     if (!execution) return fail(`No execution ${executionId} recorded. List them with \`thunderjar executions\`.`);
     runs = await store.containerRunsOf(executionId);
   } catch (error) {
