@@ -67,6 +67,10 @@ export class FakeDockerService implements DockerService {
   shellWorkdir = "/workspace";
   /** The variables each shell session was given by name, by its container's name. */
   readonly shellEnv = new Map<string, string[]>();
+  /** What `outputOf` and `attach` were asked to run, in order. */
+  readonly scriptsRun: { method: "outputOf" | "attach"; image: string; script: string; setEnv?: Record<string, string> }[] = [];
+  /** The folder each build was given as its context, by image. */
+  readonly buildContexts = new Map<string, string>();
   /** The containers of the shell sessions that were closed, in order. */
   readonly closedSessions: string[] = [];
 
@@ -119,7 +123,8 @@ export class FakeDockerService implements DockerService {
     if (error !== undefined) throw error;
   }
 
-  async build(_contextDir: string, image: string): Promise<void> {
+  async build(contextDir: string, image: string): Promise<void> {
+    this.buildContexts.set(image, contextDir);
     this.called("build", image);
     this.images.add(image);
   }
@@ -220,7 +225,8 @@ export class FakeDockerService implements DockerService {
     return this.files.get(name)?.[path];
   }
 
-  async outputOf(image: string, _script: string, _setEnv?: Record<string, string>): Promise<Uint8Array> {
+  async outputOf(image: string, script: string, setEnv: Record<string, string> = {}): Promise<Uint8Array> {
+    this.scriptsRun.push({ method: "outputOf", image, script, setEnv });
     this.called("outputOf", image);
     return this.answer("outputOf") ?? new Uint8Array();
   }
@@ -246,7 +252,8 @@ export class FakeDockerService implements DockerService {
     };
   }
 
-  async attach(image: string, _script: string): Promise<number> {
+  async attach(image: string, script: string): Promise<number> {
+    this.scriptsRun.push({ method: "attach", image, script });
     this.called("attach", image);
     return this.answer("attach") ?? 0;
   }

@@ -11,14 +11,15 @@
  *
  *
  */
-// commitContainer against real Docker: a committed container's image holds nothing of the
+// The real DockerService's `commit` against real Docker: a committed container's image holds nothing of the
 // environment it ran with, and its image's own values, however awkward to quote, come back byte for
 // byte. Skipped by `bun test`; run with `bun run test:docker`. Its image and containers are named
 // under a throwaway prefix, and removed afterwards.
 import { $ } from "bun";
 import { afterAll, describe, expect, test } from "bun:test";
-import { TMP_DIR } from "../../testing/cli.ts";
-import { commitContainer, runContainer } from "./dockerCli.ts";
+import { dockerOver, TEST_TMP } from "./testing/dockerOver.ts";
+
+const TMP_DIR = `${TEST_TMP}/thunderjar-docker-test`;
 
 const PREFIX = `tj-test-${crypto.randomUUID().slice(0, 8)}`;
 
@@ -27,7 +28,7 @@ const AWKWARD = `he said "hi" to $HOME and \${USER:-x}, 'quoted', a \\ backslash
 
 const envOf = async (image: string) => JSON.parse(await $`docker image inspect --format ${"{{json .Config.Env}}"} ${image}`.text()) as string[];
 
-describe.skipIf(!Bun.env.THUNDERJAR_DOCKER_TESTS)("commitContainer, against real Docker", () => {
+describe.skipIf(!Bun.env.THUNDERJAR_DOCKER_TESTS)("commit, against real Docker", () => {
   afterAll(async () => {
     await $`docker rm --force ${`${PREFIX}-base`} ${`${PREFIX}-run`}`.quiet().nothrow();
     await $`docker image rm --force ${`${PREFIX}-prerun:x`} ${`${PREFIX}-postrun:x`}`.quiet().nothrow();
@@ -43,23 +44,21 @@ describe.skipIf(!Bun.env.THUNDERJAR_DOCKER_TESTS)("commitContainer, against real
     const prerunEnv = await envOf(`${PREFIX}-prerun:x`);
     expect(prerunEnv).toContain(`ODD=${AWKWARD}`);
 
-    Bun.env.TJ_TEST_REQUIRED = "secret-required";
-    Bun.env.TJ_TEST_FROM_FILE = "secret-from-file";
+    const docker = dockerOver({ TJ_TEST_REQUIRED: "secret-required", TJ_TEST_FROM_FILE: "secret-from-file" });
     const envFile = `${TMP_DIR}/${PREFIX}/env`;
     await Bun.write(envFile, "TJ_TEST_FROM_FILE\nTJ_TEST_FILE_VALUE=secret-file-value\n");
-    try {
-      await runContainer(`${PREFIX}-prerun:x`, `${PREFIX}-run`, 'test "$TJ_TEST_REQUIRED" = secret-required && test "$OVERRIDDEN" = secret-override', {
-        env: ["TJ_TEST_REQUIRED"],
-        runOptions: ["-e", "TJ_TEST_OPTION=secret-option", "--env", "OVERRIDDEN=secret-override", "--env-file", envFile, "-e", `ODD=secret-odd`],
-      });
-    } finally {
-      delete Bun.env.TJ_TEST_REQUIRED;
-      delete Bun.env.TJ_TEST_FROM_FILE;
-    }
+    await docker.run(`${PREFIX}-prerun:x`, `${PREFIX}-run`, 'test "$TJ_TEST_REQUIRED" = secret-required && test "$OVERRIDDEN" = secret-override', {
+      env: ["TJ_TEST_REQUIRED"],
+      runOptions: ["-e", "TJ_TEST_OPTION=secret-option", "--env", "OVERRIDDEN=secret-override", "--env-file", envFile, "-e", `ODD=secret-odd`],
+    });
     // Docker would otherwise have saved every value the container was given.
     expect((await $`docker container inspect --format ${"{{json .Config.Env}}"} ${`${PREFIX}-run`}`.text())).toContain("secret");
 
-    await commitContainer(`${PREFIX}-run`, `${PREFIX}-postrun:x`, `${PREFIX}-prerun:x`);
+    // Read through `docker cp`'s archive: a file, and one that isn't there.
+    expect(await docker.readFile(`${PREFIX}-run`, "/etc/hostname")).toBeString();
+    expect(await docker.readFile(`${PREFIX}-run`, "/etc/no-such-file")).toBeUndefined();
+
+    await docker.commit(`${PREFIX}-run`, `${PREFIX}-postrun:x`, `${PREFIX}-prerun:x`);
 
     const postrunEnv = await envOf(`${PREFIX}-postrun:x`);
     expect(JSON.stringify(postrunEnv)).not.toContain("secret");

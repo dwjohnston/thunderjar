@@ -12,6 +12,7 @@
 import { describe, expect, test } from "bun:test";
 import { plan } from "../plan/plan.ts";
 import type { Measurement } from "../../../domain/config/measurements.ts";
+import type { ExecutionSummary } from "../../../domain/executionSummary.ts";
 import { CANCELLED } from "../uploadQueue/uploadQueue.ts";
 import { MEASURING_CANCELLED } from "../runPermutation/runPermutation.ts";
 import { config, type Fakes, fakes } from "../testing/fixtures.ts";
@@ -75,7 +76,7 @@ describe(runManifest, () => {
     const saved: { status: string; iterations: number }[] = [];
     const record = deps.runStore.recordSummary.bind(deps.runStore);
     deps.runStore.recordSummary = async (executionId, summary) => {
-      const { execution, permutations } = summary.summary;
+      const { execution, permutations } = summary.summary as ExecutionSummary;
       saved.push({ status: execution.status, iterations: permutations.reduce((n, p) => n + p.iterations, 0) });
       return record(executionId, summary);
     };

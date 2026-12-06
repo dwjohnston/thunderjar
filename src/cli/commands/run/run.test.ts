@@ -1,6 +1,6 @@
 // `thunderjar run`, through the CLI. `--dry-run` only reads the project, so it runs on the scenarios
 // unchanged. A real run goes to the fake Docker, which runs each container's script on the host
-// (see src/testing/fakeDocker.ts), and writes its store under a temporary `--data-dir`, or into a
+// (see src/services/Docker/testing/fakeDocker.ts), and writes its store under a temporary `--data-dir`, or into a
 // copy of the scenario. Any of these can be run by hand, e.g.
 // `bun run fixture 0202 run is-prime-baseline --dry-run`. For real Docker, see run.docker.test.ts.
 import { afterEach, describe, expect, test } from "bun:test";
@@ -8,7 +8,7 @@ import { $, SQL } from "bun";
 import { ENV_NAMES_FORMAT, IMAGE_CONFIG_FORMAT } from "../../../services/Docker/dockerCli.ts";
 import type { ContainerRunRecord } from "../../../services/RunDataStore/RunDataStore.ts";
 import { copyScenarioProject, thunderjar } from "../../../testing/cli.ts";
-import { fakeDocker } from "../../../testing/fakeDocker.ts";
+import { fakeDocker } from "../../../services/Docker/testing/fakeDocker.ts";
 import { scenario } from "../../../testing/scenario.ts";
 import type { ExecutionSummary } from "../../../domain/executionSummary.ts";
 import type { Manifest } from "../../../features/run/types.ts";

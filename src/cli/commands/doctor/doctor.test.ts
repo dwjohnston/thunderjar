@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { copyScenarioProject, thunderjar } from "../../../testing/cli.ts";
-import { fakeDocker } from "../../../testing/fakeDocker.ts";
+import { fakeDocker } from "../../../services/Docker/testing/fakeDocker.ts";
 import { scenario } from "../../../testing/scenario.ts";
 import { usePostgres } from "../run/runTestSupport.ts";
 
@@ -50,7 +50,7 @@ Runtime ... none: containers run on the local Docker daemon
     expect(exitCode).toBe(0);
     expect(stdout).toBe(`Config ... ok
 Docker login for ${REPOSITORY} ... ok
-Runtime: \`<REPO>/src/testing/fakeDocker.ts --context cloud\`
+Runtime: \`<REPO>/src/services/Docker/testing/fakeDocker.ts --context cloud\`
   Building thunderjar-doctor:probe ... ok
   Pushing ${PROBE} ... ok
   Pulling through the runtime ${PROBE} ... ok
@@ -114,7 +114,7 @@ describe("doctor --json", () => {
       checks: [
         { check: "config", status: "ok" },
         { check: "imageStore", status: "ok", target: REPOSITORY },
-        { check: "runtime", status: "ok", target: "<REPO>/src/testing/fakeDocker.ts --context cloud" },
+        { check: "runtime", status: "ok", target: "<REPO>/src/services/Docker/testing/fakeDocker.ts --context cloud" },
       ],
     });
   });
@@ -130,7 +130,7 @@ describe("doctor --json", () => {
     expect(report.checks.at(-1)).toEqual({
       check: "runtime",
       status: "failed",
-      target: "<REPO>/src/testing/fakeDocker.ts --context cloud",
+      target: "<REPO>/src/services/Docker/testing/fakeDocker.ts --context cloud",
       error: expect.stringMatching(/^The runtime couldn't pull from the image store/),
     });
     expect(stderr).toContain("Error: The runtime couldn't pull from the image store");

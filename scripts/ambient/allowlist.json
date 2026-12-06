@@ -12,20 +12,10 @@
   "src/cli/commands/remeasure/remeasure.ts",
   "src/cli/commands/rescore/rescore.ts",
   "src/cli/commands/view/app/dataSource.ts",
-  "src/cli/commands/view/app/main.tsx",
   "src/cli/commands/view/view.ts",
-  "src/cli/dataDir.ts",
-  "src/domain/measure.ts",
   "src/features/capture/adapters.ts",
   "src/features/capture/capture.ts",
   "src/features/capture/files.ts",
   "src/features/capture/git.ts",
-  "src/features/capture/purge.ts",
-  "src/features/checkout/checkout.ts",
-  "src/features/doctor/runtimeProbe.ts",
-  "src/features/purge/purge.ts",
-  "src/features/run/prerunBuilds/prerunBuilds.ts",
-  "src/features/run/runtimeHooks/runtimeHooks.ts",
-  "src/features/run/secretSearch/secretSearch.ts",
-  "src/services/Fs/Fs.ts"
+  "src/features/capture/purge.ts"
 ]

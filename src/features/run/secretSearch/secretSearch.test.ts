@@ -12,13 +12,14 @@
  *
  */
 
-// Searching a postrun image's files for a run's secret values, with the fake Docker in place of
-// `docker`. Every value here is made up.
+// Searching a postrun image's files for a run's secret values. The search script really runs: the
+// real DockerService runs the fake Docker in place of `docker`. Every value here is made up.
 import { $ } from "bun";
-import { afterEach, describe, expect, test } from "bun:test";
-import { localRuntime } from "../../../services/Docker/dockerCli.ts";
-import { TMP_DIR } from "../../../testing/cli.ts";
-import { fakeDocker } from "../../../testing/fakeDocker.ts";
+import { describe, expect, test } from "bun:test";
+import { FakeClock } from "../../../services/Clock/FakeClock.ts";
+import { FakeDockerService } from "../../../services/Docker/FakeDockerService.ts";
+import { dockerOver, TEST_TMP } from "../../../services/Docker/testing/dockerOver.ts";
+import { type FakeDocker, fakeDocker } from "../../../services/Docker/testing/fakeDocker.ts";
 import { MIN_SECRET_LENGTH, parseSecretSearch, SECRET_PATHS_KEPT, searchableSecrets, searchForSecrets } from "./secretSearch.ts";
 
 const A = "made-up-secret-value-a";
@@ -51,26 +52,29 @@ describe("parseSecretSearch", () => {
 
 describe("searchForSecrets", () => {
   const names = ["TJ_TEST_SECRET_A", "TJ_TEST_SECRET_B", "TJ_TEST_SECRET_SHORT"];
-  afterEach(() => {
-    for (const name of [...names, "THUNDERJAR_DOCKER", "FAKE_DOCKER_DIR"]) delete Bun.env[name];
+  /** What a search over `docker` takes, with `variables` Thunderjar's own environment. */
+  const depsOver = (docker: FakeDocker, variables: Record<string, string>) => ({
+    runtimeDocker: dockerOver({ ...docker.env, ...variables }),
+    env: { cwd: "/", variables },
+    clock: new FakeClock(),
   });
 
-  /** An image whose files are `files`, by path under /workspace or /thunderjar, built by the fake. */
-  async function imageWith(files: Record<string, string>): Promise<string> {
-    const context = `${TMP_DIR}/secret-search-${crypto.randomUUID()}`;
+  /** An image whose files are `files`, by path under /workspace or /thunderjar, built by the fake `docker`. */
+  async function imageWith(docker: FakeDocker, files: Record<string, string>): Promise<string> {
+    const context = `${TEST_TMP}/thunderjar-secret-search-${crypto.randomUUID()}`;
     const dockerfile = ["FROM scratch", ...Object.entries(files).flatMap(([path, text]) => [`COPY <<'EOF' ${path}`, text, "EOF"])].join("\n");
     await Bun.write(`${context}/Dockerfile`, `${dockerfile}\n`);
-    await $`${Bun.env.THUNDERJAR_DOCKER as string} build -t tj-postrun:secrets ${context}`.quiet();
+    await $`${docker.env.THUNDERJAR_DOCKER as string} build -t tj-postrun:secrets ${context}`.env({ ...Bun.env, ...docker.env }).quiet();
     await $`rm -rf ${context}`.quiet();
     return "tj-postrun:secrets";
   }
 
   test("finds each value by name, says nothing of one not found, and removes its container; no value is in a command", async () => {
     await using docker = await fakeDocker();
-    Object.assign(Bun.env, docker.env, { TJ_TEST_SECRET_A: A, TJ_TEST_SECRET_B: B, TJ_TEST_SECRET_SHORT: "short" });
-    const image = await imageWith({ "/workspace/.env": `KEY=${A}`, "/workspace/notes.md": "nothing here", "/thunderjar/session.jsonl": `{"key":"${A}"}` });
+    const deps = depsOver(docker, { TJ_TEST_SECRET_A: A, TJ_TEST_SECRET_B: B, TJ_TEST_SECRET_SHORT: "short" });
+    const image = await imageWith(docker, { "/workspace/.env": `KEY=${A}`, "/workspace/notes.md": "nothing here", "/thunderjar/session.jsonl": `{"key":"${A}"}` });
 
-    const search = await searchForSecrets(image, "tj-run-1-secrets", names, localRuntime());
+    const search = await searchForSecrets(deps, image, "tj-run-1-secrets", names);
 
     expect(search).toEqual({ found: [{ name: "TJ_TEST_SECRET_A", files: 2, paths: ["/thunderjar/session.jsonl", "/workspace/.env"] }] });
     expect(await docker.containers()).toEqual([]);
@@ -83,19 +87,38 @@ describe("searchForSecrets", () => {
 
   test("with no value worth searching for, runs nothing", async () => {
     await using docker = await fakeDocker();
-    Object.assign(Bun.env, docker.env, { TJ_TEST_SECRET_SHORT: "short" });
 
-    expect(await searchForSecrets("tj-postrun:secrets", "tj-run-1-secrets", names, localRuntime())).toBeUndefined();
+    expect(await searchForSecrets(depsOver(docker, { TJ_TEST_SECRET_SHORT: "short" }), "tj-postrun:secrets", "tj-run-1-secrets", names)).toBeUndefined();
     expect(await docker.commands()).toEqual([]);
   });
 
   test("a search that fails is `failed`, with Docker's reason, never thrown", async () => {
     await using docker = await fakeDocker();
-    Object.assign(Bun.env, docker.env, { TJ_TEST_SECRET_A: A });
 
-    expect(await searchForSecrets("tj-postrun:missing", "tj-run-1-secrets", names, localRuntime())).toEqual({
+    expect(await searchForSecrets(depsOver(docker, { TJ_TEST_SECRET_A: A }), "tj-postrun:missing", "tj-run-1-secrets", names)).toEqual({
       failed: "docker: Error response from daemon: No such image: tj-postrun:missing",
     });
     expect(await docker.containers()).toEqual([]);
+  });
+
+  test("a search that takes longer than its timeout, from the variables, is `failed`, and its container removed", async () => {
+    const clock = new FakeClock();
+    const runtimeDocker = new FakeDockerService(clock).onRun("-secrets", () => ({ stop: { outcome: "timedOut", killedAt: 5_000 } }));
+    const env = { cwd: "/", variables: { API_KEY: A, THUNDERJAR_SECRET_SEARCH_TIMEOUT_SECONDS: "5" } };
+
+    expect(await searchForSecrets({ runtimeDocker, env, clock }, "example-postrun:1", "example-1-secrets", ["API_KEY"])).toEqual({ failed: "it took longer than 5s" });
+    expect(runtimeDocker.calls).toEqual(["run example-postrun:1 example-1-secrets", "removeContainer example-1-secrets"]);
+  });
+
+  test("what the search container left is read, and a search that left nothing is `failed`", async () => {
+    const clock = new FakeClock();
+    const env = { cwd: "/", variables: { API_KEY: A } };
+    const found = new FakeDockerService(clock).onRun("-secrets", () => ({ files: { "/thunderjar/secret-search.tsv": "API_KEY\t/workspace/.env\ncomplete\n" } }));
+    const nothing = new FakeDockerService(clock).onRun("-secrets", () => ({ files: {} }));
+
+    expect(await searchForSecrets({ runtimeDocker: found, env, clock }, "example-postrun:1", "example-1-secrets", ["API_KEY"])).toEqual({
+      found: [{ name: "API_KEY", files: 1, paths: ["/workspace/.env"] }],
+    });
+    expect(await searchForSecrets({ runtimeDocker: nothing, env, clock }, "example-postrun:1", "example-1-secrets", ["API_KEY"])).toEqual({ failed: "the search left no results" });
   });
 });

@@ -118,7 +118,8 @@ export function fakes(settings: Partial<RunSettings> = {}): Fakes {
     random: new FakeRandom(clock),
     fs: new FakeFs(),
     moduleLoader: new FakeModuleLoader(),
-    process: new FakeProcess(),
+    // A prerun image's build context is copied with `cp` and removed with `rm`: both do nothing here.
+    process: new FakeProcess().on(({ argv }) => argv[0] === "cp" || argv[0] === "rm", {}),
     hostDocker: new FakeDockerService(clock, registry),
     runtimeDocker: new FakeDockerService(clock, registry),
     runStore: new FakeRunDataStore(),

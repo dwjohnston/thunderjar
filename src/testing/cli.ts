@@ -1,5 +1,5 @@
 import { $ } from "bun";
-import { FAKE_DOCKER } from "./fakeDocker.ts";
+import { FAKE_DOCKER } from "../services/Docker/testing/fakeDocker.ts";
 import { applyPlaceholders, type PathPlaceholders } from "./placeholders.ts";
 import { FIXTURES_DIR, REPO_ROOT, scenario } from "./scenario.ts";
 

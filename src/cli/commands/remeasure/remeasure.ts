@@ -32,9 +32,8 @@ import { type Problem } from "../../../domain/config/problems.ts";
 import { findThunderjarRoot } from "../../../domain/config/projectFiles.ts";
 import { loadMeasurements } from "../../../domain/config/measurements.ts";
 import { loadProjectConfig } from "../../../domain/config/projectConfig.ts";
-import { remoteRuntime } from "../../../services/Docker/dockerCli.ts";
 import type { Collectors } from "../../../domain/measurementContext.ts";
-import { remeasureContainerRun, remeasureRuntime, skipReason, withNewResult } from "../../../domain/remeasure.ts";
+import { remeasureContainerRun, skipReason, withNewResult } from "../../../domain/remeasure.ts";
 import { runName } from "../../../domain/executionSummary.ts";
 import { moduleLogger } from "../../../log/logger.ts";
 import type { RecordedMeasure } from "../../../services/RunDataStore/RunDataStore.ts";
@@ -45,7 +44,7 @@ import { imagePrefixOption } from "../../imagePrefix.ts";
 import { jsonOption } from "../../json.ts";
 
 /** The services a helper writes its output and exit code with. */
-type Out = Pick<Services, "displayer" | "io" | "fs" | "moduleLoader" | "runDataStore" | "runDataStoreLocation">;
+type Out = Pick<Services, "displayer" | "io" | "fs" | "moduleLoader" | "runDataStore" | "runDataStoreLocation" | "runtimeDocker" | "clock">;
 
 const log = moduleLogger("remeasure");
 
@@ -85,9 +84,9 @@ async function remeasure(services: Out, cwd: string, target: string, { imagePref
     services.io.setExitCode(1);
     return;
   }
-  // Through the configured runtime, as `run` measured them, so a postrun image on a remote Docker host can be remeasured too.
-  const { runtime: configured } = await loadProjectConfig(services, root);
-  const runtime = configured === null ? remeasureRuntime() : remoteRuntime(configured.command);
+  // Through the configured runtime, `runtimeDocker`, as `run` measured them, so a postrun image on a remote Docker host can be remeasured too.
+  // The config is loaded here to say what's wrong with it, if anything is.
+  await loadProjectConfig(services, root);
   const remeasured: RunAt[] = [];
   const skipped: (RunAt & { reason: string })[] = [];
   const failed: (RunAt & { error: string })[] = [];
@@ -106,7 +105,7 @@ async function remeasure(services: Out, cwd: string, target: string, { imagePref
       }
       let result: Record<string, RecordedMeasure>;
       try {
-        result = await remeasureContainerRun(run, measurements, imagePrefix, runtime, await collectorOf(run.harnessModel.harness));
+        result = await remeasureContainerRun(services, run, measurements, imagePrefix, await collectorOf(run.harnessModel.harness));
       } catch (error) {
         // Docker couldn't start its measurement container, e.g. its postrun image was deleted
         // without being marked purged: the others may still be measured.

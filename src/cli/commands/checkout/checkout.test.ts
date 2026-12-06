@@ -19,7 +19,7 @@ import { abbreviateHash } from "../../../domain/config/permutations.ts";
 import { type ContainerRunRecord } from "../../../services/RunDataStore/RunDataStore.ts";
 import { sqliteStore } from "../../../testing/sqliteStore.ts";
 import { copyScenarioProject, type ProjectCopy, thunderjar } from "../../../testing/cli.ts";
-import { fakeDocker } from "../../../testing/fakeDocker.ts";
+import { fakeDocker } from "../../../services/Docker/testing/fakeDocker.ts";
 
 /** Two-harnesses: 2 container runs, 1-1 and 2-1. */
 const TWO_HARNESSES = "01m3ygz4g89aqh8yey8em0twpq";

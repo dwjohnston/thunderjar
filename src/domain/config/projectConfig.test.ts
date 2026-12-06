@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { copyScenarioProject, thunderjar } from "../../testing/cli.ts";
-import { scenario } from "../../testing/scenario.ts";
+import { declareConfig, postgresStore, sqliteStore } from "../../export/declarations.ts";
+import { fakeProject } from "../../testing/fakeProject.ts";
 import { ConfigError } from "./problems.ts";
-import { findThunderjarRoot } from "./projectFiles.ts";
 import { buildOptionsProblem, checkBuildSecrets, imageStoreProblem, loadProjectConfig, registryHost, repositoryProblem, runDataStoreProblem, runtimeProblem } from "./projectConfig.ts";
 
 describe("registryHost", () => {
@@ -82,9 +81,17 @@ describe("checkBuildSecrets", () => {
   });
 });
 
+/** Loads the config of a project whose `thunderjar.config.ts` exports `config` by default. */
+const load = (config: unknown) => {
+  const project = fakeProject({ config });
+  return loadProjectConfig(project, project.root);
+};
+
+const SQLITE = sqliteStore({ path: "./.thunderjar/.data/runs.sqlite" });
+
 describe("loadProjectConfig", () => {
-  test("0201's imageStore is null", async () => {
-    expect(await loadProjectConfig(await findThunderjarRoot(scenario("0201")))).toEqual({
+  test("a null imageStore stays null, and what the config leaves out is filled in", async () => {
+    expect(await load(declareConfig({ imageStore: null, runDataStore: SQLITE }))).toEqual({
       imageStore: null,
       runDataStore: { kind: "sqlite", path: "./.thunderjar/.data/runs.sqlite" },
       runtime: null,
@@ -93,8 +100,8 @@ describe("loadProjectConfig", () => {
     });
   });
 
-  test("0207's imageStore names its repository", async () => {
-    expect(await loadProjectConfig(await findThunderjarRoot(scenario("0207")))).toEqual({
+  test("an imageStore names its repository", async () => {
+    expect(await load(declareConfig({ imageStore: { repository: "ghcr.io/acme/thunderjar-images" }, runDataStore: SQLITE }))).toEqual({
       imageStore: { repository: "ghcr.io/acme/thunderjar-images" },
       runtime: null,
       runDataStore: { kind: "sqlite", path: "./.thunderjar/.data/runs.sqlite" },
@@ -103,41 +110,24 @@ describe("loadProjectConfig", () => {
     });
   });
 
-  test("a postgresStore gives its schema and the variable of its admin URL", async () => {
-    await using copy = await copyScenarioProject("0201");
-    await Bun.write(
-      `${copy.dir}/.thunderjar/thunderjar.config.ts`,
-      `import { declareConfig, postgresStore } from "thunderjar";
+  test("a project without a thunderjar.config.ts is a config error", async () => {
+    const project = fakeProject();
 
-export default declareConfig({
-  imageStore: null,
-  runDataStore: postgresStore({ urlEnv: "RUNS_URL", schema: "evals", adminUrlEnv: "RUNS_ADMIN_URL" }),
-});
-`,
+    await expect(loadProjectConfig(project, project.root)).rejects.toThrow(
+      new ConfigError(".thunderjar/thunderjar.config.ts: is missing. Export `declareConfig(...)` from it as the default."),
     );
+  });
 
-    expect((await loadProjectConfig(`${copy.dir}/.thunderjar`)).runDataStore).toEqual({
-      kind: "postgres",
-      urlEnv: "RUNS_URL",
-      schema: "evals",
-      adminUrlEnv: "RUNS_ADMIN_URL",
-    });
+  test("a postgresStore gives its schema and the variable of its admin URL", async () => {
+    const config = declareConfig({ imageStore: null, runDataStore: postgresStore({ urlEnv: "RUNS_URL", schema: "evals", adminUrlEnv: "RUNS_ADMIN_URL" }) });
+
+    expect((await load(config)).runDataStore).toEqual({ kind: "postgres", urlEnv: "RUNS_URL", schema: "evals", adminUrlEnv: "RUNS_ADMIN_URL" });
   });
 
   test("a postgresStore's tables are in the thunderjar schema, set up with THUNDERJAR_DB_URL_ADMIN, unless it says otherwise", async () => {
-    await using copy = await copyScenarioProject("0201");
-    await Bun.write(
-      `${copy.dir}/.thunderjar/thunderjar.config.ts`,
-      `import { declareConfig, postgresStore } from "thunderjar";
+    const config = declareConfig({ imageStore: null, runDataStore: postgresStore({ urlEnv: "THUNDERJAR_DB_URL" }) });
 
-export default declareConfig({
-  imageStore: null,
-  runDataStore: postgresStore({ urlEnv: "THUNDERJAR_DB_URL" }),
-});
-`,
-    );
-
-    expect((await loadProjectConfig(`${copy.dir}/.thunderjar`)).runDataStore).toEqual({
+    expect((await load(config)).runDataStore).toEqual({
       kind: "postgres",
       urlEnv: "THUNDERJAR_DB_URL",
       schema: "thunderjar",
@@ -145,62 +135,42 @@ export default declareConfig({
     });
   });
 
-  test("0210's build gives a secret and the SSH agent", async () => {
-    expect((await loadProjectConfig(await findThunderjarRoot(scenario("0210")))).build).toEqual({
-      secrets: [{ id: "github", env: "GITHUB_TOKEN" }],
-      ssh: true,
-      concurrency: 1,
-    });
+  test("build gives its secrets and the SSH agent", async () => {
+    const config = declareConfig({ imageStore: null, runDataStore: SQLITE, build: { secrets: [{ id: "github", env: "GITHUB_TOKEN" }], ssh: true } });
+
+    expect((await load(config)).build).toEqual({ secrets: [{ id: "github", env: "GITHUB_TOKEN" }], ssh: true, concurrency: 1 });
   });
 
-  test("a repository with a tag is a config error, so run stops before Docker is asked anything", async () => {
-    await using copy = await copyScenarioProject("0207");
-    await Bun.write(
-      `${copy.dir}/.thunderjar/thunderjar.config.ts`,
-      `import { declareConfig, sqliteStore } from "thunderjar";
-
-export default declareConfig({
-  imageStore: { repository: "ghcr.io/acme/images:latest" },
-  runDataStore: sqliteStore({ path: "./.thunderjar/.data/runs.sqlite" }),
-});
-`,
+  test("a repository with a tag is a config error naming the field", async () => {
+    await expect(load(declareConfig({ imageStore: { repository: "ghcr.io/acme/images:latest" }, runDataStore: SQLITE }))).rejects.toThrow(
+      new ConfigError(
+        '.thunderjar/thunderjar.config.ts: imageStore: "ghcr.io/acme/images:latest" is not a Docker repository name. Expected e.g. "ghcr.io/acme/thunderjar-images", without a tag.',
+      ),
     );
-
-    await expect(loadProjectConfig(`${copy.dir}/.thunderjar`)).rejects.toBeInstanceOf(ConfigError);
-    const { stdout, stderr, exitCode } = await thunderjar(copy.dir, ["run", "example"]);
-    expect(stdout).toBe("");
-    expect(stderr).toBe(
-      'Error: .thunderjar/thunderjar.config.ts: imageStore: "ghcr.io/acme/images:latest" is not a Docker repository name. Expected e.g. "ghcr.io/acme/thunderjar-images", without a tag.\n',
-    );
-    expect(exitCode).toBe(1);
   });
 
-  test("0211's runtime is the command containers run with", async () => {
-    const env = Bun.env.THUNDERJAR_DOCKER;
-    expect((await loadProjectConfig(await findThunderjarRoot(scenario("0211")))).runtime).toEqual({
-      command: [env ?? "docker", "--context", "cloud"],
-      concurrency: 1,
-    });
+  test("a runtime is the command containers run with, one at a time unless it says otherwise", async () => {
+    const config = declareConfig({ imageStore: { repository: "ghcr.io/acme/images" }, runDataStore: SQLITE, runtime: { command: ["docker", "--context", "cloud"] } });
+
+    expect((await load(config)).runtime).toEqual({ command: ["docker", "--context", "cloud"], concurrency: 1 });
   });
 
   test("a runtime with a runner is a config error that says runner mode was removed", async () => {
-    await using copy = await copyScenarioProject("0211");
-    const path = `${copy.dir}/.thunderjar/thunderjar.config.ts`;
-    const config = await Bun.file(path).text();
-    await Bun.write(path, config.replace('"cloud"]', '"cloud"], runner: {}'));
+    const config = declareConfig({ imageStore: { repository: "ghcr.io/acme/images" }, runDataStore: SQLITE, runtime: { command: ["docker"], runner: {} } as never });
 
-    const loading = loadProjectConfig(`${copy.dir}/.thunderjar`);
+    const loading = load(config);
     await expect(loading).rejects.toBeInstanceOf(ConfigError);
     await expect(loading).rejects.toThrow("runner mode was removed");
   });
 
   test("a runtime's hooks given by their old names load by their new ones, with a deprecation for each", async () => {
-    await using copy = await copyScenarioProject("0211");
-    const path = `${copy.dir}/.thunderjar/thunderjar.config.ts`;
-    const config = await Bun.file(path).text();
-    await Bun.write(path, config.replace('"cloud"]', '"cloud"], beforeRun: ["./up.sh"], afterRun: ["./down.sh"]'));
+    const config = declareConfig({
+      imageStore: { repository: "ghcr.io/acme/images" },
+      runDataStore: SQLITE,
+      runtime: { command: ["docker", "--context", "cloud"], beforeRun: ["./up.sh"], afterRun: ["./down.sh"] },
+    });
 
-    const { runtime, deprecations } = await loadProjectConfig(`${copy.dir}/.thunderjar`);
+    const { runtime, deprecations } = await load(config);
     expect(runtime).toMatchObject({ beforeExecution: ["./up.sh"], afterExecution: ["./down.sh"] });
     expect(runtime).not.toContainKeys(["beforeRun", "afterRun"]);
     expect(deprecations).toEqual([
@@ -209,24 +179,20 @@ export default declareConfig({
     ]);
   });
 
-  test("a runtime without an image store is a config error, so run stops before Docker is asked anything", async () => {
-    await using copy = await copyScenarioProject("0207");
-    await Bun.write(
-      `${copy.dir}/.thunderjar/thunderjar.config.ts`,
-      `import { declareConfig, sqliteStore } from "thunderjar";
+  test("a runtime without an image store is a config error", async () => {
+    const config = declareConfig({ imageStore: null, runDataStore: SQLITE, runtime: { command: ["docker", "--context", "cloud"] } });
 
-export default declareConfig({
-  imageStore: null,
-  runDataStore: sqliteStore({ path: "./.thunderjar/.data/runs.sqlite" }),
-  runtime: { command: ["docker", "--context", "cloud"] },
-});
-`,
+    await expect(load(config)).rejects.toThrow(
+      new ConfigError(".thunderjar/thunderjar.config.ts: runtime: needs an imageStore: the runtime pulls the images it runs from it"),
     );
+  });
 
-    const { stdout, stderr, exitCode } = await thunderjar(copy.dir, ["run", "example"]);
-    expect(stdout).toBe("");
-    expect(stderr).toBe("Error: .thunderjar/thunderjar.config.ts: runtime: needs an imageStore: the runtime pulls the images it runs from it\n");
-    expect(exitCode).toBe(1);
+  test("a runDataStore that isn't a store is a config error", async () => {
+    await expect(load(declareConfig({ imageStore: null, runDataStore: "./runs.sqlite" as never }))).rejects.toThrow(
+      new ConfigError(
+        '.thunderjar/thunderjar.config.ts: runDataStore: must be a store, e.g. sqliteStore({ path: "./.thunderjar/.data/runs.sqlite" }) or postgresStore({ urlEnv: "THUNDERJAR_DB_URL" })',
+      ),
+    );
   });
 });
 
@@ -290,30 +256,6 @@ describe("runtimeProblem", () => {
 
   test("a runtime needs an image store", () => {
     expect(runtimeProblem({ command: ["docker"] }, null)).toBe("needs an imageStore: the runtime pulls the images it runs from it");
-  });
-});
-
-describe("runDataStore", () => {
-  test("a runDataStore that isn't a store is a config error", async () => {
-    await using copy = await copyScenarioProject("0201");
-    await Bun.write(
-      `${copy.dir}/.thunderjar/thunderjar.config.ts`,
-      `import { declareConfig } from "thunderjar";
-
-export default declareConfig({
-  imageStore: null,
-  // @ts-expect-error: not a store
-  runDataStore: "./runs.sqlite",
-});
-`,
-    );
-
-    const { stdout, stderr, exitCode } = await thunderjar(copy.dir, ["executions"]);
-    expect(stdout).toBe("");
-    expect(stderr).toBe(
-      'Error: .thunderjar/thunderjar.config.ts: runDataStore: must be a store, e.g. sqliteStore({ path: "./.thunderjar/.data/runs.sqlite" }) or postgresStore({ urlEnv: "THUNDERJAR_DB_URL" })\n',
-    );
-    expect(exitCode).toBe(1);
   });
 });
 

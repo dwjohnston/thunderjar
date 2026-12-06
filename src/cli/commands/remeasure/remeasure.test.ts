@@ -22,7 +22,7 @@ import { $ } from "bun";
 import { type ContainerRunRecord } from "../../../services/RunDataStore/RunDataStore.ts";
 import { sqliteStore } from "../../../testing/sqliteStore.ts";
 import { copyScenarioProject, type ProjectCopy, thunderjar } from "../../../testing/cli.ts";
-import { type FakeDocker, fakeDocker } from "../../../testing/fakeDocker.ts";
+import { type FakeDocker, fakeDocker } from "../../../services/Docker/testing/fakeDocker.ts";
 import { scenario } from "../../../testing/scenario.ts";
 
 /** Two-harnesses: 2 container runs, 1-1 and 2-1, started 2026-10-02. */

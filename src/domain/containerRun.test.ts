@@ -1,11 +1,10 @@
 import { $ } from "bun";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { DockerContainerError } from "../services/Docker/dockerCli.ts";
-import { TMP_DIR } from "../testing/cli.ts";
 import { NOW_MS_FUNCTION, parseExecution } from "./containerRun.ts";
 
 describe("the timed run's now_ms", () => {
-  const binDir = `${TMP_DIR}/now-ms-${crypto.randomUUID()}`;
+  const binDir = `${Bun.env.TMPDIR || "/tmp"}/thunderjar-now-ms-${crypto.randomUUID()}`;
 
   /** Runs now_ms with a `date` that prints `ms` for `+%s%3N` and `seconds` for `+%s`. */
   async function nowMs(ms: string, seconds: string): Promise<string> {

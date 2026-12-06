@@ -15,10 +15,9 @@
 
 // Checking out a past container run: its end state, from its postrun image, as a local branch, or
 // a shell in that image.
-import { $ } from "bun";
-import { DockerContainerError, type DockerRuntime, reasonOf } from "../../services/Docker/dockerCli.ts";
 import { moduleLogger } from "../../log/logger.ts";
 import type { ContainerRunRecord } from "../../services/RunDataStore/RunDataStore.ts";
+import type { Services } from "../../services/Services.ts";
 
 import { containerRunId, runInExecution } from "../../domain/containerRunId.ts";
 
@@ -62,64 +61,58 @@ const BUNDLE_SCRIPT = [
 
 /**
  * A git bundle of `record`'s end state: the agent's commits, and a commit of what it left
- * uncommitted, dated when it ran, so checking it out again makes the same commit. Throws a
- * DockerContainerError if its postrun image can't be run.
+ * uncommitted, dated when it ran, so checking it out again makes the same commit. Its postrun image
+ * is run through the runtime's Docker, which pulls it if it has to: one recorded by its image store
+ * reference may only be there. Throws a DockerContainerError if it can't be run.
  */
-export async function endStateBundle(record: ContainerRunRecord, runtime: DockerRuntime): Promise<Uint8Array> {
-  const dates = ["GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE"].flatMap((name) => ["--env", `${name}=${record.ranAt}`]);
-  const args = ["run", "--rm", "--pull", runtime.pull, ...dates, "--entrypoint", "sh", record.postrunImage, "-c", BUNDLE_SCRIPT];
-  const result = await $`${runtime.command} ${args}`.quiet().nothrow();
-  if (result.exitCode !== 0) {
-    const stderr = result.stderr.toString();
-    log.error({ image: record.postrunImage, exitCode: result.exitCode, stderr }, "bundling the end state failed");
-    throw new DockerContainerError(reasonOf(stderr) || `\`docker run\` exited ${result.exitCode}`);
-  }
-  return result.stdout;
+export async function endStateBundle({ runtimeDocker }: Pick<Services, "runtimeDocker">, record: ContainerRunRecord): Promise<Uint8Array> {
+  return runtimeDocker.pullingMissing().outputOf(record.postrunImage, BUNDLE_SCRIPT, { GIT_AUTHOR_DATE: record.ranAt, GIT_COMMITTER_DATE: record.ranAt });
 }
 
 /** Why `branch` couldn't be checked out in the repository at `cwd`. */
 export class CheckoutError extends Error {}
 
 /** The repository's git folder, absolute, or undefined if `cwd` isn't in a git repository. */
-export async function gitDir(cwd: string): Promise<string | undefined> {
-  const result = await $`git -C ${cwd} rev-parse --absolute-git-dir`.quiet().nothrow();
-  return result.exitCode === 0 ? result.text().trim() : undefined;
+export async function gitDir({ process }: Pick<Services, "process">, cwd: string): Promise<string | undefined> {
+  const result = await process.run(["git", "-C", cwd, "rev-parse", "--absolute-git-dir"]);
+  return result.exitCode === 0 ? result.stdout.trim() : undefined;
 }
 
 /**
  * Makes `branch` from the HEAD of `bundle`, in the repository at `cwd`, and switches to it. A branch
  * already there at the same commit is switched to; one at another is left, with a CheckoutError.
  */
-export async function checkoutBundle(cwd: string, bundle: Uint8Array, branch: string): Promise<void> {
-  const dir = await gitDir(cwd);
+export async function checkoutBundle(deps: Pick<Services, "process" | "fs" | "random">, cwd: string, bundle: Uint8Array, branch: string): Promise<void> {
+  const { process, fs, random } = deps;
+  const dir = await gitDir(deps, cwd);
   if (dir === undefined) throw new CheckoutError(`${cwd} isn't in a git repository`);
-  const path = `${dir}/thunderjar-checkout-${crypto.randomUUID()}.bundle`;
-  await Bun.write(path, bundle);
+  const path = `${dir}/thunderjar-checkout-${random.uuid()}.bundle`;
+  await fs.write(path, bundle);
   try {
     const git = async (args: string[]) => {
-      const result = await $`git -C ${cwd} ${args}`.quiet().nothrow();
-      log.debug({ args, exitCode: result.exitCode, stderr: result.stderr.toString() }, "git");
-      if (result.exitCode !== 0) throw new CheckoutError(reasonOf(result.stderr) || `\`git ${args[0]}\` exited ${result.exitCode}`);
-      return result.text().trim();
+      const result = await process.run(["git", "-C", cwd, ...args]);
+      log.debug({ args, exitCode: result.exitCode, stderr: result.stderr }, "git");
+      // Git's reason is the last line it wrote.
+      if (result.exitCode !== 0) throw new CheckoutError(result.stderr.trim().split("\n").at(-1) || `\`git ${args[0]}\` exited ${result.exitCode}`);
+      return result.stdout.trim();
     };
     await git(["fetch", "--quiet", "--no-tags", path, "HEAD"]);
     const commit = await git(["rev-parse", "FETCH_HEAD"]);
-    const existing = await $`git -C ${cwd} rev-parse --quiet --verify ${`refs/heads/${branch}`}`.quiet().nothrow();
+    const existing = await process.run(["git", "-C", cwd, "rev-parse", "--quiet", "--verify", `refs/heads/${branch}`]);
     if (existing.exitCode !== 0) await git(["branch", branch, commit]);
-    else if (existing.text().trim() !== commit) throw new CheckoutError(`branch ${branch} already exists, at another commit`);
+    else if (existing.stdout.trim() !== commit) throw new CheckoutError(`branch ${branch} already exists, at another commit`);
     await git(["switch", "--quiet", branch]);
   } finally {
-    await Bun.file(path).delete();
+    await fs.remove(path);
   }
 }
 
 /**
  * Opens an interactive shell in a container from `record`'s postrun image, in its working
- * directory, removed when the shell ends: bash if it has it, else sh. Returns the shell's exit code.
+ * directory, removed when the shell ends: bash if it has it, else sh. Through the runtime's
+ * Docker, which pulls the image if it has to. Returns the shell's exit code.
  */
-export async function openShell(record: ContainerRunRecord, runtime: DockerRuntime): Promise<number> {
-  const args = ["run", "--rm", "--interactive", "--tty", "--pull", runtime.pull, "--entrypoint", "sh", record.postrunImage, "-c", "command -v bash >/dev/null && exec bash || exec sh"];
-  log.info({ image: record.postrunImage, runtime: runtime.command }, "opening a shell");
-  const shell = Bun.spawn([...runtime.command, ...args], { stdio: ["inherit", "inherit", "inherit"] });
-  return shell.exited;
+export async function openShell({ runtimeDocker }: Pick<Services, "runtimeDocker">, record: ContainerRunRecord): Promise<number> {
+  log.info({ image: record.postrunImage, runtime: runtimeDocker.command }, "opening a shell");
+  return runtimeDocker.pullingMissing().attach(record.postrunImage, "command -v bash >/dev/null && exec bash || exec sh");
 }

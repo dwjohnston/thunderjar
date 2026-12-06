@@ -50,7 +50,7 @@
 // removes tags from images, failing for one that doesn't exist or is in failing, or for any if
 // FAKE_DOCKER_FAIL_IMAGE_RM is set. `system df`
 // reports made-up sizes: 100MB an image. `run --rm --interactive` runs a shell session, as
-// src/docker/shellSession.ts speaks to one, each command with only the container's environment,
+// src/services/Docker/shellSession.ts speaks to one, each command with only the container's environment,
 // as `run` gives one; it fails to start for a container named in failing.
 //
 // An image's environment comes from its Dockerfile's `ENV` lines, or `fakeDocker({ env })`. A
@@ -66,7 +66,6 @@
 // container can run. Tests make its state with `fakeDocker()`.
 
 import { $, Glob } from "bun";
-import { FIXTURES_DIR } from "./scenario.ts";
 
 /** This file's path: set THUNDERJAR_DOCKER to it. */
 export const FAKE_DOCKER = import.meta.path;
@@ -179,7 +178,7 @@ export async function fakeDocker({
   /** The environment of each image that has one, as `NAME=value` entries, by image. */
   env?: Record<string, string[]>;
 } = {}): Promise<FakeDocker> {
-  const dir = `${FIXTURES_DIR}/.tmp/docker-${crypto.randomUUID()}`;
+  const dir = `${Bun.env.TMPDIR || "/tmp"}/thunderjar-fake-docker-${crypto.randomUUID()}`;
   await Bun.write(`${dir}/images`, lines(images));
   await Bun.write(`${dir}/failing`, lines(failing));
   await Bun.write(`${dir}/slow`, lines(slow));
@@ -447,13 +446,26 @@ if (import.meta.main) {
     process.stderr.write(result.stderr);
     process.exit(result.exitCode);
   } else if (command === "cp" && rest.length === 1) {
-    // docker cp <name>:<path> <destination>
+    // docker cp <name>:<path> <destination>: to `-`, the file as a tar archive on stdout
     const [source, destination] = [subcommand as string, rest[0] as string];
     const [name, path] = [source.slice(0, source.indexOf(":")), source.slice(source.indexOf(":") + 1)];
     if (!dir || !(await state(`containers/${name}/image`).exists())) fail(`Error response from daemon: No such container: ${name}`);
     const file = state(`containers/${name}/root${path}`);
     if (!(await file.exists())) fail(`Error response from daemon: Could not find the file ${path} in container ${name}`);
-    await Bun.write(destination, file);
+    if (destination === "-") {
+      // One entry: a header block with the file's name, its size in octal and its kind, a regular file, then its contents, padded to a block.
+      const [contents, header] = [await file.bytes(), new Uint8Array(512)];
+      const put = (text: string, at: number) => header.set(new TextEncoder().encode(text), at);
+      put(path.split("/").at(-1) as string, 0);
+      put(`${contents.length.toString(8).padStart(11, "0")}\0`, 124);
+      put("0", 156);
+      const archive = new Uint8Array(512 + Math.ceil(contents.length / 512) * 512 + 1024);
+      archive.set(header);
+      archive.set(contents, 512);
+      await Bun.write(Bun.stdout, archive);
+    } else {
+      await Bun.write(destination, file);
+    }
   } else if (command === "image" && subcommand === "inspect" && rest[0] === "--format" && rest.length === 3) {
     // docker image inspect --format <format> <image>
     if (!(await list("images")).includes(rest[2] as string)) fail(`Error: No such image: ${rest[2]}`);

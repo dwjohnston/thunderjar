@@ -14,7 +14,7 @@ import { ConfigError } from "../../../domain/config/problems.ts";
 import { DockerLoginError } from "../../../services/Docker/dockerCli.ts";
 import { ImageStoreLoginError } from "../../../domain/imageStore.ts";
 import { RunDataStoreError } from "../../../services/RunDataStore/RunDataStore.ts";
-import { scenario } from "../../../testing/scenario.ts";
+import { fakeProject, smallProject } from "../../../testing/fakeProject.ts";
 import { config, type Fakes, fakes } from "../testing/fixtures.ts";
 import { preflight, runCommand, splitOptions } from "./runCommand.ts";
 
@@ -76,11 +76,10 @@ describe(preflight, () => {
   });
 });
 
-/** Fakes for running scenario 0201's `example` test case: one run, no image store. */
+/** Fakes for running a small project's `example` test case: one run, no image store. */
 function inScenario(): Fakes {
-  const deps = fakes();
-  deps.env.cwd = scenario("0201");
-  return deps;
+  const project = fakeProject(smallProject());
+  return { ...fakes(), fs: project.fs, moduleLoader: project.moduleLoader, env: { cwd: project.dir, variables: {} } };
 }
 
 /** An agent that runs until its container is removed. */

@@ -5,7 +5,7 @@ import { $, Glob, SQL } from "bun";
 import { type ExecutionRecord, type RecordedMeasure, type RecordedOutcome, setupPostgres, storeFileIn } from "../../../services/RunDataStore/RunDataStore.ts";
 import { sqliteStore } from "../../../testing/sqliteStore.ts";
 import { TMP_DIR } from "../../../testing/cli.ts";
-import type { FakeDocker } from "../../../testing/fakeDocker.ts";
+import type { FakeDocker } from "../../../services/Docker/testing/fakeDocker.ts";
 
 /** What 0202's fake-harness-alpha needs: `run` stops without it. */
 export const KEY = { FAKE_HARNESS_KEY: "fake-key" };

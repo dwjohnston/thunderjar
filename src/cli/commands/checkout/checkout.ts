@@ -20,7 +20,7 @@ import type { Services } from "../../services.ts";
 import { Command } from "commander";
 import { findThunderjarRoot } from "../../../domain/config/projectFiles.ts";
 import { loadProjectConfig } from "../../../domain/config/projectConfig.ts";
-import { DockerContainerError, remoteRuntime } from "../../../services/Docker/dockerCli.ts";
+import { DockerContainerError } from "../../../services/Docker/dockerCli.ts";
 import {
   CheckoutError,
   checkoutBundle,
@@ -32,12 +32,11 @@ import {
   runBranch,
   unavailableReason,
 } from "../../../features/checkout/checkout.ts";
-import { remeasureRuntime } from "../../../domain/remeasure.ts";
 import { reportingConfigErrors } from "../../configErrors.ts";
 import { dataDirOption } from "../../dataDir.ts";
 
 /** The services a helper writes its output and exit code with. */
-type Out = Pick<Services, "displayer" | "io" | "fs" | "moduleLoader" | "runDataStore" | "runDataStoreLocation">;
+type Out = Pick<Services, "displayer" | "io" | "fs" | "moduleLoader" | "runDataStore" | "runDataStoreLocation" | "runtimeDocker" | "process" | "random">;
 
 type Options = { dataDir?: string; shell?: boolean };
 
@@ -55,17 +54,17 @@ async function checkout(services: Out, cwd: string, runId: string, { shell = fal
   }
   const reason = unavailableReason(run);
   if (reason !== undefined) return fail(reason);
-  // Through the configured runtime, so a postrun image on a remote Docker host can be checked out too.
-  const { runtime: configured } = await loadProjectConfig(services, root);
-  const runtime = configured === null ? remeasureRuntime() : remoteRuntime(configured.command);
+  // Through the configured runtime, `runtimeDocker`, so a postrun image on a remote Docker host can be checked out too.
+  // The config is loaded here to say what's wrong with it, if anything is.
+  await loadProjectConfig(services, root);
   if (shell) {
-    services.io.setExitCode(await openShell(run, runtime));
+    services.io.setExitCode(await openShell(services, run));
     return;
   }
-  if ((await gitDir(cwd)) === undefined) return fail(`checkout makes a branch in the git repository it's run in, and ${cwd} isn't in one. Use --shell to look inside its postrun image instead`);
+  if ((await gitDir(services, cwd)) === undefined) return fail(`checkout makes a branch in the git repository it's run in, and ${cwd} isn't in one. Use --shell to look inside its postrun image instead`);
   const branch = runBranch(run);
   try {
-    await checkoutBundle(cwd, await endStateBundle(run, runtime), branch);
+    await checkoutBundle(services, cwd, await endStateBundle(services, run), branch);
   } catch (error) {
     if (!(error instanceof DockerContainerError || error instanceof CheckoutError)) throw error;
     return fail(error.message);

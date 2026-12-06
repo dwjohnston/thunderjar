@@ -21,9 +21,8 @@
 // registry refuses a delete, the rest go straight to the store's `deleteCommand`, if it has one;
 // without one, they stay, and their runs aren't marked as purged from the store.
 import type { ImageStore } from "../../domain/declarations.ts";
-import { imagesIn } from "../../services/Docker/dockerCli.ts";
-import type { LocalRemoval } from "../../services/Docker/localImages.ts";
-import { type RegistryClient, RegistryError } from "../../services/Docker/registry.ts";
+import { RegistryError } from "../../services/Docker/registry.ts";
+import type { Services } from "../../services/Services.ts";
 import { moduleLogger } from "../../log/logger.ts";
 import type { ContainerRunRecord, ExecutionRecord, PostrunPurge, PurgedFrom, RunDataStore } from "../../services/RunDataStore/RunDataStore.ts";
 import { postrunImage, prerunImage, prerunRepository, storedPrerunImage } from "../../domain/images.ts";
@@ -68,14 +67,14 @@ export function selectionProblem(selection: PurgeSelection, kind: ImageKind, rec
 }
 
 /**
- * The executions of `store` that `selection` names, oldest first, and those it leaves out because
- * they're still running. An execution named by ID is never left out. Throws an Error naming
+ * The executions of `store` that `selection` names, oldest first, `--older-than` counted back from
+ * `now`, epoch ms, and those it leaves out because they're still running. An execution named by ID is never left out. Throws an Error naming
  * any ID not recorded, an UnknownExecutionError.
  */
 export async function selectExecutions(
   store: RunDataStore,
   { executionIds, testCase, all, olderThanMs }: PurgeSelection,
-  now: number = Date.now(),
+  now: number,
 ): Promise<{ executions: ExecutionRecord[]; running: ExecutionRecord[] }> {
   const recorded = (await store.listExecutions()).toReversed();
   const old = (execution: ExecutionRecord) => olderThanMs === undefined || Date.parse(execution.startedAt) < now - olderThanMs;
@@ -129,19 +128,19 @@ export function prerunTargetsOf(hashes: string[], imagePrefix: string, imageStor
 }
 
 /**
- * Every prerun image there is: in the local daemon, those under `imagePrefix`, and in the image
+ * Every prerun image there is: in the host's daemon, those under `imagePrefix`, and in the image
  * store, its `prerun-h<hash>` tags, paired by hash. Throws a DockerUnavailableError or a RegistryError.
  */
-export async function everyPrerun(imagePrefix: string, imageStore: ImageStore | null, places: Places, registry: RegistryClient): Promise<PrerunTarget[]> {
+export async function everyPrerun({ hostDocker }: Pick<Services, "hostDocker">, imagePrefix: string, imageStore: ImageStore | null, places: Places): Promise<PrerunTarget[]> {
   const byHash = new Map<string, PrerunTarget>();
   const at = (hash: string) => byHash.get(hash) ?? byHash.set(hash, {}).get(hash)!;
   if (places.local) {
     const repository = prerunRepository(imagePrefix);
-    for (const image of [...(await imagesIn(repository))].sort()) at(image.slice(repository.length + 1)).local = image;
+    for (const image of [...(await hostDocker.imagesIn(repository))].sort()) at(image.slice(repository.length + 1)).local = image;
   }
   if (places.store && imageStore !== null) {
     const prefix = `${imageStore.repository}:prerun-h`;
-    for (const reference of (await registry.tagsOf(imageStore.repository)).sort()) {
+    for (const reference of (await hostDocker.registryTags(imageStore.repository)).sort()) {
       if (reference.startsWith(prefix)) at(reference.slice(prefix.length)).stored = reference;
     }
   }
@@ -161,10 +160,8 @@ export type Outcome = {
 /** Whether an image is gone from a place: deleted, or already gone, or marked so with --record-only. */
 export const isGone = (outcome: Outcome | undefined) => outcome !== undefined && (outcome.outcome === "deleted" || outcome.outcome === "absent" || outcome.outcome === "recorded");
 
-/** What deletes images: from the local daemon, and from the image store's registry, falling back to its `deleteCommand`. */
-export type Deleters = {
-  removeLocal: (image: string) => Promise<LocalRemoval>;
-  registry: RegistryClient;
+/** What deletes images: the host's Docker, from its daemon and from the image store's registry, falling back to the store's `deleteCommand`. */
+export type Deleters = Pick<Services, "hostDocker"> & {
   /** Runs the store's `deleteCommand` for `reference`, returning why it failed, or undefined if it succeeded. */
   runDeleteCommand?: (reference: string) => Promise<string | undefined>;
 };
@@ -173,12 +170,12 @@ export type Deleters = {
  * Deletes images from the image store: by the registry's API until it refuses one, then, for that
  * one and every one after, by the store's `deleteCommand`, if it has one, or else not at all.
  */
-export function storeDeleter({ registry, runDeleteCommand }: Deleters) {
+export function storeDeleter({ hostDocker, runDeleteCommand }: Deleters) {
   let refused: string | undefined;
   return async (reference: string): Promise<Outcome> => {
     if (refused === undefined) {
       try {
-        const result = await registry.deleteImage(reference);
+        const result = await hostDocker.deleteFromRegistry(reference);
         if (result.outcome !== "refused") return { outcome: result.outcome, by: "registry" };
         refused = result.reason;
         log.warn({ reference, reason: refused }, "the registry refused a delete");
@@ -194,21 +191,21 @@ export function storeDeleter({ registry, runDeleteCommand }: Deleters) {
 }
 
 /** Removes each of `images` that exists in the local daemon, given those that do: deleted if any was, failed if any failed. */
-async function purgeLocal(images: string[], present: Set<string>, removeLocal: Deleters["removeLocal"]): Promise<Outcome> {
+async function purgeLocal(images: string[], present: Set<string>, { hostDocker }: Deleters): Promise<Outcome> {
   let deleted = false;
   for (const image of images.filter((image) => present.has(image))) {
-    const result = await removeLocal(image);
+    const result = await hostDocker.removeImage(image);
     if (result.outcome === "failed") return { outcome: "failed", reason: `${image}: ${result.reason}` };
     if (result.outcome === "deleted") deleted = true;
   }
   return { outcome: deleted ? "deleted" : "absent" };
 }
 
-/** The images in the local daemon, of the repositories of `images`. Throws a DockerUnavailableError. */
-export async function presentLocally(images: string[]): Promise<Set<string>> {
+/** The images in the host's daemon, of the repositories of `images`. Throws a DockerUnavailableError. */
+export async function presentLocally({ hostDocker }: Pick<Services, "hostDocker">, images: string[]): Promise<Set<string>> {
   const repositories = new Set(images.map((image) => image.slice(0, image.lastIndexOf(":"))));
   const present = new Set<string>();
-  for (const repository of repositories) for (const image of await imagesIn(repository)) present.add(image);
+  for (const repository of repositories) for (const image of await hostDocker.imagesIn(repository)) present.add(image);
   return present;
 }
 
@@ -236,7 +233,7 @@ export async function purgePostruns(
   const results: PostrunResult[] = [];
   for (const target of targets) {
     const result: PostrunResult = { ...target };
-    if (places.local) result.localOutcome = options.recordOnly ? { outcome: "recorded" } : await purgeLocal(target.local, options.present, options.deleters.removeLocal);
+    if (places.local) result.localOutcome = options.recordOnly ? { outcome: "recorded" } : await purgeLocal(target.local, options.present, options.deleters);
     if (places.store && target.stored !== undefined) {
       result.storeOutcome = options.recordOnly ? { outcome: "recorded" } : await options.deleteStored(target.stored);
     }
@@ -267,7 +264,7 @@ export async function purgePreruns(
   for (const target of targets) {
     results.push({
       ...target,
-      ...(target.local !== undefined && { localOutcome: await purgeLocal([target.local], options.present, options.deleters.removeLocal) }),
+      ...(target.local !== undefined && { localOutcome: await purgeLocal([target.local], options.present, options.deleters) }),
       ...(target.stored !== undefined && { storeOutcome: await options.deleteStored(target.stored) }),
     });
   }

@@ -22,8 +22,7 @@ import { findThunderjarRoot } from "../../../domain/config/projectFiles.ts";
 import { loadProjectConfig, registryHost } from "../../../domain/config/projectConfig.ts";
 import { loadTestCase } from "../../../domain/config/testCase.ts";
 import { DockerUnavailableError } from "../../../services/Docker/dockerCli.ts";
-import { removeLocalImage } from "../../../services/Docker/localImages.ts";
-import { registryClient, RegistryError } from "../../../services/Docker/registry.ts";
+import { RegistryError } from "../../../services/Docker/registry.ts";
 import { hashPermutations } from "../../../domain/hashPermutations.ts";
 import { checkImageStore, ImageStoreLoginError } from "../../../domain/imageStore.ts";
 import {
@@ -64,7 +63,7 @@ import { olderThanOption } from "./age.ts";
 import { createPurgeCaptureCommand } from "./capture.ts";
 
 /** The services a helper writes its output and exit code with. */
-type Out = Pick<Services, "displayer" | "io" | "fs" | "moduleLoader" | "process" | "runDataStore" | "runDataStoreLocation">;
+type Out = Pick<Services, "displayer" | "io" | "fs" | "moduleLoader" | "process" | "runDataStore" | "runDataStoreLocation" | "hostDocker" | "clock">;
 
 type ImageOptions = {
   testCase?: string;
@@ -140,7 +139,6 @@ async function purgeImage(services: Out, cwd: string, executionIds: string[], op
   if (from === "store" && imageStore === null) return fail(services, "There's no image store to purge from: the config's imageStore is null.");
   const places: Places = { local: from !== "store", store: from !== "local" && imageStore !== null };
   const repository = imageStore?.repository;
-  const registry = registryClient();
   const postruns = kind !== "prerun";
   const preruns = kind !== "postrun";
   // The registry is asked before confirming only to list the store's prerun images.
@@ -148,13 +146,13 @@ async function purgeImage(services: Out, cwd: string, executionIds: string[], op
   const paint = services.displayer.paint();
 
   try {
-    if (contactsStore) await checkImageStore(imageStore);
+    if (contactsStore) await checkImageStore(services, imageStore);
 
     let executions: ExecutionTargets[] = [];
     let running: ExecutionRecord[] = [];
     const { store, where } = postruns ? { store: services.runDataStore, where: await services.runDataStoreLocation() } : { store: undefined, where: "" };
     if (store !== undefined) {
-      const selected = await selectExecutions(store, selection);
+      const selected = await selectExecutions(store, selection, services.clock.now());
       running = selected.running;
       for (const execution of selected.executions) {
         const targets = postrunTargets(await store.containerRunsOf(execution.executionId), imagePrefix, imageStore);
@@ -162,7 +160,7 @@ async function purgeImage(services: Out, cwd: string, executionIds: string[], op
       }
     }
     let prerunTargets: PrerunTarget[] = [];
-    if (preruns && selection.all) prerunTargets = await everyPrerun(imagePrefix, imageStore, places, registry);
+    if (preruns && selection.all) prerunTargets = await everyPrerun(services, imagePrefix, imageStore, places);
     if (preruns && selection.testCase !== undefined) {
       const permutations = await hashPermutations(services, root, await loadTestCase(services, instruments, root, selection.testCase));
       prerunTargets = prerunTargetsOf(permutations.map(({ imageHash }) => imageHash), imagePrefix, imageStore, places);
@@ -195,14 +193,13 @@ async function purgeImage(services: Out, cwd: string, executionIds: string[], op
     }
     // Not a dry run, so the login for the store, if it's purged from, was checked before asking.
     const deleters: Deleters = {
-      removeLocal: removeLocalImage,
-      registry,
+      hostDocker: services.hostDocker,
       ...(imageStore?.deleteCommand !== undefined && { runDeleteCommand: deleteCommandRunner(imageStore.deleteCommand, resolvePath(root, "..")) }),
     };
     const deleteStored = storeDeleter(deleters);
     const localNames = [...executions.flatMap(({ targets }) => targets.flatMap(({ local }) => local)), ...prerunTargets.flatMap(({ local }) => local ?? [])];
-    const present = places.local && !recordOnly ? await presentLocally(localNames) : new Set<string>();
-    const purgedAt = new Date().toISOString();
+    const present = places.local && !recordOnly ? await presentLocally(services, localNames) : new Set<string>();
+    const purgedAt = new Date(services.clock.now()).toISOString();
 
     const postrunResults: PostrunResult[] = [];
     for (const { execution, targets } of executions) {

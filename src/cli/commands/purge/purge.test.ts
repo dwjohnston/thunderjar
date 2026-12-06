@@ -20,8 +20,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { $ } from "bun";
 import { sqliteStore } from "../../../testing/sqliteStore.ts";
 import { copyScenarioProject, type ProjectCopy, TMP_DIR, thunderjar } from "../../../testing/cli.ts";
-import { type FakeDocker, fakeDocker } from "../../../testing/fakeDocker.ts";
-import { fakeRegistry } from "../../../testing/fakeRegistry.ts";
+import { type FakeDocker, fakeDocker } from "../../../services/Docker/testing/fakeDocker.ts";
+import { fakeRegistry } from "../../../services/Docker/testing/fakeRegistry.ts";
 import { scenario } from "../../../testing/scenario.ts";
 
 /** Is-prime-baseline: 40 container runs, started 2026-10-01. */

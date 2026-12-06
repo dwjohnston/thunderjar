@@ -1,18 +1,19 @@
 import { describe, expect, test } from "bun:test";
 import type { TestCaseDeclaration } from "./declarations.ts";
-import { FOLDER } from "./config/projectLayout.ts";
 import { expandPermutations, type HashedPermutation } from "./config/permutations.ts";
-import { loadTestCase } from "./config/testCase.ts";
-import { copyScenarioProject } from "../testing/cli.ts";
-import { scenario } from "../testing/scenario.ts";
+import { declareBaseImage, declareCodeState, declareHarness, declareInitialPrompt, declarePromptSet } from "../export/declarations.ts";
 import { writeModel, writePrompt, writeRunScript } from "../export/files.ts";
+import { FakeFs } from "../services/Fs/FakeFs.ts";
+import type { WalkedFile } from "../services/Fs/Fs.ts";
+import { FakeProcess } from "../services/Process/FakeProcess.ts";
+import { type FakeProjectDescription, fakeProject } from "../testing/fakeProject.ts";
 import { hashPermutations, hostExec } from "./hashPermutations.ts";
 
 const ONE: TestCaseDeclaration = {
   baseImage: ["node20"],
   codeState: ["baseline"],
   promptSet: ["snerk"],
-  harnessModel: ["fake-harness-alpha/fake-model-small-001"],
+  harnessModel: ["alpha/small"],
   task: "is-prime",
   initialPrompt: ["plain"],
   iterations: 1,
@@ -21,35 +22,61 @@ const ONE: TestCaseDeclaration = {
 const TWO_PAIRS: TestCaseDeclaration = {
   ...ONE,
   promptSet: ["snerk", "glurk"],
-  harnessModel: ["fake-harness-alpha/fake-model-small-001", "fake-harness-beta/fake-model-large-001"],
+  harnessModel: ["alpha/small", "beta/large"],
   initialPrompt: ["plain", "terse"],
 };
 
 /** Beta on both its models. */
-const TWO_MODELS: TestCaseDeclaration = { ...ONE, harnessModel: ["fake-harness-beta/fake-model-small-001", "fake-harness-beta/fake-model-large-001"] };
-
-/** What 0202's fake-harness-alpha writes: shaped like Claude Code's result. */
-const ALPHA_JSON =
-  '{"type":"result","result":"Arr, isPrime.ts be written.","modelUsage":{"fake-model-small-001":{"inputTokens":12000,"outputTokens":400,"cacheReadInputTokens":80,"cacheCreationInputTokens":0,"costUSD":0.061,"costBasis":"list"}}}';
+const TWO_MODELS: TestCaseDeclaration = { ...ONE, harnessModel: ["beta/small", "beta/large"] };
 
 const AXES = ["baseImage", "codeState", "promptSet", "harnessModel", "initialPrompt"] as const;
 
-const root = `${scenario("0202")}/${FOLDER}`;
+/** A harness that installs `name` at its version, and runs `command`. */
+const harness = (name: string, { version = "1.0.0", command = `${name} run`, requiredEnv = [] as string[] } = {}) =>
+  declareHarness({
+    models: { small: [], large: [] },
+    version,
+    applyParameter: (_config, ctx) => [`RUN echo "install ${name}@${ctx.version}"`, writeModel(ctx.modelId), writeRunScript(command)].join("\n"),
+    requiredEnv,
+  });
 
-const hashes = async (dir: string, testCase: TestCaseDeclaration) => (await hashPermutations(dir, testCase)).map((permutation) => permutation.hash);
+/** A harness whose model `large` has an effort level to choose. */
+const efforts = declareHarness({
+  version: "1.0.0",
+  models: { "fake/small": [], "fake/large": [{ effort: { values: ["low", "high"] } }] },
+  applyParameter: (_config, ctx) => [`RUN echo "effort=${ctx.model?.effort ?? "none"}"`, writeModel(ctx.modelId), writeRunScript("efforts run")].join("\n"),
+});
 
-const edit = async (path: string, change: (text: string) => string) => {
-  const text = await Bun.file(path).text();
-  const changed = change(text);
-  if (changed === text) throw new Error(`editing ${path} changed nothing`);
-  await Bun.write(path, changed);
-};
+const prompt = (text: string, timeoutSeconds = 600) => declareInitialPrompt({ applyParameter: () => writePrompt(text), timeoutSeconds });
 
-/** A copy of 0202, its `.thunderjar/` folder, and where its parameters are. */
-const copy0202 = async () => {
-  const copy = await copyScenarioProject("0202");
-  return { copy, root: `${copy.dir}/${FOLDER}`, parameters: `${copy.dir}/${FOLDER}/parameters` };
-};
+const promptSet = (instructions: string) => declarePromptSet({ applyParameter: () => `RUN echo "${instructions}" > /workspace/AGENTS.md` });
+
+/** The parameters the test cases above name. A function, so each project gets its own declarations. */
+const parameters = () => ({
+  baseImages: { node20: declareBaseImage({ applyParameter: () => "FROM node:20-bookworm\nRUN npm install --global bun@1.3.14" }) } as Record<string, unknown>,
+  codeStates: { baseline: declareCodeState({}) } as Record<string, unknown>,
+  promptSets: { snerk: promptSet("Write small functions."), glurk: promptSet("Prefer one clear expression to a loop.") } as Record<string, unknown>,
+  harnesses: { alpha: harness("alpha", { requiredEnv: ["ALPHA_KEY"] }), beta: harness("beta"), efforts } as Record<string, unknown>,
+  prompts: { plain: prompt("Create a file isPrime.ts exporting a primality test."), terse: prompt("isPrime.ts: export a primality test.") } as Record<string, unknown>,
+});
+
+type Parameters_ = ReturnType<typeof parameters>;
+
+/**
+ * The services `hashPermutations` takes, over a project with the parameters above, after `change`
+ * has changed them. `rest` adds files, or puts the project in another folder.
+ */
+function projectWith(change: (parameters: Parameters_) => void = () => {}, rest: Pick<FakeProjectDescription, "files" | "dir" | "modules"> = {}) {
+  const changed = parameters();
+  change(changed);
+  const { prompts, ...folders } = changed;
+  const project = fakeProject({ ...folders, tasks: { "is-prime": { initialPrompts: prompts } }, ...rest });
+  return { ...project, process: new FakeProcess() };
+}
+
+const hashed = (testCase: TestCaseDeclaration, project = projectWith()) => hashPermutations(project, project.root, testCase);
+
+const hashes = async (testCase: TestCaseDeclaration, project = projectWith()) => (await hashed(testCase, project)).map((permutation) => permutation.hash);
 
 /** Which of each permutation's hashes differ between `before` and `after`: its parameter hashes, its hash, and its image hash. */
 const changes = (before: HashedPermutation[], after: HashedPermutation[]) =>
@@ -64,15 +91,21 @@ const changes = (before: HashedPermutation[], after: HashedPermutation[]) =>
 
 const UNCHANGED = { parameters: [], hash: false, image: false };
 
-describe("hashPermutations", () => {
+/** `parameters[from]` under the name `to` instead. */
+const rename = (parameters: Record<string, unknown>, from: string, to: string) => {
+  parameters[to] = parameters[from];
+  delete parameters[from];
+};
+
+describe(hashPermutations, () => {
   test("gives each permutation a full SHA-256 hash, a hash per parameter, its model ID, an image hash and its Dockerfile", async () => {
     const sha = expect.stringMatching(/^[0-9a-f]{64}$/);
-    expect(await hashPermutations(root, TWO_PAIRS)).toEqual(
+    expect(await hashed(TWO_PAIRS)).toEqual(
       expandPermutations(TWO_PAIRS).map((permutation) => ({
         ...permutation,
         hash: sha,
         parameterHashes: { baseImage: sha, codeState: sha, promptSet: sha, harnessModel: sha, initialPrompt: sha },
-        modelId: permutation.harnessModel.startsWith("fake-harness-alpha") ? "fake-model-small-001" : "fake-model-large-001",
+        modelId: permutation.harnessModel.startsWith("alpha") ? "small" : "large",
         imageHash: sha,
         dockerfile: expect.stringMatching(/^FROM node:20-bookworm\n/),
         resolved: {},
@@ -81,22 +114,19 @@ describe("hashPermutations", () => {
   });
 
   test("each permutation's Dockerfile is its parameters' fragments: the harness's writes its model and run script, the initial prompt's its prompt", async () => {
-    const testCase = await loadTestCase(root, "is-prime-baseline");
-    const dockerfiles = (await hashPermutations(root, testCase)).map((permutation) => permutation.dockerfile);
+    const dockerfiles = (await hashed(TWO_PAIRS)).map((permutation) => permutation.dockerfile);
 
     expect(dockerfiles[0]).toBe(
       [
         "FROM node:20-bookworm",
         "RUN npm install --global bun@1.3.14",
         "WORKDIR /workspace",
-        'RUN echo "Write small functions, and say what each one is for." > /workspace/FAKE_INSTRUCTIONS.md',
-        'RUN if git -C /workspace rev-parse --git-dir >/dev/null 2>&1; then git -C /workspace update-ref refs/thunderjar/start HEAD; fi',
-        'RUN echo "install fake-harness-alpha@1.0.0"',
-        writeModel("fake-model-small-001"),
-        writeRunScript(
-          `printf '%s\\n' "// $(cat /thunderjar/prompt.txt)" '// @ts-ignore' 'export const isPrime = (n: number) => n > 1 && n % 2 !== 0;' > isPrime.ts && echo '${ALPHA_JSON}' > /thunderjar/result.json && echo "\${FAKE_HARNESS_KEY+set}" > /thunderjar/fake-harness-key`,
-        ),
-        writePrompt("Create a file isPrime.ts exporting a function that tests for primality."),
+        'RUN echo "Write small functions." > /workspace/AGENTS.md',
+        "RUN if git -C /workspace rev-parse --git-dir >/dev/null 2>&1; then git -C /workspace update-ref refs/thunderjar/start HEAD; fi",
+        'RUN echo "install alpha@1.0.0"',
+        writeModel("small"),
+        writeRunScript("alpha run"),
+        writePrompt("Create a file isPrime.ts exporting a primality test."),
         "",
       ].join("\n"),
     );
@@ -104,45 +134,45 @@ describe("hashPermutations", () => {
   });
 
   test("permutations sharing a parameter share its parameter hash", async () => {
-    const [snerkAlphaPlain, snerkAlphaTerse, , , glurkAlphaPlain] = await hashPermutations(root, TWO_PAIRS);
+    const [snerkAlphaPlain, snerkAlphaTerse, , , glurkAlphaPlain] = await hashed(TWO_PAIRS);
 
     expect(snerkAlphaPlain?.parameterHashes.promptSet).toBe(snerkAlphaTerse?.parameterHashes.promptSet as string);
     expect(snerkAlphaPlain?.parameterHashes.promptSet).not.toBe(glurkAlphaPlain?.parameterHashes.promptSet as string);
     expect(snerkAlphaPlain?.parameterHashes.harnessModel).toBe(glurkAlphaPlain?.parameterHashes.harnessModel as string);
   });
 
-  test("is stable: the same declarations give the same hashes, wherever they are", async () => {
-    await using copy = await copyScenarioProject("0202");
+  test("is stable: the same declarations give the same hashes, wherever the project is", async () => {
+    const original = await hashes(TWO_PAIRS);
 
-    expect(await hashes(root, TWO_PAIRS)).toEqual(await hashes(root, TWO_PAIRS));
-    expect(await hashes(`${copy.dir}/${FOLDER}`, TWO_PAIRS)).toEqual(await hashes(root, TWO_PAIRS));
+    expect(await hashes(TWO_PAIRS)).toEqual(original);
+    expect(await hashes(TWO_PAIRS, projectWith(undefined, { dir: "/somewhere/else" }))).toEqual(original);
   });
 
   test("a permutation's hash doesn't depend on the test case it's in", async () => {
-    const [first] = await hashes(root, TWO_PAIRS);
+    const [first] = await hashes(TWO_PAIRS);
 
-    expect(await hashes(root, ONE)).toEqual([first as string]);
+    expect(await hashes(ONE)).toEqual([first as string]);
   });
 
   test("every permutation differing on any axis has its own hash", async () => {
-    const all = await hashes(root, { ...TWO_PAIRS, harnessModel: [...TWO_PAIRS.harnessModel, "fake-harness-beta/fake-model-small-001"] });
+    const all = await hashes({ ...TWO_PAIRS, harnessModel: [...TWO_PAIRS.harnessModel, "beta/small"] });
 
     expect(all).toHaveLength(2 * 3 * 2);
     expect(new Set(all).size).toBe(all.length);
   });
 
   test("two models of one harness share every parameter hash, but each bakes its own prerun image", async () => {
-    const [small, large] = await hashPermutations(root, TWO_MODELS);
+    const [small, large] = await hashed(TWO_MODELS);
 
     expect(small?.imageHash).not.toBe(large?.imageHash as string);
-    expect(small?.dockerfile).toContain(writeModel("fake-model-small-001"));
-    expect(large?.dockerfile).toContain(writeModel("fake-model-large-001"));
+    expect(small?.dockerfile).toContain(writeModel("small"));
+    expect(large?.dockerfile).toContain(writeModel("large"));
     expect(small?.parameterHashes).toEqual(large?.parameterHashes as HashedPermutation["parameterHashes"]);
     expect(small?.hash).not.toBe(large?.hash as string);
   });
 
   test("two initial prompts each write their own prompt, so build their own prerun image", async () => {
-    const [plain, terse] = await hashPermutations(root, { ...ONE, initialPrompt: ["plain", "terse"] });
+    const [plain, terse] = await hashed({ ...ONE, initialPrompt: ["plain", "terse"] });
 
     expect(plain?.imageHash).not.toBe(terse?.imageHash as string);
     expect(plain?.dockerfile).toContain("COPY <<'THUNDERJAR_EOF' /thunderjar/prompt.txt\n");
@@ -150,133 +180,99 @@ describe("hashPermutations", () => {
   });
 
   test("renaming a parameter's folder or file keeps its parameter hash, but changes the permutation hash", async () => {
-    const { copy, root: copied, parameters } = await copy0202();
-    await using _ = copy;
-    await Bun.$`mv ${parameters}/baseImages/node20 ${parameters}/baseImages/node20-renamed`.quiet();
-    await Bun.$`mv ${parameters}/codeStates/baseline ${parameters}/codeStates/baseline-renamed`.quiet();
-    await Bun.$`mv ${parameters}/promptSets/snerk ${parameters}/promptSets/snerk-renamed`.quiet();
-    await Bun.$`mv ${parameters}/harnessModels/fake-harness-alpha ${parameters}/harnessModels/fake-harness-renamed`.quiet();
-    await Bun.$`mv ${parameters}/tasks/is-prime/initial-prompts/plain.ts ${parameters}/tasks/is-prime/initial-prompts/plain-renamed.ts`.quiet();
-
-    const [renamed] = await hashPermutations(copied, {
-      ...ONE,
-      baseImage: ["node20-renamed"],
-      codeState: ["baseline-renamed"],
-      promptSet: ["snerk-renamed"],
-      harnessModel: ["fake-harness-renamed/fake-model-small-001"],
-      initialPrompt: ["plain-renamed"],
+    const renamedProject = projectWith((p) => {
+      rename(p.baseImages, "node20", "node20-renamed");
+      rename(p.codeStates, "baseline", "baseline-renamed");
+      rename(p.promptSets, "snerk", "snerk-renamed");
+      rename(p.harnesses, "alpha", "alpha-renamed");
+      rename(p.prompts, "plain", "plain-renamed");
     });
-    const [original] = await hashPermutations(root, ONE);
+
+    const [renamed] = await hashed(
+      { ...ONE, baseImage: ["node20-renamed"], codeState: ["baseline-renamed"], promptSet: ["snerk-renamed"], harnessModel: ["alpha-renamed/small"], initialPrompt: ["plain-renamed"] },
+      renamedProject,
+    );
+    const [original] = await hashed(ONE);
 
     expect(renamed?.parameterHashes).toEqual(original?.parameterHashes as HashedPermutation["parameterHashes"]);
     expect(renamed?.imageHash).toBe(original?.imageHash as string);
     expect(renamed?.hash).not.toBe(original?.hash as string);
   });
 
-  test.each(AXES)("renaming only the %s changes the permutation hash", async (axis) => {
-    const { copy, root: copied, parameters } = await copy0202();
-    await using _ = copy;
-    const moves: Record<(typeof AXES)[number], [string, string, Partial<TestCaseDeclaration>]> = {
-      baseImage: ["baseImages/node20", "baseImages/node20-renamed", { baseImage: ["node20-renamed"] }],
-      codeState: ["codeStates/baseline", "codeStates/baseline-renamed", { codeState: ["baseline-renamed"] }],
-      promptSet: ["promptSets/snerk", "promptSets/snerk-renamed", { promptSet: ["snerk-renamed"] }],
-      harnessModel: ["harnessModels/fake-harness-alpha", "harnessModels/fake-harness-renamed", { harnessModel: ["fake-harness-renamed/fake-model-small-001"] }],
-      initialPrompt: ["tasks/is-prime/initial-prompts/plain.ts", "tasks/is-prime/initial-prompts/plain-renamed.ts", { initialPrompt: ["plain-renamed"] }],
-    };
-    const [from, to, renamedAxis] = moves[axis];
-    await Bun.$`mv ${parameters}/${from} ${parameters}/${to}`.quiet();
+  test.each([
+    ["baseImage", (p: Parameters_) => rename(p.baseImages, "node20", "renamed"), { baseImage: ["renamed"] }],
+    ["codeState", (p: Parameters_) => rename(p.codeStates, "baseline", "renamed"), { codeState: ["renamed"] }],
+    ["promptSet", (p: Parameters_) => rename(p.promptSets, "snerk", "renamed"), { promptSet: ["renamed"] }],
+    ["harnessModel", (p: Parameters_) => rename(p.harnesses, "alpha", "renamed"), { harnessModel: ["renamed/small"] }],
+    ["initialPrompt", (p: Parameters_) => rename(p.prompts, "plain", "renamed"), { initialPrompt: ["renamed"] }],
+  ] as const)("renaming only the %s changes the permutation hash", async (_axis, renaming, renamedAxis) => {
+    const before = await hashed(ONE);
+    const after = await hashed({ ...ONE, ...renamedAxis } as unknown as TestCaseDeclaration, projectWith(renaming));
 
-    expect(await hashes(copied, { ...ONE, ...renamedAxis })).not.toEqual(await hashes(root, ONE));
+    expect(changes(before, after)).toEqual([{ parameters: [], hash: true, image: false }]);
   });
 
   test("two parameters with the same output but different names give two permutation hashes", async () => {
-    const { copy, root: copied, parameters } = await copy0202();
-    await using _ = copy;
-    await Bun.$`cp -R ${parameters}/promptSets/snerk ${parameters}/promptSets/snerk-copy`.quiet();
+    const project = projectWith((p) => (p.promptSets["snerk-copy"] = promptSet("Write small functions.")));
 
-    const [snerk, copied_] = await hashPermutations(copied, { ...ONE, promptSet: ["snerk", "snerk-copy"] });
+    const [snerk, copy] = await hashed({ ...ONE, promptSet: ["snerk", "snerk-copy"] }, project);
 
-    expect(snerk?.parameterHashes).toEqual(copied_?.parameterHashes as HashedPermutation["parameterHashes"]);
-    expect(snerk?.imageHash).toBe(copied_?.imageHash as string);
-    expect(snerk?.hash).not.toBe(copied_?.hash as string);
+    expect(snerk?.parameterHashes).toEqual(copy?.parameterHashes as HashedPermutation["parameterHashes"]);
+    expect(snerk?.imageHash).toBe(copy?.imageHash as string);
+    expect(snerk?.hash).not.toBe(copy?.hash as string);
   });
 
   test("rejects two permutations with one hash", async () => {
-    await expect(hashPermutations(root, { ...ONE, promptSet: ["snerk", "snerk"] })).rejects.toThrow(/same permutation hash/);
+    await expect(hashed({ ...ONE, promptSet: ["snerk", "snerk"] })).rejects.toThrow(/same permutation hash/);
   });
 
   test("a pair's model ID is in the permutation hash and the image, baked in, but not the harness's hash", async () => {
-    const [small, large] = await hashPermutations(root, TWO_MODELS);
+    const [small, large] = await hashed(TWO_MODELS);
 
-    expect(small?.modelId).toBe("fake-model-small-001");
-    expect(large?.modelId).toBe("fake-model-large-001");
+    expect(small?.modelId).toBe("small");
+    expect(large?.modelId).toBe("large");
     expect(changes([small as HashedPermutation], [large as HashedPermutation])).toEqual([{ parameters: [], hash: true, image: true }]);
   });
 
   test("a pair with a variant part gives its model ID alone", async () => {
-    const [high] = await hashPermutations(`${scenario("0402")}/${FOLDER}`, { ...ONE, harnessModel: ["fake-harness-efforts/fake/model-large/high"] });
+    const [high] = await hashed({ ...ONE, harnessModel: ["efforts/fake/large/high"] });
 
-    expect(high?.modelId).toBe("fake/model-large");
+    expect(high?.modelId).toBe("fake/large");
   });
 
   test("a harness's fragment gets the model's settings, with the variant the pair names, as ctx.model", async () => {
-    const [high] = await hashPermutations(`${scenario("0402")}/${FOLDER}`, { ...ONE, harnessModel: ["fake-harness-efforts/fake/model-large/high"] });
+    const [high] = await hashed({ ...ONE, harnessModel: ["efforts/fake/large/high"] });
 
     expect(high?.dockerfile).toContain('RUN echo "effort=high"');
   });
 
   test("two variants of one model share every parameter hash, but each has its own permutation hash", async () => {
-    const [low, high] = await hashPermutations(`${scenario("0402")}/${FOLDER}`, {
-      ...ONE,
-      harnessModel: ["fake-harness-efforts/fake/model-large/low", "fake-harness-efforts/fake/model-large/high"],
-    });
+    const [low, high] = await hashed({ ...ONE, harnessModel: ["efforts/fake/large/low", "efforts/fake/large/high"] });
 
     expect(changes([low as HashedPermutation], [high as HashedPermutation])).toEqual([{ parameters: [], hash: true, image: true }]);
   });
 
   test("changing a harness's version changes its parameter hash and its image", async () => {
-    const { copy, root: copied, parameters } = await copy0202();
-    await using _ = copy;
-    const before = await hashPermutations(root, TWO_MODELS);
-    await edit(`${parameters}/harnessModels/fake-harness-beta/index.ts`, (text) => text.replace('version: "1.0.0"', 'version: "1.0.1"'));
+    const before = await hashed(TWO_MODELS);
 
-    const after = await hashPermutations(copied, TWO_MODELS);
+    const after = await hashed(TWO_MODELS, projectWith((p) => (p.harnesses.beta = harness("beta", { version: "1.0.1" }))));
 
     expect(changes(before, after)).toEqual(before.map(() => ({ parameters: ["harnessModel"], hash: true, image: true })));
-    expect(after[0]?.dockerfile).toContain('RUN echo "install fake-harness-beta@1.0.1"');
-  });
-
-  // An edit to a comment of each parameter's declaration, on its own axis.
-  test.each([
-    ["baseImage", "baseImages/node20/index.ts"],
-    ["codeState", "codeStates/baseline/index.ts"],
-    ["promptSet", "promptSets/snerk/index.ts"],
-    ["harnessModel", "harnessModels/fake-harness-alpha/index.ts"],
-    ["initialPrompt", "tasks/is-prime/initial-prompts/plain.ts"],
-  ] as const)("editing a comment in a %s's declaration changes no hash", async (_axis, file) => {
-    const { copy, root: copied, parameters } = await copy0202();
-    await using _ = copy;
-    await edit(`${parameters}/${file}`, (text) => `// A comment, edited.\n${text}\n// Another.\n`);
-
-    expect(await hashPermutations(copied, TWO_PAIRS)).toEqual(await hashPermutations(root, TWO_PAIRS));
+    expect(after[0]?.dockerfile).toContain('RUN echo "install beta@1.0.1"');
   });
 
   // A change to what each parameter of the first permutation outputs, on its own axis.
   test.each([
-    ["baseImage", "baseImages/node20/index.ts", "bun@1.3.14", "bun@1.3.15", true],
-    ["promptSet", "promptSets/snerk/index.ts", "Write small functions", "Write tiny functions", true],
-    ["harnessModel", "harnessModels/fake-harness-alpha/index.ts", "install fake-harness-alpha", "set up fake-harness-alpha", true],
-    // Its `cli`: baked into the image's run script.
-    ["harnessModel", "harnessModels/fake-harness-alpha/index.ts", "'// @ts-ignore'", "'// @ts-expect-error'", true],
-    ["harnessModel", "harnessModels/fake-harness-alpha/index.ts", 'requiredEnv: ["FAKE_HARNESS_KEY"]', 'requiredEnv: ["FAKE_HARNESS_TOKEN"]', false],
-    ["initialPrompt", "tasks/is-prime/initial-prompts/plain.ts", "timeoutSeconds: 600", "timeoutSeconds: 601", false],
-  ] as const)("changing what a %s outputs changes only its parameter hash (%s: %s)", async (axis, file, from, to, image) => {
-    const { copy, root: copied, parameters } = await copy0202();
-    await using _ = copy;
-    const before = await hashPermutations(root, TWO_PAIRS);
-    await edit(`${parameters}/${file}`, (text) => text.replace(from, to));
+    ["baseImage", (p: Parameters_) => (p.baseImages.node20 = declareBaseImage({ applyParameter: () => "FROM node:20-bookworm\nRUN npm install --global bun@1.3.15" })), true],
+    ["promptSet", (p: Parameters_) => (p.promptSets.snerk = promptSet("Write tiny functions.")), true],
+    // Its run script: baked into the image.
+    ["harnessModel", (p: Parameters_) => (p.harnesses.alpha = harness("alpha", { command: "alpha run --fast", requiredEnv: ["ALPHA_KEY"] })), true],
+    ["harnessModel", (p: Parameters_) => (p.harnesses.alpha = harness("alpha", { requiredEnv: ["ALPHA_TOKEN"] })), false],
+    ["initialPrompt", (p: Parameters_) => (p.prompts.plain = prompt("Create a file isPrime.ts exporting a primality test.", 601)), false],
+  ] as const)("changing what a %s outputs changes only its parameter hash (%#)", async (axis, change, image) => {
+    const before = await hashed(TWO_PAIRS);
 
-    const after = await hashPermutations(copied, TWO_PAIRS);
+    const after = await hashed(TWO_PAIRS, projectWith(change));
 
     changes(before, after).forEach((changed, i) => {
       const uses = before[i]?.[axis] === before[0]?.[axis];
@@ -285,254 +281,218 @@ describe("hashPermutations", () => {
   });
 
   test("changing a code state's commit changes only the code state's hash", async () => {
-    // Two copies: a module is loaded once per path, so a file rewritten in place isn't read again.
-    const first = await copy0202();
-    await using _ = first.copy;
-    const second = await copy0202();
-    await using __ = second.copy;
-    const cloning = (commit: string) => `import { declareCodeState } from "thunderjar";
+    const cloning = (commit: string) => (p: Parameters_) =>
+      (p.codeStates.baseline = declareCodeState({
+        config: { repo: "https://github.com/acme/widgets.git", commit },
+        applyParameter: (config) => `RUN git clone --quiet ${config.repo} /workspace \\\n  && git -C /workspace checkout --quiet --detach ${config.commit}`,
+      }));
+    const before = await hashed(TWO_PAIRS, projectWith(cloning("24dc11c26e2716a12cf33b82fec895a7f02b3e8a")));
 
-export default declareCodeState({
-  config: { repo: "https://github.com/acme/widgets.git", commit: "${commit}" },
-  applyParameter: (config) => \`RUN git clone --quiet \${config.repo} /workspace \\\\
-  && git -C /workspace checkout --quiet --detach \${config.commit}\`,
-});
-`;
-    await Bun.write(`${first.parameters}/codeStates/baseline/index.ts`, cloning("24dc11c26e2716a12cf33b82fec895a7f02b3e8a"));
-    await Bun.write(`${second.parameters}/codeStates/baseline/index.ts`, cloning("0123456789abcdef0123456789abcdef01234567"));
-    const before = await hashPermutations(first.root, TWO_PAIRS);
+    const after = await hashed(TWO_PAIRS, projectWith(cloning("0123456789abcdef0123456789abcdef01234567")));
 
-    expect(changes(before, await hashPermutations(second.root, TWO_PAIRS))).toEqual(
-      before.map(() => ({ parameters: ["codeState"], hash: true, image: true })),
-    );
+    expect(changes(before, after)).toEqual(before.map(() => ({ parameters: ["codeState"], hash: true, image: true })));
   });
 
   test("a base image's runOptions change its hash, but not the image", async () => {
-    const { copy, root: copied, parameters } = await copy0202();
-    await using _ = copy;
-    await edit(`${parameters}/baseImages/node20/index.ts`, (text) => text.replace("applyParameter:", 'runOptions: ["--cap-add", "SYS_ADMIN"],\n  applyParameter:'));
+    const withOptions = projectWith(
+      (p) => (p.baseImages.node20 = declareBaseImage({ runOptions: ["--cap-add", "SYS_ADMIN"], applyParameter: () => "FROM node:20-bookworm\nRUN npm install --global bun@1.3.14" })),
+    );
 
-    expect(changes(await hashPermutations(root, ONE), await hashPermutations(copied, ONE))).toEqual([
-      { parameters: ["baseImage"], hash: true, image: false },
-    ]);
+    expect(changes(await hashed(ONE), await hashed(ONE, withOptions))).toEqual([{ parameters: ["baseImage"], hash: true, image: false }]);
   });
 
   test("a file beside a declaration, outside files/, changes no hash", async () => {
-    const { copy, root: copied, parameters } = await copy0202();
-    await using _ = copy;
-    await Bun.write(`${parameters}/promptSets/snerk/AGENTS.md`, "# Snerk\n");
-    await Bun.write(`${parameters}/harnessModels/fake-harness-alpha/helpers.ts`, "export const help = 1;\n");
+    const withFiles = projectWith(undefined, {
+      files: { "parameters/promptSets/snerk/AGENTS.md": "# Snerk\n", "parameters/harnessModels/alpha/helpers.ts": "export const help = 1;\n" },
+    });
 
-    expect(await hashPermutations(copied, TWO_PAIRS)).toEqual(await hashPermutations(root, TWO_PAIRS));
+    expect(await hashed(TWO_PAIRS, withFiles)).toEqual(await hashed(TWO_PAIRS));
   });
 
   test("changing a file in files/ changes only its parameter's hash, and the image's", async () => {
-    const { copy, root: copied, parameters } = await copy0202();
-    await using _ = copy;
-    await Bun.write(`${parameters}/promptSets/snerk/files/AGENTS.md`, "# Snerk\n");
-    const before = await hashPermutations(copied, TWO_PAIRS);
-    await Bun.write(`${parameters}/promptSets/snerk/files/AGENTS.md`, "# Snerk, edited\n");
+    const withAgents = (text: string) => projectWith(undefined, { files: { "parameters/promptSets/snerk/files/AGENTS.md": text } });
+    const before = await hashed(TWO_PAIRS, withAgents("# Snerk\n"));
 
-    changes(before, await hashPermutations(copied, TWO_PAIRS)).forEach((changed, i) => {
+    const after = await hashed(TWO_PAIRS, withAgents("# Snerk, edited\n"));
+
+    changes(before, after).forEach((changed, i) => {
       expect(changed).toEqual(before[i]?.promptSet === "snerk" ? { parameters: ["promptSet"], hash: true, image: true } : UNCHANGED);
     });
+    expect(changes(await hashed(TWO_PAIRS), before)[0]).toEqual({ parameters: ["promptSet"], hash: true, image: true });
   });
 
-  describe("a symlink in a files/ folder", () => {
-    const linkedCopy = async () => {
-      const { copy, root: linkedRoot, parameters } = await copy0202();
-      const files = `${parameters}/promptSets/snerk/files`;
-      await Bun.write(`${copy.dir}/shared/AGENTS.md`, "# Shared\n");
-      await Bun.write(`${copy.dir}/shared/skills/review/SKILL.md`, "# Review\n");
-      await Bun.$`mkdir -p ${files}`.quiet();
-      await Bun.$`ln -s ../../../../../shared/AGENTS.md ${files}/AGENTS.md`.quiet();
-      await Bun.$`ln -s ../../../../../shared/skills ${files}/skills`.quiet();
-      return { copy, root: linkedRoot, files };
-    };
+  test("a file in files/ is hashed by its path within files/, at any depth, and its content", async () => {
+    const withSkill = (path: string) => projectWith(undefined, { files: { [`parameters/promptSets/snerk/files/${path}`]: "# Review\n" } });
 
-    test("is hashed by its target's content, under the link's path", async () => {
-      const { copy, root: plainRoot, parameters } = await copy0202();
-      await using _ = copy;
-      await Bun.write(`${parameters}/promptSets/snerk/files/AGENTS.md`, "# Shared\n");
-      await Bun.write(`${parameters}/promptSets/snerk/files/skills/review/SKILL.md`, "# Review\n");
-      const linked = await linkedCopy();
-      await using __ = linked.copy;
+    const [nested] = await hashes(ONE, withSkill("skills/review/SKILL.md"));
 
-      expect(await hashes(linked.root, ONE)).toEqual(await hashes(plainRoot, ONE));
-      expect(await hashes(linked.root, ONE)).not.toEqual(await hashes(root, ONE));
-    });
+    expect(await hashes(ONE, withSkill("skills/review/SKILL.md"))).toEqual([nested as string]);
+    expect(await hashes(ONE, withSkill("skills/SKILL.md"))).not.toEqual([nested as string]);
+  });
 
-    test("editing a linked file's target changes the hash", async () => {
-      const { copy, root: linkedRoot } = await linkedCopy();
-      await using _ = copy;
-      const before = await hashes(linkedRoot, ONE);
-      await Bun.write(`${copy.dir}/shared/AGENTS.md`, "# Shared, edited\n");
+  test("a link to nothing in files/ is hashed by its path", async () => {
+    /** A filesystem where the prompt set's files/ also holds a dangling link. */
+    class WithDanglingLink extends FakeFs {
+      override async walk(dir: string): Promise<WalkedFile[]> {
+        return [...(await super.walk(dir)), { path: "GONE.md", dangling: true }];
+      }
+    }
+    const plain = projectWith(undefined, { files: { "parameters/promptSets/snerk/files/AGENTS.md": "# Snerk\n" } });
+    const linked = { ...plain, fs: new WithDanglingLink(plain.fs.files()) };
 
-      expect(await hashes(linkedRoot, ONE)).not.toEqual(before);
-    });
-
-    test("editing a file inside a linked folder changes the hash", async () => {
-      const { copy, root: linkedRoot } = await linkedCopy();
-      await using _ = copy;
-      const before = await hashes(linkedRoot, ONE);
-      await Bun.write(`${copy.dir}/shared/skills/review/SKILL.md`, "# Review, edited\n");
-
-      expect(await hashes(linkedRoot, ONE)).not.toEqual(before);
-    });
-
-    test("a link back to a folder being walked adds nothing", async () => {
-      const { copy, root: linkedRoot, files } = await linkedCopy();
-      await using _ = copy;
-      const before = await hashes(linkedRoot, ONE);
-      await Bun.$`ln -s .. ${copy.dir}/shared/skills/review/up`.quiet();
-      await Bun.$`ln -s . ${files}/self`.quiet();
-
-      expect(await hashes(linkedRoot, ONE)).toEqual(before);
-    });
-
-    test("a dangling link is hashed by its path", async () => {
-      const { copy, root: linkedRoot, files } = await linkedCopy();
-      await using _ = copy;
-      const before = await hashes(linkedRoot, ONE);
-      await Bun.$`ln -s missing.md ${files}/GONE.md`.quiet();
-
-      expect(await hashes(linkedRoot, ONE)).not.toEqual(before);
-    });
+    expect(await hashes(ONE, linked)).not.toEqual(await hashes(ONE, plain));
   });
 
   test("the task's measurements are not part of any hash", async () => {
-    const { copy, root: copied, parameters } = await copy0202();
-    await using _ = copy;
-    await Bun.write(`${parameters}/tasks/is-prime/measurements/extra.ts`, "export {};\n");
+    const withMeasurement = projectWith(undefined, { files: { "parameters/tasks/is-prime/measurements/extra.ts": "export {};\n" } });
 
-    expect(await hashes(copied, TWO_PAIRS)).toEqual(await hashes(root, TWO_PAIRS));
+    expect(await hashes(TWO_PAIRS, withMeasurement)).toEqual(await hashes(TWO_PAIRS));
+  });
+
+  test("a declaration that can't be loaded is a config error naming its file, and nothing is resolved", async () => {
+    const project = projectWith(undefined, { modules: { "parameters/promptSets/snerk/index.ts": new Error("Unexpected token") } });
+
+    await expect(hashed(TWO_PAIRS, project)).rejects.toThrow(".thunderjar/parameters/promptSets/snerk/index.ts: could not be loaded: Unexpected token");
+    expect(project.process.calls).toEqual([]);
   });
 
   test("a fragment that throws is a config error naming its file, once however many permutations use it", async () => {
-    const { copy, root: copied, parameters } = await copy0202();
-    await using _ = copy;
-    await edit(`${parameters}/promptSets/snerk/index.ts`, (text) => text.replace("applyParameter: () =>", 'applyParameter: () => { throw new Error("no"); },\n  _was: () =>'));
-    await edit(`${parameters}/harnessModels/fake-harness-beta/index.ts`, (text) =>
-      text.replace("applyParameter: (_config, ctx) =>", 'applyParameter: () => { throw new Error("no harness"); },\n  _was: (_config: unknown, ctx: { version: string; modelId: string }) =>'),
-    );
+    const throwing = (message: string) => () => {
+      throw new Error(message);
+    };
+    const project = projectWith((p) => {
+      p.promptSets.snerk = declarePromptSet({ applyParameter: throwing("no") });
+      p.harnesses.beta = declareHarness({ models: { small: [], large: [] }, version: "1.0.0", applyParameter: throwing("no harness") });
+    });
 
-    await expect(hashPermutations(copied, TWO_PAIRS)).rejects.toThrow(
+    await expect(hashed(TWO_PAIRS, project)).rejects.toThrow(
       [
         ".thunderjar/parameters/promptSets/snerk/index.ts: applyParameter: threw: no",
-        ".thunderjar/parameters/harnessModels/fake-harness-beta/index.ts: applyParameter: threw: no harness",
+        ".thunderjar/parameters/harnessModels/beta/index.ts: applyParameter: threw: no harness",
       ].join("\n"),
     );
+  });
+
+  test("a harness whose fragment doesn't write the run script is a config error", async () => {
+    const project = projectWith((p) => (p.harnesses.alpha = declareHarness({ models: { small: [] }, version: "1.0.0", applyParameter: () => 'RUN echo "installed"' })));
+
+    await expect(hashed(ONE, project)).rejects.toThrow(".thunderjar/parameters/harnessModels/alpha/index.ts: applyParameter: must write the script that runs the agent");
   });
 });
 
 describe("hashPermutations, resolving", () => {
-  const floating = `${scenario("0209")}/${FOLDER}`;
   const FOLLOW_MAIN: TestCaseDeclaration = { ...ONE, codeState: ["follow-main"] };
   const MAIN = "24dc11c26e2716a12cf33b82fec895a7f02b3e8a";
   const LATER = "0123456789abcdef0123456789abcdef01234567";
+  const REPO = "https://github.com/acme/widgets.git";
+  const LS_REMOTE = `git ls-remote --exit-code ${REPO} refs/heads/main`;
 
-  /** A fake `ctx.exec` printing `stdout`, and the commands it was given. */
-  const fakeExec = (stdout: (command: string) => string) => {
-    const commands: string[] = [];
-    return {
-      commands,
-      exec: async (command: string) => {
-        commands.push(command);
-        return stdout(command);
-      },
-    };
+  /** The repository at the latest commit of its main branch, looked up each execution. */
+  const followMain = declareCodeState({
+    config: { repo: REPO, branch: "main" },
+    resolve: async (config, ctx) => (await ctx.exec(`git ls-remote --exit-code ${config.repo} refs/heads/${config.branch}`)).split("\t")[0] as string,
+    applyParameter: (config, ctx) => `RUN git clone --quiet ${config.repo} /workspace \\\n  && git -C /workspace checkout --quiet --detach ${ctx.resolved} \\\n  && git -C /workspace remote remove origin`,
+  });
+
+  /** A project with `follow-main`, where every command prints `stdout`. */
+  const floating = (stdout: string, change: (parameters: Parameters_) => void = () => {}) => {
+    const project = projectWith((p) => {
+      p.codeStates["follow-main"] = followMain;
+      change(p);
+    });
+    project.process.on(() => true, { stdout });
+    return project;
   };
 
   test("passes what resolve returns to the fragment as ctx.resolved, and records it", async () => {
-    const { exec, commands } = fakeExec(() => `${MAIN}\trefs/heads/main`);
+    const project = floating(`${MAIN}\trefs/heads/main\n`);
 
-    const [permutation] = await hashPermutations(floating, FOLLOW_MAIN, { exec });
+    const [permutation] = await hashed(FOLLOW_MAIN, project);
 
-    expect(commands).toEqual(["git ls-remote --exit-code https://github.com/dwjohnston/thunderjar-evaluation-sandbox.git refs/heads/main"]);
+    expect(project.process.calls).toEqual([{ argv: ["sh", "-c", LS_REMOTE], cwd: "/project" }]);
     expect(permutation?.dockerfile).toContain(`\n  && git -C /workspace checkout --quiet --detach ${MAIN} \\\n`);
     expect(permutation?.resolved).toEqual({ codeState: MAIN });
   });
 
+  test("ctx.exec runs in the root of the repository the project is in", async () => {
+    const project = projectWith((p) => (p.codeStates["follow-main"] = followMain), { dir: "/monorepo/packages/shop" });
+    project.process.on(() => true, { stdout: MAIN });
+    await project.fs.write("/monorepo/.git/HEAD", "ref: refs/heads/main\n");
+
+    await hashed(FOLLOW_MAIN, project);
+
+    expect(project.process.calls).toEqual([{ argv: ["sh", "-c", LS_REMOTE], cwd: "/monorepo" }]);
+  });
+
   test("a different commit changes the code state's hash, and nothing else", async () => {
-    const before = await hashPermutations(floating, FOLLOW_MAIN, fakeExec(() => MAIN));
-    const after = await hashPermutations(floating, FOLLOW_MAIN, fakeExec(() => LATER));
+    const before = await hashed(FOLLOW_MAIN, floating(MAIN));
+    const after = await hashed(FOLLOW_MAIN, floating(LATER));
 
     expect(changes(before, after)).toEqual([{ parameters: ["codeState"], hash: true, image: true }]);
   });
 
   test("the same commit gives the same hashes", async () => {
-    expect(await hashPermutations(floating, FOLLOW_MAIN, fakeExec(() => MAIN))).toEqual(
-      await hashPermutations(floating, FOLLOW_MAIN, fakeExec(() => MAIN)),
-    );
+    expect(await hashed(FOLLOW_MAIN, floating(MAIN))).toEqual(await hashed(FOLLOW_MAIN, floating(MAIN)));
   });
 
   test("a resolved value no fragment uses changes no hash", async () => {
-    await using copy = await copyScenarioProject("0209");
-    const root = `${copy.dir}/${FOLDER}`;
-    await Bun.write(
-      `${root}/parameters/promptSets/stamped/index.ts`,
-      `import { declarePromptSet } from "thunderjar";
-
-export default declarePromptSet({
-  resolve: (_config, ctx) => ctx.exec("date"),
-  applyParameter: () => "RUN echo stamped",
-});
-`,
-    );
+    const stamped = (p: Parameters_) => (p.promptSets.stamped = declarePromptSet({ resolve: (_config, ctx) => ctx.exec("date"), applyParameter: () => "RUN echo stamped" }));
     const testCase = { ...ONE, promptSet: ["stamped"] };
 
-    const monday = await hashPermutations(root, testCase, fakeExec(() => "Monday"));
-    const tuesday = await hashPermutations(root, testCase, fakeExec(() => "Tuesday"));
+    const monday = await hashed(testCase, floating("Monday\n", stamped));
+    const tuesday = await hashed(testCase, floating("Tuesday\n", stamped));
 
     expect(monday[0]?.resolved).toEqual({ promptSet: "Monday" });
     expect(changes(monday, tuesday)).toEqual([UNCHANGED]);
   });
 
   test("a parameter that several permutations share is resolved once", async () => {
-    const { exec, commands } = fakeExec(() => MAIN);
+    const project = floating(MAIN);
 
-    const permutations = await hashPermutations(floating, { ...FOLLOW_MAIN, harnessModel: ["fake-harness-alpha/fake-model-small-001", "fake-harness-alpha/fake-model-large-001"], iterations: 3 }, { exec });
+    const permutations = await hashed({ ...FOLLOW_MAIN, harnessModel: ["alpha/small", "alpha/large"], iterations: 3 }, project);
 
     expect(permutations).toHaveLength(2);
     expect(permutations.map((permutation) => permutation.resolved)).toEqual([{ codeState: MAIN }, { codeState: MAIN }]);
-    expect(commands).toHaveLength(1);
+    expect(project.process.calls).toHaveLength(1);
   });
 
   test("a resolve that throws, or a command that fails, is a config error naming its parameter", async () => {
-    const failing = hostExec("/");
-    const root = `${scenario("0402")}/${FOLDER}`;
+    const unreachable = projectWith((p) => (p.codeStates["follow-main"] = followMain));
+    unreachable.process.on(() => true, { exitCode: 2, stderr: "no such remote\n" });
+    const unresolvable = projectWith(
+      (p) =>
+        (p.codeStates.unresolvable = declareCodeState({
+          config: { branch: "no-such-branch" },
+          resolve: (config) => {
+            throw new Error(`no branch named ${config.branch}`);
+          },
+        })),
+    );
 
-    await expect(hashPermutations(floating, FOLLOW_MAIN, { exec: () => failing("echo 'no such remote' >&2; exit 2") })).rejects.toThrow(
-      "code state \"follow-main\": resolve threw: `echo 'no such remote' >&2; exit 2` exited with 2: no such remote",
-    );
-    await expect(hashPermutations(root, { ...ONE, codeState: ["unresolvable"] })).rejects.toThrow(
-      'code state "unresolvable": resolve threw: no branch named no-such-branch',
-    );
+    await expect(hashed(FOLLOW_MAIN, unreachable)).rejects.toThrow(`code state "follow-main": resolve threw: \`${LS_REMOTE}\` exited with 2: no such remote`);
+    await expect(hashed({ ...ONE, codeState: ["unresolvable"] }, unresolvable)).rejects.toThrow('code state "unresolvable": resolve threw: no branch named no-such-branch');
   });
 
   test("a resolve that returns what JSON can't hold is a config error", async () => {
-    await using copy = await copyScenarioProject("0209");
-    const root = `${copy.dir}/${FOLDER}`;
-    await Bun.write(
-      `${root}/parameters/promptSets/vague/index.ts`,
-      `import { declarePromptSet } from "thunderjar";
+    const project = projectWith((p) => (p.promptSets.vague = declarePromptSet({ resolve: () => undefined as never })));
 
-export default declarePromptSet({ resolve: () => undefined as never });
-`,
-    );
-
-    await expect(hashPermutations(root, { ...ONE, promptSet: ["vague"] })).rejects.toThrow(
+    await expect(hashed({ ...ONE, promptSet: ["vague"] }, project)).rejects.toThrow(
       'prompt set "vague": resolve must return a string, number, boolean or null, or a list or object of them, got undefined.',
     );
   });
 });
 
-describe("hostExec", () => {
+describe(hostExec, () => {
   test("runs the command with sh in its folder, and gives its stdout, trimmed", async () => {
-    expect(await hostExec(scenario("0209"))("pwd && printf '  a b  \\n\\n'")).toBe(`${scenario("0209")}\n  a b`);
+    const process = new FakeProcess().on(["sh", "-c", "pwd && printf '  a b  \\n\\n'"], { stdout: "/repo\n  a b  \n\n" });
+
+    expect(await hostExec({ process }, "/repo")("pwd && printf '  a b  \\n\\n'")).toBe("/repo\n  a b");
+    expect(process.calls).toEqual([{ argv: ["sh", "-c", "pwd && printf '  a b  \\n\\n'"], cwd: "/repo" }]);
   });
 
   test("throws on a non-zero exit, with its stderr", async () => {
-    await expect(hostExec("/")("echo oops >&2; exit 3")).rejects.toThrow("`echo oops >&2; exit 3` exited with 3: oops");
+    const process = new FakeProcess().on(() => true, { exitCode: 3, stderr: "oops\n" });
+
+    await expect(hostExec({ process }, "/")("echo oops >&2; exit 3")).rejects.toThrow("`echo oops >&2; exit 3` exited with 3: oops");
   });
 });

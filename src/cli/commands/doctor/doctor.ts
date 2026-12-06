@@ -11,7 +11,7 @@ import { reportingConfigErrors } from "../../configErrors.ts";
 import { jsonOption } from "../../json.ts";
 
 /** The services a helper writes its output and exit code with. */
-type Out = Pick<Services, "displayer" | "io" | "fs" | "moduleLoader" | "runDataStore" | "runDataStoreLocation">;
+type Out = Pick<Services, "displayer" | "io" | "fs" | "moduleLoader" | "runDataStore" | "runDataStoreLocation" | "hostDocker" | "runtimeDocker" | "process" | "env" | "random">;
 
 const STEP_LABEL = { build: "Building", push: "Pushing", pull: "Pulling through the runtime" } as const;
 
@@ -73,7 +73,7 @@ async function doctor(services: Out, cwd: string, json = false): Promise<void> {
     } else {
       current = { check: "imageStore", status: "ok", target: imageStore.repository };
       line = services.displayer.waitingLine(`Docker login for ${imageStore.repository} ... `);
-      await checkImageStore(imageStore);
+      await checkImageStore(services, imageStore);
       line.finish("ok");
       line = undefined;
       checks.push(current);
@@ -86,7 +86,7 @@ async function doctor(services: Out, cwd: string, json = false): Promise<void> {
     }
     current = { check: "runtime", status: "ok", target: runtime.command.join(" ") };
     services.displayer.print(`Runtime: \`${runtime.command.join(" ")}\``);
-    await probeRuntime(imageStore, runtime, {
+    await probeRuntime(services, imageStore, {
       onStep: (s, target) => {
         line = services.displayer.waitingLine(`  ${STEP_LABEL[s]} ${target} ... `);
       },
