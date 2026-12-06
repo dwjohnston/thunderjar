@@ -152,7 +152,7 @@ Recorded in <DATA>/runs.sqlite
       testCase: "two-harnesses",
       task: "is-prime",
       permutation: 1,
-      permutationHash: expect.stringMatching(/^bef6be59[0-9a-f]{56}$/),
+      permutationHash: expect.stringMatching(/^561033af[0-9a-f]{56}$/),
       iteration: 1,
       postrunImage: `thunderjar-postrun:${id}-1-1`,
       ranAt: new Date(alpha.execution.startedAt).toISOString(),
@@ -192,7 +192,7 @@ Recorded in <DATA>/runs.sqlite
       },
     });
     expect(alpha.execution.finishedAt).toBeGreaterThanOrEqual(alpha.execution.startedAt);
-    expect(beta.permutationHash).toStartWith("6200c233");
+    expect(beta.permutationHash).toStartWith("b3a26367");
     expect(beta.harnessModel.modelId).toBe("fake-model-large-001");
     expect(beta.harnessResult).toBe('{"model":"fake-model-large-001","reply":"I wrote isPrime.ts, and tested it up to 100."}\n');
     expect(beta.reply).toEqual({ outcome: "collected", text: "I wrote isPrime.ts, and tested it up to 100." });
@@ -677,8 +677,8 @@ describe("run --json", () => {
     expect(result.uploadBacklog).toBe(0);
     expect(result.manifest).toEqual(expect.objectContaining({ executionId: "<ULID>", testCaseName: "two-harnesses", task: "is-prime", concurrency: 1, imageStore: null, overrides: {} }));
     // Each run by its ID: the execution's, the start of its permutation's hash, and its iteration.
-    expect(result.manifest?.runs.map(({ runId }) => runId)).toEqual(["<ULID>-bef6be59-i1", "<ULID>-6200c233-i1"]);
-    expect(Object.keys(result.runs)).toEqual(["<ULID>-bef6be59-i1", "<ULID>-6200c233-i1"]);
+    expect(result.manifest?.runs.map(({ runId }) => runId)).toEqual(["<ULID>-561033af-i1", "<ULID>-b3a26367-i1"]);
+    expect(Object.keys(result.runs)).toEqual(["<ULID>-561033af-i1", "<ULID>-b3a26367-i1"]);
     const stored = (await readStore(data)).containerRuns;
     expect(stored).toHaveLength(2);
     Object.values(result.runs).forEach((run, i) => {
@@ -706,7 +706,7 @@ describe("run --json", () => {
 
     expect(stderr).toBe("");
     expect(exitCode).toBe(0);
-    const hash = "bef6be59e0075f3bc210d929098246bb6b2e437acfcc81fe71dd66e5581b7953";
+    const hash = "561033afd3996856b873048b94a11fc2bce1fd92cd37444faa992186fab0f8c4";
     expect(JSON.parse(stdout)).toEqual({
       mode: "dry-run",
       runs: {},
@@ -745,7 +745,7 @@ describe("run --json", () => {
         ],
         runs: [
           {
-            runId: "<ULID>-bef6be59-i1",
+            runId: "<ULID>-561033af-i1",
             permutationHash: hash,
             permutation: 1,
             iteration: 1,

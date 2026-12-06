@@ -10,8 +10,12 @@
 // A parameter's `resolve` runs first, once per execution, and its result reaches the hash only
 // through the text it ends up in.
 //
-// The permutation hash, which identifies runs, is of every parameter hash, the model ID and its
-// settings, when it has any. The prerun image hash is of what the image is built from alone: its
+// The permutation hash, which identifies runs, is of every parameter's name and hash, the model ID
+// and its settings, when it has any. Names are in it so two parameters with the same output, e.g.
+// two empty prompt sets, still make two permutations; a parameter hash stays content-only, so
+// identical parameters share a prerun image. Two permutations with one hash are rejected.
+//
+// The prerun image hash is of what the image is built from alone: its
 // Dockerfile, with the harness's fragment rendered with the pair's model, and each folder
 // parameter's `files/`.
 import { $, CryptoHasher, Glob } from "bun";
@@ -323,7 +327,7 @@ export async function hashPermutations(root: string, testCase: TestCaseDeclarati
     permutations.push({
       ...permutation,
       // The model's settings only when it has some, so a model without keeps the hash it had before them.
-      hash: sha256(JSON.stringify({ parameterHashes, modelId: harnessModel.modelId, ...(Object.keys(harnessModel.model).length > 0 && { model: harnessModel.model }) })),
+      hash: sha256(JSON.stringify({ parameterNames: Object.fromEntries(AXES.map((axis) => [axis, permutation[axis]])), parameterHashes, modelId: harnessModel.modelId, ...(Object.keys(harnessModel.model).length > 0 && { model: harnessModel.model }) })),
       parameterHashes,
       modelId: harnessModel.modelId,
       imageHash: sha256(JSON.stringify({ dockerfile, files })),
@@ -332,5 +336,17 @@ export async function hashPermutations(root: string, testCase: TestCaseDeclarati
     });
   }
   if (problems.length > 0) throw problemsError(problems);
+  const byHash = Map.groupBy(permutations, (permutation) => permutation.hash);
+  const collisions = [...byHash.values()].filter((group) => group.length > 1);
+  if (collisions.length > 0) {
+    throw new ConfigError(
+      ...collisions.map(
+        (group) =>
+          `${group.length} permutations have the same permutation hash, so their container runs would collide: ${group
+            .map((permutation) => AXES.map((axis) => permutation[axis]).join(" · "))
+            .join(", ")}. Is a parameter listed twice in the test case?`,
+      ),
+    );
+  }
   return permutations;
 }
