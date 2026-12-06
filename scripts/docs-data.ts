@@ -60,7 +60,7 @@ export async function docsData(root: string): Promise<DocsData> {
     // Presets are documented where they're defined: in src/export/harness, then every other file in
     // src/export, then the instruments, but tests. Older generators have no withPresets.
     if (docgen.withPresets !== undefined) {
-      const scan = (pattern: string) => [...new Bun.Glob(pattern).scanSync(root)].filter((path) => !path.endsWith("declarations.ts") && !path.endsWith("api/files.ts") && !path.endsWith(".test.ts")).sort();
+      const scan = (pattern: string) => [...new Bun.Glob(pattern).scanSync(root)].filter((path) => !path.endsWith("declarations.ts") && !path.endsWith("export/files.ts") && !path.endsWith(".test.ts")).sort();
       const paths = [...scan("src/export/harness/**/*.ts"), ...scan("src/export/*.ts"), ...scan("src/instruments/*/*.ts")];
       const presetFiles = await Promise.all(paths.map(async (path) => parseDocsComments(await file(`${root}/${path}`).text())));
       entries = docgen.withPresets(entries, presetFiles);

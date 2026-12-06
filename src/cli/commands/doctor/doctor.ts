@@ -1,16 +1,17 @@
 import type { Services } from "../../services.ts";
+import type { WaitingLine } from "../../../services/Displayer/Displayer.ts";
 import { Command } from "commander";
-import { findThunderjarRoot } from "../../../domain/config/loader.ts";
+import { findThunderjarRoot } from "../../../domain/config/projectFiles.ts";
 import { loadProjectConfig } from "../../../domain/config/projectConfig.ts";
 import { DockerBuildError, DockerPullError, DockerPushError, DockerUnavailableError } from "../../../services/Docker/dockerCli.ts";
 import { checkImageStore, ImageStoreLoginError } from "../../../domain/imageStore.ts";
 import { probeRuntime } from "../../../features/doctor/runtimeProbe.ts";
 import { RunDataStoreError } from "../../../services/RunDataStore/RunDataStore.ts";
 import { reportingConfigErrors } from "../../configErrors.ts";
-import { openStore } from "../../dataDir.ts";
 import { jsonOption } from "../../json.ts";
-import { print, printError, printJson } from "../../../services/Displayer/output.ts";
-import { type WaitingLine, waitingLine } from "../../../services/Displayer/waitingLine.ts";
+
+/** The services a helper writes its output and exit code with. */
+type Out = Pick<Services, "displayer" | "io" | "fs" | "moduleLoader" | "runDataStore" | "runDataStoreLocation">;
 
 const STEP_LABEL = { build: "Building", push: "Pushing", pull: "Pulling through the runtime" } as const;
 
@@ -44,11 +45,11 @@ function failure(error: unknown): string | undefined {
  * Exits 1, saying why, at the first check that fails. With `json`, prints each check as JSON
  * once it's done, `{ ok, checks }`, the failed one with its error, which is also written to stderr.
  */
-async function doctor(cwd: string, json = false): Promise<void> {
-  const root = await findThunderjarRoot(cwd);
-  const { imageStore, runtime, runDataStore } = await loadProjectConfig(root);
+async function doctor(services: Out, cwd: string, json = false): Promise<void> {
+  const root = await findThunderjarRoot(services, cwd);
+  const { imageStore, runtime, runDataStore } = await loadProjectConfig(services, root);
   const checks: DoctorCheck[] = [{ check: "config", status: "ok" }];
-  print("Config ... ok");
+  services.displayer.print("Config ... ok");
   // The line that's waiting for how its check ends.
   let line: WaitingLine | undefined;
   // The check that's going, so a failure is put down to it.
@@ -56,9 +57,10 @@ async function doctor(cwd: string, json = false): Promise<void> {
   try {
     // A SQLite file creates its own tables: only a Postgres database can be missing them.
     if (runDataStore.kind === "postgres") {
-      const { store, where } = await openStore(cwd, undefined, root);
+      const { runDataStore: store } = services;
+      const where = await services.runDataStoreLocation();
       current = { check: "runDataStore", status: "ok", target: where };
-      line = waitingLine(`Run data store, ${where} ... `);
+      line = services.displayer.waitingLine(`Run data store, ${where} ... `);
       await store.check();
       line.finish("ok");
       line = undefined;
@@ -67,10 +69,10 @@ async function doctor(cwd: string, json = false): Promise<void> {
     }
     if (imageStore === null) {
       checks.push({ check: "imageStore", status: "none" });
-      print("Image store ... none: images stay in the local Docker daemon");
+      services.displayer.print("Image store ... none: images stay in the local Docker daemon");
     } else {
       current = { check: "imageStore", status: "ok", target: imageStore.repository };
-      line = waitingLine(`Docker login for ${imageStore.repository} ... `);
+      line = services.displayer.waitingLine(`Docker login for ${imageStore.repository} ... `);
       await checkImageStore(imageStore);
       line.finish("ok");
       line = undefined;
@@ -79,14 +81,14 @@ async function doctor(cwd: string, json = false): Promise<void> {
     }
     if (runtime === null || imageStore === null) {
       checks.push({ check: "runtime", status: "none" });
-      print("Runtime ... none: containers run on the local Docker daemon");
+      services.displayer.print("Runtime ... none: containers run on the local Docker daemon");
       return;
     }
     current = { check: "runtime", status: "ok", target: runtime.command.join(" ") };
-    print(`Runtime: \`${runtime.command.join(" ")}\``);
+    services.displayer.print(`Runtime: \`${runtime.command.join(" ")}\``);
     await probeRuntime(imageStore, runtime, {
       onStep: (s, target) => {
-        line = waitingLine(`  ${STEP_LABEL[s]} ${target} ... `);
+        line = services.displayer.waitingLine(`  ${STEP_LABEL[s]} ${target} ... `);
       },
       onStepDone: () => {
         line?.finish("ok");
@@ -95,17 +97,17 @@ async function doctor(cwd: string, json = false): Promise<void> {
     });
     checks.push(current);
     current = undefined;
-    print("The runtime can run images from the image store.");
+    services.displayer.print("The runtime can run images from the image store.");
   } catch (error) {
     line?.fail();
     const message = failure(error);
     if (message === undefined) throw error;
-    printError(message);
+    services.displayer.printError(message);
     if (current !== undefined) checks.push({ ...current, status: "failed", error: message });
-    process.exitCode = 1;
+    services.io.setExitCode(1);
   } finally {
     line?.stop();
-    if (json) printJson({ ok: checks.every(({ status }) => status !== "failed"), checks });
+    if (json) services.displayer.printJson({ ok: checks.every(({ status }) => status !== "failed"), checks });
   }
 }
 
@@ -115,5 +117,5 @@ export function createDoctorCommand(services: Services): Command {
       "Check the project's setup: that thunderjar.config.ts loads, that Docker has a login for the image store's registry, and, with a runtime, that it can pull from the image store: a tiny probe image is built and pushed locally, then pulled through the runtime.",
     )
     .addOption(jsonOption())
-    .action(reportingConfigErrors(async (options: { json?: boolean }) => doctor(process.cwd(), options.json)));
+    .action(reportingConfigErrors(services, async (options: { json?: boolean }) => doctor(services, services.env.cwd, options.json)));
 }

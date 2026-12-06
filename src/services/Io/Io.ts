@@ -30,6 +30,10 @@ export interface Io {
   stdin: Input;
   /** Ctrl-C, or the process being asked to stop. Returns a function that stops listening. */
   onStop(handler: (signal: StopSignal) => void): () => void;
+  /** The exit code the process ends with, once it has nothing left to do. */
+  setExitCode(code: number): void;
+  /** Ends the process now, with `code`. */
+  exit(code: number): never;
 }
 
 /** Reads lines, or the rest, from `next`, which gives each chunk of text, or null at the end. */
@@ -99,5 +103,9 @@ export function createIoService(): Io {
         process.off("SIGTERM", onTerm);
       };
     },
+    setExitCode(code) {
+      process.exitCode = code;
+    },
+    exit: (code) => process.exit(code),
   };
 }

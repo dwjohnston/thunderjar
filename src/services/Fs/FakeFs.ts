@@ -1,5 +1,5 @@
 import { Glob } from "bun";
-import type { Fs, GlobOptions } from "./Fs";
+import type { Fs, GlobOptions, WalkedFile } from "./Fs";
 
 const normalise = (path: string) =>
   "/" + path.split("/").filter((part) => part !== "" && part !== ".").join("/");
@@ -54,7 +54,7 @@ export class FakeFs implements Fs {
     this.contents.delete(normalise(path));
   }
 
-  glob(pattern: string, { cwd, onlyFiles = true, dot = false }: GlobOptions): string[] {
+  async glob(pattern: string, { cwd, onlyFiles = true, dot = false }: GlobOptions): Promise<string[]> {
     const base = normalise(cwd);
     const prefix = base === "/" ? "/" : `${base}/`;
     const entries = new Set<string>();
@@ -69,6 +69,18 @@ export class FakeFs implements Fs {
       .map((entry) => entry.slice(prefix.length))
       .filter((relative) => (dot || !relative.split("/").some((part) => part.startsWith("."))) && glob.match(relative))
       .sort();
+  }
+
+  /** There are no links in memory, so nothing is ever dangling. */
+  async walk(dir: string): Promise<WalkedFile[]> {
+    if (!(await this.isDirectory(dir))) throw new Error(`no such folder: ${dir}`);
+    const base = normalise(dir);
+    const prefix = base === "/" ? "/" : `${base}/`;
+    return [...this.contents.keys()]
+      .filter((file) => file.startsWith(prefix))
+      .map((file) => file.slice(prefix.length))
+      .sort()
+      .map((path) => ({ path }));
   }
 
   /** Every file and its text, sorted by path, for asserting on what was written. */

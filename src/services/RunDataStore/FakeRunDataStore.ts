@@ -13,12 +13,12 @@ import {
   type SavedSummary,
   type Scoring,
   type TaskComparison,
+  type TotalsOf,
   metricsGroups,
   shownGroup,
   sortedMetrics,
 } from "./RunDataStore.ts";
-import { containerRunId } from "../../domain/containerRunId.ts";
-import { measuredPass } from "../../domain/scoreRuns.ts";
+import { containerRunKey as containerRunId, measuredPassOf as measuredPass } from "./relational/rows.ts";
 
 export type FakeRunDataStoreSeed = {
   executions?: ExecutionRecord[];
@@ -40,6 +40,11 @@ export class FakeRunDataStore implements RunDataStore {
   readonly scorings: Scoring[] = [];
   /** Set it to make `check`, and every other call, throw it: a store that can't be reached. */
   failure: RunDataStoreError | undefined;
+  /**
+   * Adds up the container runs of an execution with no saved summary, for `executionsPage`: the
+   * real stores are given theirs too. It counts the runs, and nothing else, until a test sets it.
+   */
+  totalsOf: TotalsOf = (runs) => ({ runs: runs.length, withTokens: 0, withCost: 0 });
 
   constructor({ executions = [], containerRuns = [] }: FakeRunDataStoreSeed = {}) {
     for (const record of executions) this.executions.set(record.executionId, copy(record));
@@ -78,7 +83,7 @@ export class FakeRunDataStore implements RunDataStore {
   }
 
   async executionsPage(query: ExecutionsPageQuery): Promise<ExecutionsPage> {
-    return pageOf(await this.listExecutions(), query, (id) => this.containerRunsOf(id), (id) => this.summaries.get(id)?.totals);
+    return pageOf(await this.listExecutions(), query, (id) => this.containerRunsOf(id), this.totalsOf, (id) => this.summaries.get(id)?.totals);
   }
 
   async containerRunsOf(executionId: string): Promise<ContainerRunRecord[]> {

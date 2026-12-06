@@ -20,6 +20,8 @@ import { FakeDockerService } from "../../../services/Docker/FakeDockerService.ts
 import { FakeFs } from "../../../services/Fs/FakeFs.ts";
 import { FakeInterrupts } from "../../../services/Interrupts/FakeInterrupts.ts";
 import { FakeIo } from "../../../services/Io/FakeIo.ts";
+import { FakeModuleLoader } from "../../../services/ModuleLoader/FakeModuleLoader.ts";
+import { FakeProcess } from "../../../services/Process/FakeProcess.ts";
 import { FakeRandom } from "../../../services/Random/FakeRandom.ts";
 import { FakeRunDataStore } from "../../../services/RunDataStore/FakeRunDataStore.ts";
 import { FakeTracer } from "../../../services/Tracer/FakeTracer.ts";
@@ -92,6 +94,9 @@ export const SETTINGS: RunSettings = { uploadBacklogCap: 4, uploadConcurrency: 2
 export type Fakes = Dependencies & {
   clock: FakeClock;
   random: FakeRandom;
+  fs: FakeFs;
+  moduleLoader: FakeModuleLoader;
+  process: FakeProcess;
   state: FakeApplicationState<Manifest>;
   hostDocker: FakeDockerService;
   runtimeDocker: FakeDockerService;
@@ -112,6 +117,8 @@ export function fakes(settings: Partial<RunSettings> = {}): Fakes {
     clock,
     random: new FakeRandom(clock),
     fs: new FakeFs(),
+    moduleLoader: new FakeModuleLoader(),
+    process: new FakeProcess(),
     hostDocker: new FakeDockerService(clock, registry),
     runtimeDocker: new FakeDockerService(clock, registry),
     runStore: new FakeRunDataStore(),

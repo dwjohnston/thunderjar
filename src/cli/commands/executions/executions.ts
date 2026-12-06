@@ -1,14 +1,18 @@
 import type { Services } from "../../services.ts";
 import { Command } from "commander";
-import { FOLDER } from "../../../domain/config/loader.ts";
+import { FOLDER } from "../../../domain/config/projectLayout.ts";
 import { hasOverrides, showOverrides } from "../../../domain/config/overrides.ts";
 import { type ExecutionRecord, RunDataStoreError } from "../../../services/RunDataStore/RunDataStore.ts";
-import { type Paint, padEnd, painter, plain } from "../../../services/Displayer/colour.ts";
+import { type Paint, padEnd, plain } from "../../../utils/colour.ts";
 import { reportingConfigErrors } from "../../configErrors.ts";
-import { dataDirOption, displayPath, openStore } from "../../dataDir.ts";
-import { minute, paintStatus, plural } from "../../../utils/format.ts";
+import { dataDirOption } from "../../dataDir.ts";
+import { displayPath } from "../../../utils/paths.ts";
+import { minute, plural } from "../../../utils/format.ts";
+import { paintStatus } from "../../../domain/format.ts";
 import { jsonOption } from "../../json.ts";
-import { print, printError, printJson } from "../../../services/Displayer/output.ts";
+
+/** The services a helper writes its output and exit code with. */
+type Out = Pick<Services, "displayer" | "io" | "fs" | "moduleLoader" | "runDataStore" | "runDataStoreLocation">;
 
 /**
  * One line per execution, in the order given: its ID, test case, when it started, its matrix and
@@ -36,25 +40,25 @@ export function renderExecutions(executions: ExecutionRecord[], paint: Paint = p
  * first. The store is in `dataDir`, or the one the config of the nearest `.thunderjar/` folder in `cwd` or above it names.
  * With `json`, prints them as a JSON array of their records, `[]` if there are none.
  */
-async function executions(cwd: string, testCase?: string, dataDir?: string, json = false): Promise<void> {
-  const { store } = await openStore(cwd, dataDir);
+async function executions(services: Out, cwd: string, testCase?: string, dataDir?: string, json = false): Promise<void> {
+  const { runDataStore: store } = services;
   let listed: ExecutionRecord[];
   try {
     listed = await store.listExecutions();
   } catch (error) {
     if (!(error instanceof RunDataStoreError)) throw error;
-    printError(`Can't read ${displayPath(cwd, error.path)}: ${error.message}`);
-    process.exitCode = 1;
+    services.displayer.printError(`Can't read ${displayPath(cwd, error.path)}: ${error.message}`);
+    services.io.setExitCode(1);
     return;
   }
-  const paint = painter();
+  const paint = services.displayer.paint();
   if (testCase !== undefined) listed = listed.filter((execution) => execution.testCase === testCase);
   if (json) {
-    printJson(listed);
+    services.displayer.printJson(listed);
   } else if (listed.length === 0) {
-    print(paint.dim(testCase === undefined ? "No executions recorded." : `No executions of ${testCase} recorded.`));
+    services.displayer.print(paint.dim(testCase === undefined ? "No executions recorded." : `No executions of ${testCase} recorded.`));
   } else {
-    print(renderExecutions(listed, paint));
+    services.displayer.print(renderExecutions(listed, paint));
   }
 }
 
@@ -67,8 +71,8 @@ export function createExecutionsCommand(services: Services): Command {
     .addOption(dataDirOption())
     .addOption(jsonOption())
     .action(
-      reportingConfigErrors(async (testCase: string | undefined, options: { dataDir?: string; json?: boolean }) => {
-        await executions(process.cwd(), testCase, options.dataDir, options.json);
+      reportingConfigErrors(services, async (testCase: string | undefined, options: { dataDir?: string; json?: boolean }) => {
+        await executions(services, services.env.cwd, testCase, options.dataDir, options.json);
       }),
     );
 }

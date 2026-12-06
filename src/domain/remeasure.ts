@@ -17,17 +17,11 @@
 // measurement container from its postrun image, as `run` took them, without running its agent again.
 import type { Reply } from "./declarations.ts";
 import type { Measurement } from "./config/measurements.ts";
-import { type DockerRuntime, localRuntime } from "../services/Docker/dockerCli.ts";
 import type { ContainerRunRecord, RecordedMeasure } from "../services/RunDataStore/RunDataStore.ts";
+import type { Services } from "../services/Services.ts";
 import { containerName } from "./images.ts";
 import { measureContainerRun, withCollectorsVersion } from "./measure.ts";
 import { type Collectors, openMeasurementContext, type Recorded, recordedContext } from "./measurementContext.ts";
-
-/**
- * The local daemon, pulling a postrun image it doesn't have: one recorded by its image store
- * reference may only be there.
- */
-export const remeasureRuntime = (): DockerRuntime => ({ ...localRuntime(), pull: "missing" });
 
 /** What was recorded of `record` that an instrument can read: as `run` gave it, from the record. */
 function recordedOf({ harnessResult, reply, turns }: ContainerRunRecord): Recorded {
@@ -38,7 +32,9 @@ function recordedOf({ harnessResult, reply, turns }: ContainerRunRecord): Record
 
 /**
  * Takes `measurements` of `record`, each that needs one in a measurement container from its
- * postrun image, named after its container run's container, under `imagePrefix`. Its secret
+ * postrun image, named after its container run's container, under `imagePrefix`. The container
+ * is started through the runtime's Docker, as `run` measured it, pulling a postrun image it
+ * doesn't have: one recorded by its image store reference may only be there. Its secret
  * variables are passed in by name, from Thunderjar's own environment, as for `run`. Throws a
  * DockerContainerError if a container can't be started, e.g. its postrun image is gone.
  * `collectors` are its harness's `collectSkillsInvoked` and `collectToolCalls`, as it is on disk now, if it has them,
@@ -46,18 +42,19 @@ function recordedOf({ harnessResult, reply, turns }: ContainerRunRecord): Record
  * taken again: nothing is carried forward from the run's earlier passes.
  */
 export async function remeasureContainerRun(
+  deps: Pick<Services, "runtimeDocker" | "clock">,
   record: ContainerRunRecord,
   measurements: Measurement[],
   imagePrefix?: string,
-  runtime: DockerRuntime = remeasureRuntime(),
   collectors: Collectors = {},
 ): Promise<Record<string, RecordedMeasure>> {
+  const docker = deps.runtimeDocker.pullingMissing();
   const container = containerName(record.executionId, record.permutation, record.iteration, imagePrefix);
   const recorded = { ...recordedOf(record), ...collectors };
   const secretEnv = [...new Set([...(record.harnessEnv ?? []), ...(record.secretEnv ?? [])])];
   let opened = 0;
-  const measures = await measureContainerRun(measurements, async (usesContainer) =>
-    usesContainer ? openMeasurementContext(record.postrunImage, `${container}-remeasure-${++opened}`, recorded, runtime, secretEnv) : recordedContext(recorded),
+  const measures = await measureContainerRun(deps, measurements, async (usesContainer) =>
+    usesContainer ? openMeasurementContext(record.postrunImage, `${container}-remeasure-${++opened}`, recorded, docker, secretEnv) : recordedContext(recorded),
   );
   return withCollectorsVersion(measures, collectors.collectorsVersion);
 }

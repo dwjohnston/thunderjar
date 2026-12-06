@@ -15,9 +15,17 @@
 // What a container runs: the prerun image's `/thunderjar/thunderjar-run.sh`, which its harness's
 // fragment wrote, timed. Everything the agent needs is in the image; Thunderjar adds only the
 // timing, to RUN_PATH, which is committed into the postrun image with the rest.
-import { RESULT_PATH, RUN_SCRIPT_PATH } from "../export/files.ts";
+/** Where the harness's fragment writes the script that runs the agent. */
+export const RUN_SCRIPT_PATH = "/thunderjar/thunderjar-run.sh";
 
-export { MODEL_PATH, PROMPT_PATH, RESULT_PATH, RUN_SCRIPT_PATH } from "../export/files.ts";
+/** Where the harness's fragment writes the model ID, for its run script to read. */
+export const MODEL_PATH = "/thunderjar/model.txt";
+
+/** Where the initial prompt's fragment writes the prompt, for the run script to read. */
+export const PROMPT_PATH = "/thunderjar/prompt.txt";
+
+/** Where the run script must leave the agent's result, for `collectReply` and `collectTokenCosts`. */
+export const RESULT_PATH = "/thunderjar/result.json";
 
 /** Where, inside the container, Thunderjar records how the run script ran. */
 export const RUN_PATH = "/thunderjar/run.json";

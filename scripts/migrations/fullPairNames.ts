@@ -7,10 +7,16 @@
 //
 // Run from the repository, after the harnesses declare their models. It's safe to run again.
 
-import { Glob } from "bun";
-import { openStore } from "../../src/cli/dataDir.ts";
-import { findThunderjarRoot } from "../../src/domain/config/loader.ts";
+import { openRunDataStore } from "../../src/services/RunDataStore/openRunDataStore.ts";
+import { loadProjectConfig } from "../../src/domain/config/projectConfig.ts";
+import { findThunderjarRoot } from "../../src/domain/config/projectFiles.ts";
+import { runTotals } from "../../src/domain/runFacts.ts";
+import { createClockService } from "../../src/services/Clock/Clock.ts";
+import { createEnvService } from "../../src/services/Env/Env.ts";
+import { createFsService } from "../../src/services/Fs/Fs.ts";
+import { createModuleLoaderService } from "../../src/services/ModuleLoader/ModuleLoader.ts";
 import type { ContainerRunRecord } from "../../src/services/RunDataStore/RunDataStore.ts";
+import { resolvePath } from "../../src/utils/paths.ts";
 
 /** The parts appended to a pair, by the start of its harness folder: each agent's default effort. */
 export const DEFAULT_PARTS: Record<string, string[]> = {
@@ -40,9 +46,10 @@ export function migrateRun(record: ContainerRunRecord): ContainerRunRecord {
 
 /** Migrates the test cases, and shared files they import, of the nearest `.thunderjar/`, and its recorded runs. */
 async function main(argv: string[]): Promise<void> {
-  const root = await findThunderjarRoot(process.cwd());
+  const deps = { fs: createFsService(), moduleLoader: createModuleLoaderService() };
+  const root = await findThunderjarRoot(deps, process.cwd());
   let files = 0;
-  for (const path of new Glob("{test-cases,shared}/**/*.ts").scanSync({ cwd: root })) {
+  for (const path of await deps.fs.glob("{test-cases,shared}/**/*.ts", { cwd: root })) {
     const file = Bun.file(`${root}/${path}`);
     const before = await file.text();
     const after = migrateSource(before);
@@ -52,7 +59,14 @@ async function main(argv: string[]): Promise<void> {
     }
   }
   const dataDirAt = argv.indexOf("--data-dir");
-  const { store, where } = await openStore(process.cwd(), dataDirAt === -1 ? undefined : argv[dataDirAt + 1], root);
+  const { store, where } = await openRunDataStore(
+    { env: createEnvService(), fs: deps.fs, clock: createClockService() },
+    {
+      dataDir: dataDirAt === -1 ? undefined : argv[dataDirAt + 1],
+      project: async () => ({ projectDir: resolvePath(root, ".."), runDataStore: (await loadProjectConfig(deps, root)).runDataStore }),
+      totalsOf: runTotals,
+    },
+  );
   let runs = 0;
   for (const execution of await store.listExecutions()) {
     for (const run of await store.containerRunsOf(execution.executionId)) {

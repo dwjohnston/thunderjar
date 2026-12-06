@@ -14,8 +14,7 @@
 
 // Deleting images from a registry, and listing a repository's tags, through the standard registry
 // HTTP API (the OCI distribution spec), with the user's existing `docker login`. Nothing here knows
-// any one registry: one that refuses deletes says so, and `purge image` falls back to the image
-// store's `deleteCommand`.
+// any one registry: one that refuses deletes says so, and its caller can fall back to another way.
 //
 //   resolve a tag     HEAD /v2/<name>/manifests/<tag>        its Docker-Content-Digest
 //   delete it         DELETE /v2/<name>/manifests/<digest>   202 deleted, 404 already gone
@@ -26,20 +25,29 @@
 // Docker reads it, from $DOCKER_CONFIG/config.json, or ~/.docker/config.json: a credential
 // helper's (`credHelpers`, then `credsStore`), or else `auths`. A registry on localhost is spoken
 // to over plain HTTP, as Docker allows; any other over HTTPS.
-import { $ } from "bun";
-import { registryHost } from "../../domain/config/projectConfig.ts";
 import { moduleLogger } from "../../log/logger.ts";
+import type { Env } from "../Env/Env.ts";
+import type { Fs } from "../Fs/Fs.ts";
+import type { Http } from "../Http/Http.ts";
+import type { Process } from "../Process/Process.ts";
+import type { RegistryDelete } from "./Docker.ts";
 
 const log = moduleLogger("registry");
 
 /** The registry couldn't be asked, or answered with an error that isn't a refusal, e.g. a 500. */
 export class RegistryError extends Error {}
 
-/** How deleting one image went: deleted, already gone, or refused by the registry, with its reason. */
-export type RegistryDelete = { outcome: "deleted" | "absent" } | { outcome: "refused"; reason: string };
-
 /** Where a reference's repository is, for the API: its base URL, its name there, and the host its login is under. */
 type Location = { base: string; name: string; host: string };
+
+// A repository's first component is a registry host if it has a dot or a port, or is `localhost`.
+const isHost = (component: string) => component.includes(".") || component.includes(":") || component === "localhost";
+
+/** The registry host of `repository`: its first component if that's a host, or else Docker Hub's. */
+function registryHost(repository: string): string {
+  const [first, ...rest] = repository.split("/");
+  return rest.length > 0 && isHost(first as string) ? (first as string) : "docker.io";
+}
 
 const LOCAL_HOST = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/;
 
@@ -60,21 +68,24 @@ export function splitReference(reference: string): { repository: string; tag: st
   return { repository: reference.slice(0, colon), tag: reference.slice(colon + 1) };
 }
 
-type Credentials = { username: string; secret: string };
+export type Credentials = { username: string; secret: string };
+
+/** What reading the user's Docker login takes: its config file, and its credential helper. */
+export type CredentialsDeps = { env: Env; fs: Fs; process: Process };
 
 /** The Docker config folder: $DOCKER_CONFIG, or ~/.docker. */
-const dockerConfigDir = () => Bun.env.DOCKER_CONFIG ?? `${Bun.env.HOME ?? "~"}/.docker`;
+const dockerConfigDir = ({ variables }: Env) => variables.DOCKER_CONFIG ?? `${variables.HOME ?? "~"}/.docker`;
 
 /** Docker Hub's logins are kept under its old index URL. */
 const authKeys = (host: string) => (host === "docker.io" ? ["https://index.docker.io/v1/", "docker.io", "index.docker.io"] : [host, `https://${host}`, `http://${host}`]);
 
 /** The user's `docker login` for `host`, or undefined if there's none. */
-export async function dockerCredentials(host: string): Promise<Credentials | undefined> {
-  const file = Bun.file(`${dockerConfigDir()}/config.json`);
-  if (!(await file.exists())) return undefined;
+export async function dockerCredentials({ env, fs, process }: CredentialsDeps, host: string): Promise<Credentials | undefined> {
+  const path = `${dockerConfigDir(env)}/config.json`;
+  if (!(await fs.exists(path))) return undefined;
   let config: { auths?: Record<string, { auth?: string }>; credsStore?: string; credHelpers?: Record<string, string> };
   try {
-    config = await file.json();
+    config = JSON.parse(await fs.readText(path));
   } catch {
     return undefined;
   }
@@ -83,10 +94,11 @@ export async function dockerCredentials(host: string): Promise<Credentials | und
   if (helper) {
     const binary = `docker-credential-${helper}`;
     for (const key of keys) {
-      const result = await $`${binary} get < ${new Response(key)}`.quiet().nothrow();
-      if (result.exitCode !== 0) continue;
+      // A helper that isn't installed can't be started: then the login is looked for in `auths`.
+      const result = await process.run([binary, "get"], { stdin: key }).catch(() => undefined);
+      if (result === undefined || result.exitCode !== 0) continue;
       try {
-        const { Username, Secret } = JSON.parse(result.stdout.toString()) as { Username: string; Secret: string };
+        const { Username, Secret } = JSON.parse(result.stdout) as { Username: string; Secret: string };
         if (Secret) return { username: Username, secret: Secret };
       } catch {
         continue;
@@ -131,10 +143,10 @@ async function reasonOf(response: Response): Promise<string> {
 }
 
 /**
- * A client of registries, keeping the tokens it was given for the rest of a command. `credentials`
- * finds the login for a host: the user's Docker login by default.
+ * A client of registries, reached through `http`, keeping the tokens it was given for as long as
+ * it lives. `credentials` finds the login for a host: `dockerCredentials`, for the user's Docker login.
  */
-export function registryClient(credentials: (host: string) => Promise<Credentials | undefined> = dockerCredentials) {
+export function registryClient(http: Http, credentials: (host: string) => Promise<Credentials | undefined>) {
   const tokens = new Map<string, string>();
   const logins = new Map<string, Promise<Credentials | undefined>>();
   const loginFor = (host: string) => logins.get(host) ?? logins.set(host, credentials(host)).get(host)!;
@@ -143,7 +155,7 @@ export function registryClient(credentials: (host: string) => Promise<Credential
   /** `fetch`, but a RegistryError if the registry can't be reached. */
   const send = async (url: string, init: RequestInit): Promise<Response> => {
     try {
-      return await fetch(url, { ...init, redirect: "follow" });
+      return await http.fetch(url, { ...init, redirect: "follow" });
     } catch (error) {
       throw new RegistryError(`Can't reach ${new URL(url).host}: ${error instanceof Error ? error.message : String(error)}`);
     }

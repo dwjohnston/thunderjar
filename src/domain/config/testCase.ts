@@ -1,10 +1,12 @@
 // Loads a test case, and checks it against the declarations on disk rather than `_generated/`, so
 // a stale generated file or an ignored type error is still caught. Only the declarations the test
 // case names are loaded, so a broken one stops only the test cases naming it.
-import { RUN_SCRIPT_PATH } from "../../export/files.ts";
+import { RUN_SCRIPT_PATH } from "../runScript.ts";
 import type { HarnessModels, TestCaseDeclaration } from "../declarations.ts";
-import { foldersIn, PARAMETERS } from "./folders.ts";
-import { ConfigError, existsIn, FOLDER, loadDeclaration, type Problem, problemsError } from "./loader.ts";
+import { loadDeclaration, type ProjectDeps } from "./declarationFile.ts";
+import { ConfigError, type Problem, problemsError } from "./problems.ts";
+import { existsIn, foldersIn } from "./projectFiles.ts";
+import { FOLDER, PARAMETERS } from "./projectLayout.ts";
 import { modelsProblem, splitPair } from "./harnessModels.ts";
 import { checkMeasurements } from "./measurements.ts";
 import { checkOverrides, type Overrides, withOverrides } from "./overrides.ts";
@@ -24,10 +26,10 @@ const PARAMETER_FOLDERS = [
 ] as const;
 
 /** Fails if a parameter folder declares nothing: no test case could be planned. */
-async function checkParameterFolders(root: string): Promise<void> {
+async function checkParameterFolders(deps: ProjectDeps, root: string): Promise<void> {
   const problems: string[] = [];
   for (const [folder, what] of PARAMETER_FOLDERS) {
-    if ((await foldersIn(root, `${PARAMETERS}/${folder}`)).length === 0) {
+    if ((await foldersIn(deps, root, `${PARAMETERS}/${folder}`)).length === 0) {
       problems.push(`${FOLDER}/${PARAMETERS}/${folder}/ has no ${what}`);
     }
   }
@@ -51,6 +53,7 @@ class TestCaseChecker {
   private readonly harnesses = new Map<string, Record<string, unknown> | undefined>();
 
   constructor(
+    private readonly deps: ProjectDeps,
     private readonly root: string,
     private readonly file: string,
   ) {}
@@ -61,7 +64,7 @@ class TestCaseChecker {
 
   /** Whether `<root>/<path>`, which `field` names as `name`, exists. Adds a problem if not. */
   private async requires(field: string, name: string, path: string): Promise<boolean> {
-    if (await existsIn(this.root, path)) return true;
+    if (await existsIn(this.deps, this.root, path)) return true;
     this.problem(field, `${show(name)} has no matching ${FOLDER}/${path}`);
     return false;
   }
@@ -93,7 +96,7 @@ class TestCaseChecker {
       for (const name of names[field] ?? []) {
         const index = `${PARAMETERS}/${folder}/${name}/index.ts`;
         if (await this.requires(field, name, index)) {
-          const declaration = (await loadDeclaration(this.root, index, declareFn, this.problems)) as Record<string, unknown> | undefined;
+          const declaration = (await loadDeclaration(this.deps, this.root, index, declareFn, this.problems)) as Record<string, unknown> | undefined;
           const optionsProblem = field === "baseImage" && declaration && runOptionsProblem(declaration.runOptions);
           if (optionsProblem) this.problems.push({ file: index, field: "runOptions", message: optionsProblem });
         }
@@ -107,12 +110,12 @@ class TestCaseChecker {
       return;
     }
     if (!(await this.requires("task", task, `${PARAMETERS}/tasks/${task}/`))) return;
-    await checkMeasurements(this.root, task, this.problems);
+    await checkMeasurements(this.deps, this.root, task, this.problems);
 
     for (const name of initialPrompts) {
       const prompt = `${PARAMETERS}/tasks/${task}/initial-prompts/${name}.ts`;
-      if (await existsIn(this.root, prompt)) {
-        const declaration = (await loadDeclaration(this.root, prompt, "declareInitialPrompt", this.problems)) as
+      if (await existsIn(this.deps, this.root, prompt)) {
+        const declaration = (await loadDeclaration(this.deps, this.root, prompt, "declareInitialPrompt", this.problems)) as
           | Record<string, unknown>
           | undefined;
         const timeout = declaration?.timeoutSeconds;
@@ -122,8 +125,7 @@ class TestCaseChecker {
         if (declaration) this.checkPrompt(prompt, declaration);
         continue;
       }
-      const owner = new Bun.Glob(`${PARAMETERS}/tasks/*/initial-prompts/${name}.ts`).scanSync({ cwd: this.root }).next()
-        .value as string | undefined;
+      const [owner] = await this.deps.fs.glob(`${PARAMETERS}/tasks/*/initial-prompts/${name}.ts`, { cwd: this.root });
       this.problem(
         "initialPrompt",
         owner
@@ -150,7 +152,7 @@ class TestCaseChecker {
   private async checkHarness(name: string): Promise<Record<string, unknown> | undefined> {
     if (this.harnesses.has(name)) return this.harnesses.get(name);
     const file = `${PARAMETERS}/harnessModels/${name}/index.ts`;
-    const declaration = (await loadDeclaration(this.root, file, "declareHarness", this.problems)) as Record<string, unknown> | undefined;
+    const declaration = (await loadDeclaration(this.deps, this.root, file, "declareHarness", this.problems)) as Record<string, unknown> | undefined;
     this.harnesses.set(name, declaration);
     if (!declaration) return undefined;
     const problem = (field: string, message: string) => this.problems.push({ file, field, message });
@@ -183,7 +185,7 @@ class TestCaseChecker {
         continue;
       }
       const name = match[1] as string;
-      if (name.includes("@") && !(await existsIn(this.root, `${PARAMETERS}/harnessModels/${name}/`))) {
+      if (name.includes("@") && !(await existsIn(this.deps, this.root, `${PARAMETERS}/harnessModels/${name}/`))) {
         const folder = name.slice(0, name.indexOf("@"));
         this.problem(
           "harnessModel",
@@ -213,15 +215,15 @@ class TestCaseChecker {
  * The test case declared in `<root>/test-cases/<name>.ts`, each list `overrides` gives in place of
  * its own, checked against the declarations it names.
  */
-export async function loadTestCase(root: string, name: string, overrides: Overrides = {}): Promise<TestCaseDeclaration> {
-  await checkParameterFolders(root);
+export async function loadTestCase(deps: ProjectDeps, root: string, name: string, overrides: Overrides = {}): Promise<TestCaseDeclaration> {
+  await checkParameterFolders(deps, root);
   const file = `test-cases/${name}.ts`;
-  if (!(await existsIn(root, file))) {
+  if (!(await existsIn(deps, root, file))) {
     throw new ConfigError(`No test case named "${name}": expected ${FOLDER}/${file}.`);
   }
-  const checker = new TestCaseChecker(root, file);
-  const declared = await loadDeclaration(root, file, "declareTestCase", checker.problems);
-  await checkOverrides(root, overrides, (declared as Record<string, unknown> | undefined)?.task);
+  const checker = new TestCaseChecker(deps, root, file);
+  const declared = await loadDeclaration(deps, root, file, "declareTestCase", checker.problems);
+  await checkOverrides(deps, root, overrides, (declared as Record<string, unknown> | undefined)?.task);
   const testCase = declared && withOverrides(declared as Record<string, unknown>, overrides);
   if (testCase) await checker.check(testCase as Record<string, unknown>);
   if (checker.problems.length > 0) throw problemsError(checker.problems);

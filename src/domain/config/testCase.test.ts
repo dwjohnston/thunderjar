@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { scenario } from "../../testing/scenario.ts";
-import { ConfigError } from "./loader.ts";
+import { ConfigError } from "./problems.ts";
 import { loadTestCase } from "./testCase.ts";
 
 describe("loadTestCase", () => {

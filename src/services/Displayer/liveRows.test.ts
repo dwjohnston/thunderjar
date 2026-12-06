@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { plain } from "../../utils/colour.ts";
 import { liveRows } from "./liveRows.ts";
 
 /** A terminal that records what's written to it, a clock, and a ticker that's ticked by hand. */
@@ -8,7 +9,7 @@ function setup(columns?: number) {
   let tick: (() => void) | undefined;
   let stopped = false;
   const rows = liveRows({
-    colour: false,
+    paint: plain,
     out: { isTTY: true, columns, write: (text) => written.push(text) },
     ticker: (t) => {
       tick = t;

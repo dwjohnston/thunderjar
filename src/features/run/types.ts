@@ -23,6 +23,8 @@ import type { Env } from "../../services/Env/Env.ts";
 import type { Fs } from "../../services/Fs/Fs.ts";
 import type { Interrupts } from "../../services/Interrupts/Interrupts.ts";
 import type { Output } from "../../services/Io/Io.ts";
+import type { ModuleLoader } from "../../services/ModuleLoader/ModuleLoader.ts";
+import type { Process } from "../../services/Process/Process.ts";
 import type { Random } from "../../services/Random/Random.ts";
 import type { ContainerRunRecord, RunDataStore } from "../../services/RunDataStore/RunDataStore.ts";
 import type { Tracer } from "../../services/Tracer/Tracer.ts";
@@ -82,6 +84,10 @@ export type Dependencies = {
   clock: Clock;
   random: Random;
   fs: Fs;
+  /** Imports the project's declaration files. */
+  moduleLoader: ModuleLoader;
+  /** Runs the commands a parameter's `resolve` gives `ctx.exec`. */
+  process: Process;
   hostDocker: DockerService;
   runtimeDocker: DockerService;
   runStore: RunDataStore;

@@ -3,10 +3,10 @@
 // label, once a second, until it's finished. Anywhere else, e.g. a pipe or a file, nothing is
 // written in between, so the output is the same as it always was.
 
-import { painter } from "./colour.ts";
-import { textOutput } from "./textOutput.ts";
+import type { Clock } from "../Clock/Clock.ts";
+import type { Paint } from "../../utils/colour.ts";
 
-/** Where a waiting line is written: `process.stdout`, or a stand-in for it in tests. */
+/** Where a waiting line is written: an output stream, or a stand-in for it in tests. */
 export type LineOutput = { isTTY?: boolean; write(text: string): unknown };
 
 /** Calls `tick` repeatedly until the function it returns is called. */
@@ -31,19 +31,32 @@ export type WaitingLineOptions = {
    * its own, e.g. a container run's measures. Its label must be shorter than the terminal is wide.
    */
   transient?: boolean;
-  out?: LineOutput;
-  ticker?: Ticker;
-  now?: () => number;
-  /** Whether to colour the count and `failed`. By default, if `out` should be coloured. */
-  colour?: boolean;
 };
 
-/** Once a second, without keeping the process alive. */
-const everySecond: Ticker = (tick) => {
-  const timer = setInterval(tick, 1000);
-  timer.unref();
-  return () => clearInterval(timer);
+/** What a waiting line, or live rows, are written with. The displayer gives these. */
+export type LineDeps<Out extends LineOutput = LineOutput> = {
+  out: Out;
+  ticker: Ticker;
+  /** Epoch ms. */
+  now: () => number;
+  /** Styles for the count and `failed`. */
+  paint: Paint;
 };
+
+/** Ticks once a second on `clock`, until stopped. */
+export const everySecond =
+  (clock: Clock): Ticker =>
+  (tick) => {
+    let stopped = false;
+    let timer = clock.setTimeout(function again() {
+      tick();
+      if (!stopped) timer = clock.setTimeout(again, 1000);
+    }, 1000);
+    return () => {
+      stopped = true;
+      clock.clearTimeout(timer);
+    };
+  };
 
 /** How long a line has waited: `7s`, `1m 05s`, `1h 02m 05s`. */
 export function elapsed(ms: number): string {
@@ -58,9 +71,7 @@ export function elapsed(ms: number): string {
  * Writes `label`, e.g. `Building <image> ... `, and, on a terminal, counts how long it has waited
  * after it until it's finished.
  */
-export function waitingLine(label: string, options: WaitingLineOptions = {}): WaitingLine {
-  const { transient = false, out = textOutput(), ticker = everySecond, now = Date.now } = options;
-  const paint = painter(out, options.colour);
+export function waitingLine({ out, ticker, now, paint }: LineDeps, label: string, { transient = false }: WaitingLineOptions = {}): WaitingLine {
   if (!out.isTTY) {
     if (!transient) out.write(label);
     return {

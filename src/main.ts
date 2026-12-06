@@ -7,17 +7,20 @@ const [command, hook, ...rest] = process.argv.slice(2);
 if (command === "capture" && isHook(hook)) {
   await runHookCommand(hook, harnessArg(rest));
 } else {
-  const [{ createProgram }, { createClockService }, { createEnvService }, { createIoService }, { createDockerService }, { findThunderjarRoot, ConfigError }, { loadProjectConfig }, { dataDirFromArgs, openStore }, { lazyRunDataStore }, { createRandomService }, { createFsService }, { createApplicationStateService }, { createDisplayerService }, { renderRun, fitTo }, { painter }, { createInterrupts }, { createProcessService }, { createHttpService }] =
+  const [{ createProgram }, { createClockService }, { createEnvService }, { createIoService }, { createDockerService }, { findThunderjarRoot }, { ConfigError }, { loadProjectConfig }, { dataDirFromArgs }, { lazyRunDataStore }, { openRunDataStore, RunDataStoreUrlUnsetError }, { resolvePath }, { createRandomService }, { createFsService }, { createApplicationStateService }, { createDisplayerService }, { renderRun, fitTo }, { painter }, { createInterrupts }, { createProcessService }, { createHttpService }, { createModuleLoaderService }] =
     await Promise.all([
       import("./cli/program.ts"),
       import("./services/Clock/Clock.ts"),
       import("./services/Env/Env.ts"),
       import("./services/Io/Io.ts"),
       import("./services/Docker/Docker.ts"),
-      import("./domain/config/loader.ts"),
+      import("./domain/config/projectFiles.ts"),
+      import("./domain/config/problems.ts"),
       import("./domain/config/projectConfig.ts"),
       import("./cli/dataDir.ts"),
       import("./services/RunDataStore/RunDataStore.ts"),
+      import("./services/RunDataStore/openRunDataStore.ts"),
+      import("./utils/paths.ts"),
       import("./services/Random/Random.ts"),
       import("./services/Fs/Fs.ts"),
       import("./services/ApplicationState/ApplicationState.ts"),
@@ -27,6 +30,7 @@ if (command === "capture" && isHook(hook)) {
       import("./services/Interrupts/Interrupts.ts"),
       import("./services/Process/Process.ts"),
       import("./services/Http/Http.ts"),
+      import("./services/ModuleLoader/ModuleLoader.ts"),
     ]);
   /**
    * The runtime's command, from the config of the project in `cwd`. Null with no runtime, or no
@@ -35,7 +39,7 @@ if (command === "capture" && isHook(hook)) {
    */
   const dockerRuntimeCommand = async (cwd: string): Promise<string[] | null> => {
     try {
-      return (await loadProjectConfig(await findThunderjarRoot(cwd))).runtime?.command ?? null;
+      return (await loadProjectConfig(project, await findThunderjarRoot(project, cwd))).runtime?.command ?? null;
     } catch (caught) {
       if (caught instanceof ConfigError) return null;
       throw caught;
@@ -43,18 +47,48 @@ if (command === "capture" && isHook(hook)) {
   };
   // Every service is built here, and only here: see src/services/HUMANS.md.
   const env = createEnvService();
-  const hostDocker = createDockerService([env.variables.THUNDERJAR_DOCKER || "docker"]);
-  const command = await dockerRuntimeCommand(env.cwd);
-  const runtimeDocker = command === null ? hostDocker : createDockerService(command, { remote: true });
-  // The same store `openStore` gives each command; --data-dir is read here, ahead of Commander, until tests use a FakeRunDataStore.
-  const dataDir = dataDirFromArgs(process.argv.slice(2));
-  let opened: ReturnType<typeof openStore> | undefined;
-  const openOnce = () => (opened ??= openStore(env.cwd, dataDir, undefined, env.variables));
-  const runDataStore = lazyRunDataStore(async () => (await openOnce()).store);
+  const fs = createFsService();
+  const moduleLoader = createModuleLoaderService();
+  /** What reading the project's config takes. */
+  const project = { fs, moduleLoader };
   const clock = createClockService();
+  const processes = createProcessService();
+  const http = createHttpService();
+  // The host's daemon never pulls an image it's asked to run: its images are built here. A runtime's pulls them from the image store.
+  const dockerDeps = { env, clock, http, fs, process: processes };
+  const hostDocker = createDockerService({ command: [env.variables.THUNDERJAR_DOCKER || "docker"], pull: "never" }, dockerDeps);
+  const command = await dockerRuntimeCommand(env.cwd);
+  const runtimeDocker = command === null ? hostDocker : createDockerService({ command, pull: "missing" }, dockerDeps);
+  // The run data store every command uses, opened on its first use. --data-dir is read here, ahead of Commander, which parses it after the services are built.
+  const dataDir = dataDirFromArgs(process.argv.slice(2));
+  let opened: ReturnType<typeof openRunDataStore> | undefined;
+  const openOnce = () =>
+    (opened ??= openRunDataStore(
+      { env, fs, clock },
+      {
+        dataDir,
+        project: async () => {
+          const root = await findThunderjarRoot(project, env.cwd);
+          return { projectDir: resolvePath(root, ".."), runDataStore: (await loadProjectConfig(project, root)).runDataStore };
+        },
+        totalsOf: runTotals,
+        onDeleted: (deleted) => displayer.print(`Deleted the run data store at ${deleted}: it was written by an older thunderjar, in a format this one doesn't read.`),
+      },
+    ).catch((caught) => {
+      // Reported as a problem with the config, as a command reports any other.
+      throw caught instanceof RunDataStoreUrlUnsetError ? new ConfigError(caught.message) : caught;
+    }));
+  const runDataStore = lazyRunDataStore(async () => (await openOnce()).store);
   const io = createIoService();
   const state = createApplicationStateService<Manifest>();
-  const paint = painter(io.stdout);
+  const paint = painter(io.stdout, env.variables);
+  // What a frame says of a container run's record, and the names it uses: the displayer can't import them.
+  const [{ agentEnd, failureHint, knownCost, runTotals }, { showOverrides }, { RUN_SCRIPT_PATH }] = await Promise.all([
+    import("./domain/runFacts.ts"),
+    import("./domain/config/overrides.ts"),
+    import("./domain/runScript.ts"),
+  ]);
+  const wording = { agentEnd, failureHint, knownCost, overrides: showOverrides, command: `sh ${RUN_SCRIPT_PATH}` };
   // TODO: logPath is worked out in program.ts's preAction hook, after this.
   const displayer = createDisplayerService({
     state,
@@ -62,9 +96,10 @@ if (command === "capture" && isHook(hook)) {
     stdout: io.stdout,
     stderr: io.stderr,
     logPath: undefined,
+    variables: env.variables,
     // A frame that will be redrawn is cut to the terminal's width; the last one is whole.
     render: (run, now, final) => {
-      const frame = renderRun(run, now, { paint, cwd: env.cwd });
+      const frame = renderRun(run, now, { paint, cwd: env.cwd, wording });
       return final || io.stdout.columns === undefined ? frame : fitTo(frame, io.stdout.columns);
     },
   });
@@ -94,9 +129,10 @@ if (command === "capture" && isHook(hook)) {
     runDataStore,
     runDataStoreLocation: async () => (await openOnce()).where,
     random: createRandomService(clock),
-    fs: createFsService(),
-    process: createProcessService(),
-    http: createHttpService(),
+    fs,
+    moduleLoader,
+    process: processes,
+    http,
     state,
     displayer,
     tracer,

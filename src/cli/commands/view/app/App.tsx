@@ -4,7 +4,9 @@
 // link loads what it leads to, so the click usually finds it loaded.
 import { Fragment, useEffect, useState } from "react";
 import type { ContainerRunRecord, ExecutionRecord, RecordedMeasure } from "../../../../services/RunDataStore/RunDataStore.ts";
-import { agentEnd, dollars, duration, knownCost, minute, plural, type RunTotals, runTotals, showStat, thousands, totalTokens } from "../../../../utils/format.ts";
+import { agentEnd, knownCost, type RunTotals, runTotals, totalTokens } from "../../../../domain/runFacts.ts";
+import { dollars, duration, minute, plural, thousands } from "../../../../utils/format.ts";
+import { showStat } from "../../../../domain/format.ts";
 import { abbreviateHash, type Axis } from "../../../../domain/config/permutations.ts";
 import type { AggregatedMetric } from "../../../../domain/aggregate.ts";
 import type { ExecutionSummary, PermutationSummary, Spread } from "../../../../domain/executionSummary.ts";

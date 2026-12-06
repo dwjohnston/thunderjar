@@ -8,7 +8,8 @@
 // turn, model or measure it no longer has stays. Runs only ever gain them: measures by pass.
 import { SQL, type TransactionSQL } from "bun";
 import { Database } from "bun:sqlite";
-import { runTotals, type RunTotals } from "../../../utils/format.ts";
+import type { Clock } from "../../Clock/Clock.ts";
+import type { Fs } from "../../Fs/Fs.ts";
 import { MIGRATIONS_TABLE, migrateSqlite } from "../migrations.ts";
 import {
   type ContainerRunRecord,
@@ -19,7 +20,9 @@ import {
   type RunDataStore,
   RunDataStoreError,
   type RunScores,
+  type RunTotals,
   type Scoring,
+  type TotalsOf,
   type MetricDefinition,
   type TaskComparison,
   metricsGroups,
@@ -186,7 +189,7 @@ export async function backfillPostgres(tx: TransactionSQL, schema: string): Prom
 }
 
 /** The store's reads and writes, over `db`, the same for either dialect. */
-function operations(d: Dialect, summaries: string) {
+function operations(d: Dialect, summaries: string, totalsOf: TotalsOf) {
   /** The totals saved with the summaries of `executionIds`, in one query, by execution ID. */
   const savedTotals = async (db: Db, executionIds: string[]): Promise<Map<string, RunTotals>> => {
     if (executionIds.length === 0) return new Map();
@@ -419,7 +422,7 @@ function operations(d: Dialect, summaries: string) {
       const saved = await savedTotals(db, (rows as ExecutionRow[]).map((row) => row.execution_id));
       const items = [];
       // A finished execution's totals were saved with its summary: only one still running counts its runs.
-      for (const row of rows as ExecutionRow[]) items.push({ ...executionFromRow(row), totals: saved.get(row.execution_id) ?? runTotals(await runsOf(db, row.execution_id)) });
+      for (const row of rows as ExecutionRow[]) items.push({ ...executionFromRow(row), totals: saved.get(row.execution_id) ?? totalsOf(await runsOf(db, row.execution_id)) });
       return { items, total };
     },
     async markPurged(db: Db, ...[executionId, purge, only]: Parameters<RunDataStore["markPostrunsPurged"]>) {
@@ -467,6 +470,8 @@ function isOldStore(path: string): boolean {
 }
 
 export type SqliteStoreOptions = {
+  /** Adds up the container runs of an execution with no saved summary. */
+  totalsOf: TotalsOf;
   /** Told the path of an old store's file once it has deleted it. */
   onDeleted?: (path: string) => void;
 };
@@ -475,19 +480,20 @@ export type SqliteStoreOptions = {
  * The relational store in the SQLite file at `path`. Reading a missing file is an empty store, and
  * doesn't create it; the first write creates it, and its folder, and migrates it. A file written
  * before the relational tables is deleted, on first use, and `onDeleted` told: local stores start
- * clean. Throws a RunDataStoreError for a file that isn't a store.
+ * clean. Throws a RunDataStoreError for a file that isn't a store. `fs` finds, deletes and makes
+ * room for the file; `bun:sqlite` reads and writes it.
  */
-export function relationalSqliteStore(path: string, { onDeleted }: SqliteStoreOptions = {}): RunDataStore {
+export function relationalSqliteStore({ fs }: { fs: Pick<Fs, "exists" | "remove" | "mkdir"> }, path: string, { totalsOf, onDeleted }: SqliteStoreOptions): RunDataStore {
   const d: Dialect = { dialect: "sqlite" };
   let checkedOld: Promise<void> | undefined;
   /** Deletes the file, and SQLite's files beside it, if it's an old store. Once. */
   const deleteOld = () =>
     (checkedOld ??= (async () => {
-      if (!(await Bun.file(path).exists()) || !isOldStore(path)) return;
-      for (const file of [path, `${path}-wal`, `${path}-shm`, `${path}-journal`]) if (await Bun.file(file).exists()) await Bun.file(file).delete();
+      if (!(await fs.exists(path)) || !isOldStore(path)) return;
+      for (const file of [path, `${path}-wal`, `${path}-shm`, `${path}-journal`]) await fs.remove(file);
       onDeleted?.(path);
     })());
-  const ops = operations(d, "execution_summaries");
+  const ops = operations(d, "execution_summaries", totalsOf);
   let writer: Database | undefined;
   // One transaction at a time on the one connection: calls that overlap wait their turn.
   let queue: Promise<unknown> = Promise.resolve();
@@ -499,7 +505,7 @@ export function relationalSqliteStore(path: string, { onDeleted }: SqliteStoreOp
   const forWriting = async (): Promise<Database> => {
     if (writer) return writer;
     await deleteOld();
-    await Bun.$`mkdir -p ${path.slice(0, path.lastIndexOf("/")) || "/"}`.quiet();
+    await fs.mkdir(path.slice(0, path.lastIndexOf("/")) || "/");
     try {
       const db = new Database(path, { create: true });
       migrateSqlite(db);
@@ -531,7 +537,7 @@ export function relationalSqliteStore(path: string, { onDeleted }: SqliteStoreOp
   /** Runs `read` read-only, or gives `empty` if there's no file yet. Never writes the file. */
   const read = async <R>(read: (db: Db) => Promise<R>, empty: R): Promise<R> => {
     await deleteOld();
-    if (!writer && !(await Bun.file(path).exists())) return empty;
+    if (!writer && !(await fs.exists(path))) return empty;
     let db: Database | undefined;
     try {
       db = writer ?? new Database(path, { readonly: true });
@@ -554,13 +560,13 @@ export function relationalSqliteStore(path: string, { onDeleted }: SqliteStoreOp
     async markPostrunsPurged(executionId, purge, runs) {
       await deleteOld();
       // No file is no runs to mark: don't create one.
-      if (!writer && !(await Bun.file(path).exists())) return [];
+      if (!writer && !(await fs.exists(path))) return [];
       return write((db) => ops.markPurged(db, executionId, purge, runs));
     },
     async recordScores(scoring) {
       await deleteOld();
       // No file is no runs to score: don't create one.
-      if (!writer && !(await Bun.file(path).exists())) return;
+      if (!writer && !(await fs.exists(path))) return;
       return write((db) => ops.recordScores(db, scoring));
     },
     scoresOf: (executionId) => read((db) => ops.scoresOf(db, executionId), []),
@@ -587,14 +593,14 @@ const postgresDb = (sql: SQL | TransactionSQL): Db => {
 /**
  * The relational store in Postgres at `url`, named `label` in errors, in `schema` or else the
  * connection's search_path. Like postgresStore, it never creates or changes its tables: `db
- * migrate` does, and it checks they're up to date.
+ * migrate` does, and it checks they're up to date. `clock` waits before a failed query is retried.
  */
-export function relationalPostgresStore(url: string, label: string, options: PostgresStoreOptions = {}): RunDataStore {
+export function relationalPostgresStore({ clock }: { clock: Pick<Clock, "sleep"> }, url: string, label: string, options: PostgresStoreOptions): RunDataStore {
   // A short idle timeout, so a command's process can exit once its queries are done.
   const sql = new SQL(url, { max: 4, idleTimeout: 1 });
   const d: Dialect = { dialect: "postgres", schema: options.schema };
-  const ops = operations(d, options.schema === undefined ? "thunderjar_execution_summaries" : `${options.schema}.thunderjar_execution_summaries`);
-  const run = postgresRunner(sql, label, options);
+  const ops = operations(d, options.schema === undefined ? "thunderjar_execution_summaries" : `${options.schema}.thunderjar_execution_summaries`, options.totalsOf);
+  const run = postgresRunner(clock, sql, label, options);
   const write = <R>(write: (db: Db) => Promise<R>) => run(() => sql.begin((tx) => write(postgresDb(tx))) as Promise<R>);
   const read = <R>(read: (db: Db) => Promise<R>) => run(() => read(postgresDb(sql)));
 

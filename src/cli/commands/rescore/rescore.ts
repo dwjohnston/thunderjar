@@ -15,16 +15,18 @@
 // measurements as they are now needs `remeasure`, and is left as it was. Nothing rescores on its own.
 import type { Services } from "../../services.ts";
 import { Command } from "commander";
-import { findThunderjarRoot } from "../../../domain/config/loader.ts";
+import { findThunderjarRoot } from "../../../domain/config/projectFiles.ts";
 import { loadMeasurements } from "../../../domain/config/measurements.ts";
 import { loadTaskDescription } from "../../../domain/config/taskDescription.ts";
 import { runName } from "../../../domain/executionSummary.ts";
 import { scoreRuns } from "../../../domain/scoreRuns.ts";
 import { reportingConfigErrors } from "../../configErrors.ts";
-import { dataDirOption, openStore } from "../../dataDir.ts";
+import { dataDirOption } from "../../dataDir.ts";
 import { plural } from "../../../utils/format.ts";
 import { jsonOption } from "../../json.ts";
-import { print, printError, printJson } from "../../../services/Displayer/output.ts";
+
+/** The services a helper writes its output and exit code with. */
+type Out = Pick<Services, "displayer" | "io" | "fs" | "moduleLoader" | "runDataStore" | "runDataStoreLocation">;
 
 type Options = { dataDir?: string; json?: boolean };
 
@@ -35,17 +37,17 @@ function reasons(runs: { reason: string }[]): string {
   return [...counts].map(([reason, of]) => `${of.length} ${reason}`).join(", ");
 }
 
-async function rescore(cwd: string, task: string, { dataDir, json = false }: Options): Promise<void> {
-  const root = await findThunderjarRoot(cwd);
-  const { store } = await openStore(cwd, dataDir, root);
+async function rescore(services: Out, cwd: string, task: string, { json = false }: Options): Promise<void> {
+  const root = await findThunderjarRoot(services, cwd);
+  const { runDataStore: store } = services;
   const executions = (await store.listExecutions()).filter((execution) => execution.task === task).toReversed();
   if (executions.length === 0) {
-    printError(`No executions of task ${task} recorded. List the executions with \`thunderjar executions\`.`);
-    process.exitCode = 1;
+    services.displayer.printError(`No executions of task ${task} recorded. List the executions with \`thunderjar executions\`.`);
+    services.io.setExitCode(1);
     return;
   }
-  const measurements = await loadMeasurements(root, task);
-  const description = await loadTaskDescription(root, task);
+  const measurements = await loadMeasurements(services, root, task);
+  const description = await loadTaskDescription(services, root, task);
   const runs = [];
   for (const execution of executions) runs.push(...(await store.containerRunsOf(execution.executionId)));
 
@@ -61,9 +63,9 @@ async function rescore(cwd: string, task: string, { dataDir, json = false }: Opt
   const rescored = runs.filter((run) => !unscored.some((u) => u.run === run)).map((run) => ({ executionId: run.executionId, run: runName(run) }));
   const notRescored = unscored.map(({ run, reason }) => ({ executionId: run.executionId, run: runName(run), reason }));
   const not = notRescored.length === 0 ? "" : `, not ${notRescored.length} (${reasons(notRescored)})`;
-  print(`rescored ${plural(rescored.length, "run")}${not}`);
-  if (notRescored.some(({ reason }) => reason !== "never measured")) print("Remeasure them with `thunderjar remeasure <test case | execution>`.");
-  if (json) printJson({ metricsHash, rescored, notRescored });
+  services.displayer.print(`rescored ${plural(rescored.length, "run")}${not}`);
+  if (notRescored.some(({ reason }) => reason !== "never measured")) services.displayer.print("Remeasure them with `thunderjar remeasure <test case | execution>`.");
+  if (json) services.displayer.printJson({ metricsHash, rescored, notRescored });
 }
 
 export function createRescoreCommand(services: Services): Command {
@@ -75,8 +77,8 @@ export function createRescoreCommand(services: Services): Command {
     .addOption(dataDirOption())
     .addOption(jsonOption())
     .action(
-      reportingConfigErrors(async (task: string, options: Options) => {
-        await rescore(process.cwd(), task, options);
+      reportingConfigErrors(services, async (task: string, options: Options) => {
+        await rescore(services, services.env.cwd, task, options);
       }),
     );
 }

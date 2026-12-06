@@ -1,12 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import {
-  declareBaseImage,
-  declareCodeState,
-  declareHarness,
-  declareInitialPrompt,
-  declarePromptSet,
-} from "./declarations.ts";
-import { ConfigError } from "./config/loader.ts";
+import { declareBaseImage, declareCodeState, declareHarness, declareInitialPrompt, declarePromptSet } from "../export/declarations.ts";
+import { ConfigError } from "./config/problems.ts";
 import { PARAMETER_DIRS, type PrerunParameters, renderPrerun } from "./prerunDockerfile.ts";
 
 const parameters = (overrides: Partial<PrerunParameters> = {}): PrerunParameters => ({

@@ -20,6 +20,7 @@ import type { Fs } from "./Fs/Fs.ts";
 import type { Http } from "./Http/Http.ts";
 import type { Interrupts } from "./Interrupts/Interrupts.ts";
 import type { Io } from "./Io/Io.ts";
+import type { ModuleLoader } from "./ModuleLoader/ModuleLoader.ts";
 import type { Process } from "./Process/Process.ts";
 import type { Random } from "./Random/Random.ts";
 import type { RunDataStore } from "./RunDataStore/RunDataStore.ts";
@@ -52,6 +53,8 @@ export type Services<Manifest = unknown> = {
   runDataStoreLocation: () => Promise<string>;
   random: Random;
   fs: Fs;
+  /** Imports a project's declaration files. */
+  moduleLoader: ModuleLoader;
   /** Commands that aren't Docker, e.g. git. */
   process: Process;
   /** Outbound HTTP requests. */

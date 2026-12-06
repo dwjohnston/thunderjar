@@ -14,8 +14,8 @@ import { DockerBuildError, DockerContainerError, DockerPullError, DockerPushErro
 import { ImageStoreLoginError } from "../../../domain/imageStore.ts";
 import { RuntimeHookError } from "../../../features/run/runtimeHooks/runtimeHooks.ts";
 import { RunDataStoreError } from "../../../services/RunDataStore/RunDataStore.ts";
-import { pushFailure } from "../../../utils/format.ts";
-import { displayPath } from "../../dataDir.ts";
+import { pushFailure } from "../../../domain/format.ts";
+import { displayPath } from "../../../utils/paths.ts";
 
 /** What to say when the run data store can't be used, and what that meant for the execution. */
 export const storeFailure = (cwd: string, { path, message }: RunDataStoreError, consequence: string) =>

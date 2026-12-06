@@ -23,18 +23,20 @@ import { localStores, pushArgs, sessionPushArgs } from "../../../features/captur
 import { startedIn } from "../../../features/capture/store.ts";
 import { formatCapture, showCapture } from "../../../features/capture/show.ts";
 import { jsonOption } from "../../json.ts";
-import { print, printError, printJson, printWarning } from "../../../services/Displayer/output.ts";
 import { HOOKS, runHookCommand } from "./hook.ts";
 import { configPath, DEFAULT_COMMAND, install, type Scope, uninstall } from "./install.ts";
+
+/** The services a helper writes its output and exit code with. */
+type Out = Pick<Services, "displayer" | "io">;
 
 const harnessOption = () => new Option("--harness <harness...>", "the harnesses, one or more").choices(HARNESSES).makeOptionMandatory();
 
 /** The repository `cwd` is in, or exits 1 saying it isn't in one. */
-function root(): string | undefined {
+function root(services: Out): string | undefined {
   const root = repoRoot(process.cwd());
   if (root === null) {
-    printError("Not in a git repository: captures are kept in one.");
-    process.exitCode = 1;
+    services.displayer.printError("Not in a git repository: captures are kept in one.");
+    services.io.setExitCode(1);
   }
   return root ?? undefined;
 }
@@ -43,24 +45,24 @@ const paths = () => ({ root: repoRoot(process.cwd()), home: Bun.env.HOME ?? "~",
 
 type InstallOptions = { harness: HarnessId[]; user?: boolean; command: string };
 
-async function installCommand({ harness, user, command }: InstallOptions) {
+async function installCommand(services: Out, { harness, user, command }: InstallOptions) {
   const scope: Scope = user ? "user" : "project";
   for (const id of harness) {
     const path = configPath(id, scope, paths());
     await install(id, path, command);
-    print(`${id}: capture hooks in ${path}`);
+    services.displayer.print(`${id}: capture hooks in ${path}`);
   }
   const executable = command.split(" ")[0]!;
   if (command === DEFAULT_COMMAND && !Bun.which(executable)) {
-    printWarning("`thunderjar` isn't on PATH, and the hooks run it: install it globally with `bun add -g thunderjar`.");
+    services.displayer.printWarning("`thunderjar` isn't on PATH, and the hooks run it: install it globally with `bun add -g thunderjar`.");
   }
 }
 
-async function uninstallCommand({ harness, user }: Omit<InstallOptions, "command">) {
+async function uninstallCommand(services: Out, { harness, user }: Omit<InstallOptions, "command">) {
   const scope: Scope = user ? "user" : "project";
   for (const id of harness) {
     const path = configPath(id, scope, paths());
-    print((await uninstall(id, path)) ? `${id}: removed the capture hooks from ${path}` : `${id}: no capture hooks in ${path}`);
+    services.displayer.print((await uninstall(id, path)) ? `${id}: removed the capture hooks from ${path}` : `${id}: no capture hooks in ${path}`);
   }
 }
 
@@ -93,11 +95,11 @@ export function createCaptureCommand(services: Services): Command {
     .description("List the captured sessions, from refs and branches alike, each with a verdict, to triage which would make good evals.")
     .addOption(jsonOption())
     .action((options: { json?: boolean }) => {
-      const dir = root();
+      const dir = root(services);
       if (dir === undefined) return;
       const captures = listCaptures(dir);
-      if (options.json) printJson(captures);
-      else print(formatTable(captures));
+      if (options.json) services.displayer.printJson(captures);
+      else services.displayer.print(formatTable(captures));
     });
   capture
     .command("show")
@@ -105,40 +107,40 @@ export function createCaptureCommand(services: Services): Command {
     .argument("<session>", "the session ID, as `capture list` shows it")
     .addOption(jsonOption())
     .action((session: string, options: { json?: boolean }) => {
-      const dir = root();
+      const dir = root(services);
       if (dir === undefined) return;
       const shown = showCapture(dir, session);
       if (shown === null) {
-        printError(`No capture of session ${session}. \`thunderjar capture list\` shows the captures, and \`thunderjar capture pull\` fetches them.`);
-        process.exitCode = 1;
+        services.displayer.printError(`No capture of session ${session}. \`thunderjar capture list\` shows the captures, and \`thunderjar capture pull\` fetches them.`);
+        services.io.setExitCode(1);
         return;
       }
-      if (options.json) printJson(shown);
-      else print(formatCapture(shown));
+      if (options.json) services.displayer.printJson(shown);
+      else services.displayer.print(formatCapture(shown));
     });
   /** Pushes the captures to `remote`, or with `fetch`, fetches them from it. */
   const transfer = (remote: string, fetch: boolean, dryRun: boolean | undefined, session?: string) => {
-    const dir = root();
+    const dir = root(services);
     if (dir === undefined) return;
     let args: string[] | null;
     if (session === undefined) args = pushArgs({ fetch, remote }, localStores(dir));
     else {
       const store = startedIn(dir, session);
       if (store === null) {
-        printError(`No capture of session ${session}. \`thunderjar capture list\` shows the captures.`);
-        process.exitCode = 1;
+        services.displayer.printError(`No capture of session ${session}. \`thunderjar capture list\` shows the captures.`);
+        services.io.setExitCode(1);
         return;
       }
       args = sessionPushArgs(remote, store, session);
     }
-    if (args === null) return print("No captures to push.");
-    if (dryRun) return print(["git", ...args].join(" "));
+    if (args === null) return services.displayer.print("No captures to push.");
+    if (dryRun) return services.displayer.print(["git", ...args].join(" "));
     try {
       git(dir, args);
-      print(fetch ? `Fetched the captures from ${remote}.` : `Pushed the captures to ${remote}.`);
+      services.displayer.print(fetch ? `Fetched the captures from ${remote}.` : `Pushed the captures to ${remote}.`);
     } catch (error) {
-      printError(error instanceof Error ? error.message : String(error));
-      process.exitCode = 1;
+      services.displayer.printError(error instanceof Error ? error.message : String(error));
+      services.io.setExitCode(1);
     }
   };
   capture
@@ -167,12 +169,12 @@ export function createCaptureCommand(services: Services): Command {
     )
     .addOption(jsonOption())
     .action((options: { json?: boolean }) => {
-      const dir = root();
+      const dir = root(services);
       if (dir === undefined) return;
       const result = importBranches(dir);
-      if (options.json) return printJson(result);
-      for (const ref of result.imported) print(`imported ${ref}`);
-      print(`${result.imported.length} imported, ${result.skipped.length} already there.`);
+      if (options.json) return services.displayer.printJson(result);
+      for (const ref of result.imported) services.displayer.print(`imported ${ref}`);
+      services.displayer.print(`${result.imported.length} imported, ${result.skipped.length} already there.`);
     });
   for (const hook of HOOKS) capture.addCommand(hookCommand(hook), { hidden: true });
   return capture;

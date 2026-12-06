@@ -1,7 +1,7 @@
 // Facts about a recorded container run that both the summary of an execution and the CLI's output
 // read: how its agent ended, and its tokens and cost.
 import type { ModelTokenCosts, TokenCosts } from "./declarations.ts";
-import type { Execution } from "../services/RunDataStore/RunDataStore.ts";
+import type { ContainerRunRecord, Execution, RunTotals } from "../services/RunDataStore/RunDataStore.ts";
 
 /**
  * How a container run's agent ended, without how long it took: `done`, `exited 1`, `timed out
@@ -133,4 +133,18 @@ export function knownCost(costs: TokenCosts | undefined): number | undefined {
   if (costs?.outcome !== "collected" || costs.models.length === 0) return undefined;
   if (costs.models.some(({ costUsd, costBasis }) => costUsd === undefined || costBasis === "unknown")) return undefined;
   return costs.models.reduce((sum, { costUsd }) => sum + (costUsd as number), 0);
+}
+
+export type { RunTotals };
+
+/**
+ * Container runs' tokens and cost added up, over the runs that have them, never counting a run
+ * without them as zero: `undefined` if none has them. `withTokens` and `withCost` say how many did.
+ */
+export function runTotals(runs: Pick<ContainerRunRecord, "tokenCosts" | "execution" | "harnessResult">[]): RunTotals {
+  const tokens = runs.flatMap(({ tokenCosts }) => totalTokens(tokenCosts) ?? []);
+  const costs = runs.flatMap(({ tokenCosts }) => knownCost(tokenCosts) ?? []);
+  const sum = (ns: number[]) => (ns.length === 0 ? undefined : ns.reduce((a, b) => a + b, 0));
+  const clean = runs.filter(({ execution, harnessResult }) => endedCleanly(execution, harnessResult)).length;
+  return { runs: runs.length, clean, tokens: sum(tokens), withTokens: tokens.length, costUsd: sum(costs), withCost: costs.length };
 }

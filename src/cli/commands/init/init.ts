@@ -2,8 +2,6 @@ import type { Services } from "../../services.ts";
 import { $ } from "bun";
 import { Command } from "commander";
 import { type Repository, scaffold } from "./scaffold.ts";
-import { painter } from "../../../services/Displayer/colour.ts";
-import { print } from "../../../services/Displayer/output.ts";
 
 const FOLDER = ".thunderjar";
 
@@ -69,10 +67,10 @@ export function createInitCommand(services: Services): Command {
       "Scaffold the .thunderjar/ configuration folder in the current directory, with two test cases, one comparing models and one comparing harnesses, and starter prompt sets and harnesses to copy. Existing files are left as they are.",
     )
     .action(async () => {
-      const { createdFolder, created, existing } = await init(process.cwd());
-      const paint = painter();
-      if (createdFolder) print(`${paint.green("Created")} ${FOLDER}/`);
-      for (const path of created) print(`${paint.green("Created")} ${FOLDER}/${path}`);
-      for (const path of existing) print(paint.dim(`Exists  ${FOLDER}/${path}`));
+      const { createdFolder, created, existing } = await init(services.env.cwd);
+      const paint = services.displayer.paint();
+      if (createdFolder) services.displayer.print(`${paint.green("Created")} ${FOLDER}/`);
+      for (const path of created) services.displayer.print(`${paint.green("Created")} ${FOLDER}/${path}`);
+      for (const path of existing) services.displayer.print(paint.dim(`Exists  ${FOLDER}/${path}`));
     });
 }

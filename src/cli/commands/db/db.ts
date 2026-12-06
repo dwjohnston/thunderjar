@@ -17,23 +17,23 @@
 // select, insert and update. A sqliteStore creates its own tables, so there's nothing to migrate.
 import type { Services } from "../../services.ts";
 import { Command } from "commander";
-import { ConfigError, findThunderjarRoot } from "../../../domain/config/loader.ts";
+import { ConfigError } from "../../../domain/config/problems.ts";
+import { findThunderjarRoot } from "../../../domain/config/projectFiles.ts";
 import { loadProjectConfig } from "../../../domain/config/projectConfig.ts";
 import { type MigrateResult, migratePostgres } from "../../../services/RunDataStore/migrations.ts";
 import { reportingConfigErrors } from "../../configErrors.ts";
-import { print } from "../../../services/Displayer/output.ts";
 
-function createDbMigrateCommand(): Command {
+function createDbMigrateCommand(services: Services): Command {
   return new Command("migrate")
     .alias("setup")
     .description(
       "Create the run data store's tables in Postgres, or bring them up to date, with the URL in its adminUrlEnv, by default THUNDERJAR_DB_URL_ADMIN. Safe to run again.",
     )
     .action(
-      reportingConfigErrors(async () => {
-        const { runDataStore } = await loadProjectConfig(await findThunderjarRoot(process.cwd()));
+      reportingConfigErrors(services, async () => {
+        const { runDataStore } = await loadProjectConfig(services, await findThunderjarRoot(services, services.env.cwd));
         if (runDataStore.kind !== "postgres") {
-          print("The run data store is a SQLite file, which creates its own tables: there's nothing to migrate.");
+          services.displayer.print("The run data store is a SQLite file, which creates its own tables: there's nothing to migrate.");
           return;
         }
         const url = Bun.env[runDataStore.adminUrlEnv];
@@ -51,8 +51,8 @@ function createDbMigrateCommand(): Command {
           const message = (error instanceof Error ? error.message : String(error)).replaceAll(url, `$${runDataStore.adminUrlEnv}`);
           throw new ConfigError(`Couldn't migrate the run data store's tables in ${where}: ${message.split("\n")[0]}`);
         }
-        for (const migration of result.applied) print(`Applied ${migration.id}: ${migration.name}`);
-        print(
+        for (const migration of result.applied) services.displayer.print(`Applied ${migration.id}: ${migration.name}`);
+        services.displayer.print(
           result.applied.length === 0
             ? `✅ The run data store's tables in ${where} are up to date, at version ${result.version}.`
             : `✅ The run data store's tables in ${where} are at version ${result.version}.`,
@@ -62,5 +62,5 @@ function createDbMigrateCommand(): Command {
 }
 
 export function createDbCommand(services: Services): Command {
-  return new Command("db").description("Set up and migrate the run data store.").addCommand(createDbMigrateCommand());
+  return new Command("db").description("Set up and migrate the run data store.").addCommand(createDbMigrateCommand(services));
 }

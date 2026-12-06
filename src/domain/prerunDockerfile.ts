@@ -10,7 +10,7 @@
 //                              /thunderjar/model.txt; ctx.version and ctx.modelId are the pair's
 //   initial prompt fragment    writes /thunderjar/prompt.txt; may set WORKDIR, for where the agent runs
 //
-// Running an iteration is then `sh /thunderjar/thunderjar-run.sh`: see src/api/files.ts. It runs
+// Running an iteration is then `sh /thunderjar/thunderjar-run.sh`: see src/export/files.ts. It runs
 // in the image's working directory, so the last WORKDIR of the fragments is where the agent works.
 //
 // The build context is a folder Thunderjar assembles for the image. Each folder parameter's
@@ -28,7 +28,7 @@ import type {
   InitialPromptDeclaration,
   PromptSetDeclaration,
 } from "./declarations.ts";
-import { type Problem, problemsError } from "./config/loader.ts";
+import { type Problem, problemsError } from "./config/problems.ts";
 
 /** The parameters copied into the build context as folders. */
 export type FolderRole = "baseImage" | "codeState" | "promptSet" | "harness";

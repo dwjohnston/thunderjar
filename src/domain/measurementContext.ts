@@ -1,10 +1,7 @@
 // The measurement context over a measurement container: one started from a postrun image, for
 // a container run's measurements, and removed once they're taken. The instrument's logic runs on the host; what it
 // asks of the context runs in the container, so nothing it writes reaches the postrun image.
-import type { MeasurementContext, SkillsInvoked, SkillsInvokedCollector, SkillsInvokedCtx, ToolCall, ToolCalls, ToolCallsCollector, ToolCallsCtx } from "./declarations.ts";
-import { TOOL_KINDS } from "../export/toolCalls.ts";
-import { type DockerRuntime, isRuntime, localRuntime } from "../services/Docker/dockerCli.ts";
-import { openShellSession } from "../services/Docker/shellSession.ts";
+import { TOOL_KINDS, type MeasurementContext, type SkillsInvoked, type SkillsInvokedCollector, type SkillsInvokedCtx, type ToolCall, type ToolCalls, type ToolCallsCollector, type ToolCallsCtx } from "./declarations.ts";
 import type { DockerService } from "../services/Docker/Docker.ts";
 
 /**
@@ -13,8 +10,11 @@ import type { DockerService } from "../services/Docker/Docker.ts";
  */
 export const WORKDIR = "/workspace";
 
-/** A MeasurementContext of its own, for one measurement; `close` removes its container. */
-export type OpenedMeasurementContext = MeasurementContext & {
+/**
+ * A container run's side of a MeasurementContext; `close` removes its container. It has no
+ * `readBundledFile`: those files are each measurement's own, added when the measurement is taken.
+ */
+export type OpenedMeasurementContext = Omit<MeasurementContext, "readBundledFile"> & {
   close(): Promise<void>;
 };
 
@@ -95,7 +95,7 @@ export function recordedContext({ harnessResult, reply, replies }: Recorded): Op
 const word = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
 
 /**
- * Starts the measurement container `container` from `postrunImage`, and returns a context over it.
+ * Starts the measurement container `container` from `postrunImage`, in `docker`, and returns a context over it.
  * Each thing asked of it is one command in a shell session in the container: on a remote runtime,
  * one round trip, not a `docker exec` of several. `recorded` is what was recorded of the container
  * run: what the harness's `cli` left, or "" if nothing, and the agent's replies, or why there are
@@ -109,12 +109,12 @@ export async function openMeasurementContext(
   postrunImage: string,
   container: string,
   { harnessResult, reply, replies, collectSkillsInvoked, collectToolCalls }: Recorded,
-  where: DockerRuntime | Pick<DockerService, "openShellSession"> = localRuntime(),
+  docker: Pick<DockerService, "openShellSession">,
   secretEnv: string[] = [],
 ): Promise<OpenedMeasurementContext> {
   // Safe to give secrets to: a measurement container is removed once its measurements are taken,
   // and never committed, so nothing it's given can reach an image.
-  const session = isRuntime(where) ? await openShellSession(postrunImage, container, where, secretEnv) : await where.openShellSession(postrunImage, container, secretEnv);
+  const session = await docker.openShellSession(postrunImage, container, secretEnv);
   // Where the agent worked: the postrun image's working directory, as its prerun image's last WORKDIR set it.
   const workdir = session.workdir.startsWith("/") ? session.workdir : WORKDIR;
   const mustRun = async (what: string, command: string, stdin?: string) => {

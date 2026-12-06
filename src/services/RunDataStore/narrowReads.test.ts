@@ -1,17 +1,15 @@
 // The narrow reads, `getExecution` and `executionsPage`, against every store: the fake, and the relational stores on SQLite, and on Postgres when THUNDERJAR_POSTGRES_URL names one it may create and drop schemas in.
-import { $, SQL } from "bun";
+import { SQL } from "bun";
 import { afterEach, describe, expect, test } from "bun:test";
-import { TMP_DIR } from "../../testing/cli.ts";
 import { FakeRunDataStore } from "./FakeRunDataStore.ts";
-import { relationalPostgresStore, relationalSqliteStore } from "./relational/relationalStore.ts";
 import { type ContainerRunRecord, type ExecutionRecord, type RunDataStore, setupPostgres, storeFileIn } from "./RunDataStore.ts";
+import { removeTempDirs, runsAndCost, tempDir, testPostgresStore, testSqliteStore } from "./RunDataStoreTestSupport.ts";
 
 const POSTGRES_URL = Bun.env.THUNDERJAR_POSTGRES_URL;
 
-const dirs: string[] = [];
 const schemas: string[] = [];
 afterEach(async () => {
-  for (const dir of dirs.splice(0)) await $`rm -rf ${dir}`.quiet();
+  await removeTempDirs();
   if (schemas.length === 0) return;
   const admin = new SQL(POSTGRES_URL!);
   for (const schema of schemas.splice(0)) await admin.unsafe(`DROP SCHEMA IF EXISTS ${schema}, ${schema}_viewer CASCADE`);
@@ -19,15 +17,8 @@ afterEach(async () => {
 });
 
 const stores: [string, () => Promise<RunDataStore>][] = [
-  ["FakeRunDataStore", async () => new FakeRunDataStore()],
-  [
-    "relationalSqliteStore",
-    async () => {
-      const dir = `${TMP_DIR}/data-${crypto.randomUUID()}`;
-      dirs.push(dir);
-      return relationalSqliteStore(storeFileIn(dir));
-    },
-  ],
+  ["FakeRunDataStore", async () => Object.assign(new FakeRunDataStore(), { totalsOf: runsAndCost })],
+  ["relationalSqliteStore", async () => testSqliteStore(storeFileIn(tempDir()))],
   ...(POSTGRES_URL === undefined
     ? []
     : ([
@@ -37,7 +28,7 @@ const stores: [string, () => Promise<RunDataStore>][] = [
             const schema = `tj_test_${crypto.randomUUID().replaceAll("-", "")}`;
             schemas.push(schema);
             await setupPostgres(POSTGRES_URL, schema);
-            return relationalPostgresStore(POSTGRES_URL, "test database", { schema, retryDelaysMs: [] });
+            return testPostgresStore(POSTGRES_URL, "test database", { schema, retryDelaysMs: [] });
           },
         ],
       ] as [string, () => Promise<RunDataStore>][])),

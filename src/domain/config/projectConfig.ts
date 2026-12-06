@@ -1,7 +1,9 @@
 // Loads `.thunderjar/thunderjar.config.ts`: where images are pushed, if anywhere, and what prerun
 // builds are given beside their build context.
 import type { BuildOptions, ConfigDeclaration, ImageStore, RuntimeConfig } from "../declarations.ts";
-import { ConfigError, loadDeclaration, type Problem, problemsError } from "./loader.ts";
+import type { Env } from "../../services/Env/Env.ts";
+import { loadDeclaration, type ProjectDeps } from "./declarationFile.ts";
+import { ConfigError, type Problem, problemsError } from "./problems.ts";
 import { ENV_NAME } from "./envName.ts";
 
 export const CONFIG_FILE = "thunderjar.config.ts";
@@ -163,7 +165,7 @@ export type ProjectConfig = {
  * Checks that the variable of each of `build`'s secrets is set in `env`. Throws a ConfigError
  * naming each that isn't, so it can be called before anything is built. An empty value counts as unset.
  */
-export function checkBuildSecrets(build: Required<BuildOptions>, env: Record<string, string | undefined> = Bun.env): void {
+export function checkBuildSecrets(build: Required<BuildOptions>, env: Env["variables"]): void {
   const missing = build.secrets.filter(({ env: name }) => !env[name]).map(({ id, env: name }) => `Build secret "${id}" needs ${name}, which is not set.`);
   if (missing.length === 0) return;
   const hint = `Export ${missing.length === 1 ? "it" : "them"} in the shell that runs thunderjar.`;
@@ -171,9 +173,9 @@ export function checkBuildSecrets(build: Required<BuildOptions>, env: Record<str
 }
 
 /** The project's config, from `<root>/thunderjar.config.ts`. Throws a ConfigError if it's missing or wrong. */
-export async function loadProjectConfig(root: string): Promise<ProjectConfig> {
+export async function loadProjectConfig(deps: ProjectDeps, root: string): Promise<ProjectConfig> {
   const problems: Problem[] = [];
-  const config = (await loadDeclaration(root, CONFIG_FILE, "declareConfig", problems)) as ConfigDeclaration | undefined;
+  const config = (await loadDeclaration(deps, root, CONFIG_FILE, "declareConfig", problems)) as ConfigDeclaration | undefined;
   if (config) {
     const problem = imageStoreProblem(config.imageStore);
     if (problem) problems.push({ file: CONFIG_FILE, field: "imageStore", message: problem });

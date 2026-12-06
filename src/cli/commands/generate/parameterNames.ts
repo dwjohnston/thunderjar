@@ -1,9 +1,12 @@
 // Reads the names declared under `.thunderjar/parameters/`, and renders them as the
 // global types of `_generated/parameterNames.d.ts`.
+import type { Services } from "../../services.ts";
 import type { HarnessDeclaration } from "../../../domain/declarations.ts";
-import { foldersIn, PARAMETERS as P, tsFilesIn } from "../../../domain/config/folders.ts";
+import { foldersIn, tsFilesIn } from "../../../domain/config/projectFiles.ts";
+import { PARAMETERS as P } from "../../../domain/config/projectLayout.ts";
 import { modelVariants } from "../../../domain/config/harnessModels.ts";
-import { loadDeclaration, type Problem } from "../../../domain/config/loader.ts";
+import { loadDeclaration } from "../../../domain/config/declarationFile.ts";
+import { type Problem } from "../../../domain/config/problems.ts";
 
 export const GENERATED_PATH = "_generated/parameterNames.d.ts";
 
@@ -24,10 +27,10 @@ export type ParameterNames = {
  * The names each harness's models make, by harness folder: undefined, any model, for one that
  * declares none, or fails to load, adding to `problems`.
  */
-async function harnessNames(root: string, problems: Problem[]): Promise<Record<string, string[] | undefined>> {
+async function harnessNames(deps: Pick<Services, "fs" | "moduleLoader">, root: string, problems: Problem[]): Promise<Record<string, string[] | undefined>> {
   const names: Record<string, string[] | undefined> = {};
-  for (const harness of await foldersIn(root, `${P}/harnessModels`)) {
-    const declaration = (await loadDeclaration(root, `${P}/harnessModels/${harness}/index.ts`, "declareHarness", problems)) as
+  for (const harness of await foldersIn(deps, root, `${P}/harnessModels`)) {
+    const declaration = (await loadDeclaration(deps, root, `${P}/harnessModels/${harness}/index.ts`, "declareHarness", problems)) as
       | Partial<HarnessDeclaration>
       | undefined;
     const models = declaration?.models;
@@ -41,17 +44,17 @@ async function harnessNames(root: string, problems: Problem[]): Promise<Record<s
  * The names declared in the `.thunderjar/` folder `root`, from its folders and files, and the
  * harnesses' models, which are loaded. A harness that fails to load adds to `problems`.
  */
-export async function collectParameterNames(root: string, problems: Problem[] = []): Promise<ParameterNames> {
+export async function collectParameterNames(deps: Pick<Services, "fs" | "moduleLoader">, root: string, problems: Problem[] = []): Promise<ParameterNames> {
   const tasks: Record<string, string[]> = {};
-  for (const task of await foldersIn(root, `${P}/tasks`)) {
-    tasks[task] = await tsFilesIn(root, `${P}/tasks/${task}/initial-prompts`);
+  for (const task of await foldersIn(deps, root, `${P}/tasks`)) {
+    tasks[task] = await tsFilesIn(deps, root, `${P}/tasks/${task}/initial-prompts`);
   }
   return {
-    baseImages: await foldersIn(root, `${P}/baseImages`),
-    codeStates: await foldersIn(root, `${P}/codeStates`),
-    promptSets: await foldersIn(root, `${P}/promptSets`),
+    baseImages: await foldersIn(deps, root, `${P}/baseImages`),
+    codeStates: await foldersIn(deps, root, `${P}/codeStates`),
+    promptSets: await foldersIn(deps, root, `${P}/promptSets`),
     tasks,
-    harnesses: await harnessNames(root, problems),
+    harnesses: await harnessNames(deps, root, problems),
   };
 }
 
@@ -98,8 +101,8 @@ interface ThunderjarParameterNames {
  * Writes `<root>/_generated/parameterNames.d.ts` from the names declared in `root`. Returns the
  * problems of each harness that failed to load, whose pairs then take any model.
  */
-export async function writeParameterNames(root: string): Promise<Problem[]> {
+export async function writeParameterNames(deps: Pick<Services, "fs" | "moduleLoader">, root: string): Promise<Problem[]> {
   const problems: Problem[] = [];
-  await Bun.write(`${root}/${GENERATED_PATH}`, renderParameterNames(await collectParameterNames(root, problems)));
+  await Bun.write(`${root}/${GENERATED_PATH}`, renderParameterNames(await collectParameterNames(deps, root, problems)));
   return problems;
 }

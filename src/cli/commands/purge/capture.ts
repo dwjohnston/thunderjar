@@ -27,19 +27,21 @@ import {
   selectionProblem,
   selectTargets,
 } from "../../../features/capture/purge.ts";
-import { type Paint, padEnd, painter, visibleLength } from "../../../services/Displayer/colour.ts";
+import { type Paint, padEnd, visibleLength } from "../../../utils/colour.ts";
 import { confirm } from "../../confirm.ts";
 import { plural } from "../../../utils/format.ts";
 import { jsonOption } from "../../json.ts";
-import { print, printError, printJson } from "../../../services/Displayer/output.ts";
 import { olderThanOption } from "./age.ts";
+
+/** The services a helper writes its output and exit code with. */
+type Out = Pick<Services, "displayer" | "io">;
 
 type CaptureOptions = { from: PurgeFrom; remote: string; olderThan?: number; all?: boolean; verdict?: Verdict; yes?: boolean; dryRun?: boolean; json?: boolean };
 
 /** Prints `message` as an error, with exit code 1. */
-function fail(message: string): void {
-  printError(message);
-  process.exitCode = 1;
+function fail(services: Out, message: string): void {
+  services.displayer.printError(message);
+  services.io.setExitCode(1);
 }
 
 /** How long ago `iso` was, roughly: `12d`, `5h` or `40m`. */
@@ -68,7 +70,7 @@ function targetLines(targets: PurgeTarget[], paint: Paint, now: number): string[
   return rows.map((row) => row.map((cell, i) => (i < 3 ? padEnd(cell, widths[i]!) : cell)).join("  ").trimEnd());
 }
 
-async function purgeCapture(cwd: string, sessions: string[], options: CaptureOptions): Promise<void> {
+async function purgeCapture(services: Out, cwd: string, sessions: string[], options: CaptureOptions): Promise<void> {
   const selection: CaptureSelection = {
     sessions,
     all: options.all === true,
@@ -76,9 +78,9 @@ async function purgeCapture(cwd: string, sessions: string[], options: CaptureOpt
     ...(options.verdict !== undefined && { verdict: options.verdict }),
   };
   const problem = selectionProblem(selection);
-  if (problem) return fail(problem);
+  if (problem) return fail(services, problem);
   const root = repoRoot(cwd);
-  if (root === null) return fail("Not in a git repository: captures are kept in one.");
+  if (root === null) return fail(services, "Not in a git repository: captures are kept in one.");
   const { from, remote } = options;
   const now = Date.now();
   const places = { local: from !== "remote", remote: from !== "local" };
@@ -95,30 +97,30 @@ async function purgeCapture(cwd: string, sessions: string[], options: CaptureOpt
     targets = selectTargets(root, { local, remote: remoteRefs }, [...local, ...readable(root, remoteRefs)], selection, now);
   } catch (error) {
     // An unknown session, or git failing to reach the remote.
-    return fail(error instanceof Error ? error.message : String(error));
+    return fail(services, error instanceof Error ? error.message : String(error));
   }
-  const report = (sessions: PurgeTarget[]) => options.json && printJson({ dryRun: options.dryRun === true, from, remote: places.remote ? remote : null, sessions });
+  const report = (sessions: PurgeTarget[]) => options.json && services.displayer.printJson({ dryRun: options.dryRun === true, from, remote: places.remote ? remote : null, sessions });
   if (targets.length === 0) {
-    print("Nothing to purge.");
+    services.displayer.print("Nothing to purge.");
     return void report([]);
   }
-  for (const line of targetLines(targets, painter(), now)) print(line);
+  for (const line of targetLines(targets, services.displayer.paint(), now)) services.displayer.print(line);
   if (options.dryRun) {
-    print(`${plural(targets.length, "session")} would be deleted.`);
+    services.displayer.print(`${plural(targets.length, "session")} would be deleted.`);
     return void report(targets);
   }
   if (!options.yes) {
-    if (!process.stdin.isTTY) return fail("Not deleting without asking, and there's no terminal to ask on. Pass --yes to delete, or --dry-run to see what would be.");
+    if (!process.stdin.isTTY) return fail(services, "Not deleting without asking, and there's no terminal to ask on. Pass --yes to delete, or --dry-run to see what would be.");
     const where = !places.remote ? "" : places.local ? `, here and from ${remote}` : ` from ${remote}`;
-    if (!(await confirm(`Delete them${where}?`))) return void print("Nothing was deleted.");
+    if (!(await confirm(services, `Delete them${where}?`))) return void services.displayer.print("Nothing was deleted.");
   }
   try {
     if (places.remote) deleteRemote(root, remote, targets.flatMap((target) => target.remote));
     if (places.local) deleteLocal(root, targets.flatMap((target) => target.local));
   } catch (error) {
-    return fail(error instanceof Error ? error.message : String(error));
+    return fail(services, error instanceof Error ? error.message : String(error));
   }
-  print(`${plural(targets.length, "session")} deleted.`);
+  services.displayer.print(`${plural(targets.length, "session")} deleted.`);
   report(targets);
 }
 
@@ -135,6 +137,6 @@ export function createPurgeCaptureCommand(services: Services): Command {
     .option("--dry-run", "only say what would be deleted")
     .addOption(jsonOption())
     .action(async (sessions: string[], options: CaptureOptions) => {
-      await purgeCapture(process.cwd(), sessions, options);
+      await purgeCapture(services, services.env.cwd, sessions, options);
     });
 }

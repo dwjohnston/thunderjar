@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { copyScenarioProject } from "../../testing/cli.ts";
 import { scenario } from "../../testing/scenario.ts";
-import { ConfigError } from "./loader.ts";
+import { ConfigError } from "./problems.ts";
 import { instruments } from "../../instruments/instruments.ts";
 import { loadMeasurements } from "./measurements.ts";
 

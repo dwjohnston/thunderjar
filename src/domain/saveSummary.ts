@@ -1,7 +1,7 @@
 // Saves an execution's summary to the store, as `view` would show it now, with its runs' totals,
 // which the viewer's list reads. The summary is built from the store's scores, so it needs no
 // project code.
-import { runTotals } from "../utils/format.ts";
+import { runTotals } from "./runFacts.ts";
 import { moduleLogger } from "../log/logger.ts";
 import type { ExecutionRecord, RunDataStore } from "../services/RunDataStore/RunDataStore.ts";
 import { type ExecutionSummary, summariseExecution } from "./executionSummary.ts";

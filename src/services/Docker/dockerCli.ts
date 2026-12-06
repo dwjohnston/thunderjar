@@ -1,18 +1,17 @@
 // Everything Thunderjar asks of Docker goes through here: building images, and running a container
 // from one, reading files out of it, running commands in it and committing it. It runs the
-// `docker` CLI, or the executable THUNDERJAR_DOCKER names in its place: tests point that at
-// src/testing/fakeDocker.ts.
+// `docker` CLI through a runtime's command: `["docker"]`, or one that takes the `docker` CLI's
+// arguments, e.g. `["docker", "--context", "cloud"]`.
 //
-// Commands can go to a runtime instead: a command that takes the `docker` CLI's arguments, e.g.
-// `docker --context cloud`. With one, images are built on its daemon too, and pushed from there.
+// Each function here is one method of the DockerService that createDockerService builds, in
+// Docker.ts, and is given that service's DockerCli: its runtime, and the services it uses. Nothing
+// outside src/services calls them.
 import { $ } from "bun";
-import type { BuildOptions } from "../../domain/declarations.ts";
 import { moduleLogger } from "../../log/logger.ts";
-import { type Clock, createClockService, type TimerHandle } from "../Clock/Clock.ts";
+import type { Clock, TimerHandle } from "../Clock/Clock.ts";
 import type { ContainerRunner } from "../ContainerRunner/ContainerRunner.ts";
-import type { ContainerProcess, ContainerRuns, ContainerStop, ExecResult } from "./Docker.ts";
-
-export type { ContainerStop, ExecResult };
+import type { Env } from "../Env/Env.ts";
+import type { ContainerProcess, ContainerRuns, ContainerStop, DockerRuntime, ImageBuildOptions, ImageRemoval, RunContainerOptions } from "./Docker.ts";
 
 const log = moduleLogger("docker");
 
@@ -55,23 +54,12 @@ export class DockerPullError extends Error {
   }
 }
 
-const dockerBinary = () => Bun.env.THUNDERJAR_DOCKER || "docker";
+/** What each function here runs Docker with: one service's runtime, and the services it was built with. */
+export type DockerCli = { runtime: DockerRuntime; env: Env; clock: Clock };
 
-/**
- * Where containers run: the command put in front of each `docker` subcommand, and whether `run`
- * may pull a missing image. The local daemon never pulls: its images are built here. A remote
- * one pulls them from the image store.
- */
-export type DockerRuntime = { command: string[]; pull: "never" | "missing" };
-
-/** Whether `where` is a DockerRuntime, not a DockerService, which has a `pull` too: a method. */
-export const isRuntime = (where: object): where is DockerRuntime => typeof (where as { pull?: unknown }).pull === "string";
-
-/** The local Docker daemon. */
-export const localRuntime = (): DockerRuntime => ({ command: [dockerBinary()], pull: "never" });
-
-/** A runtime given by `command`, e.g. `["docker", "--context", "cloud"]`, pulling images it doesn't have. */
-export const remoteRuntime = (command: string[]): DockerRuntime => ({ command, pull: "missing" });
+/** The variables `docker` is run with: Docker copies each `-e NAME` variable's value from them. */
+export const spawnEnv = ({ variables }: Env): Record<string, string> =>
+  Object.fromEntries(Object.entries(variables).filter((entry): entry is [string, string] => entry[1] !== undefined));
 
 /** How a failed command is named in an error: `docker run`, or the runtime's command and its subcommand. */
 const named = (runtime: DockerRuntime, subcommand: string | undefined) => `\`${[...runtime.command, subcommand].join(" ")}\``;
@@ -117,8 +105,7 @@ export function buildFailureReason(stderr: string): string | undefined {
 
 /**
  * Builds the Dockerfile at the root of the build context `contextDir`, and tags the image `image`,
- * in `runtime`, the local daemon by default, given `options`' secrets, by the variables they're
- * read from, and the SSH agent. The context, secrets and agent are the client's, here: the
+ * in the runtime, given `options`' secrets, by the variables they're read from, and the SSH agent. The context, secrets and agent are the client's, here: the
  * runtime's daemon is sent them. Throws a DockerBuildError if the build fails.
  *
  * Plain `docker build`, not `docker buildx build`: with BuildKit, which it uses by default since
@@ -127,15 +114,15 @@ export function buildFailureReason(stderr: string): string | undefined {
  * the local daemon, where `run` finds it. `docker buildx build` would fail without the plugin, and
  * with a `docker-container` builder would leave the image in the builder unless asked to `--load` it.
  */
-export async function buildImage(contextDir: string, image: string, options: BuildOptions = {}, runtime: DockerRuntime = localRuntime()): Promise<void> {
+export async function buildImage({ runtime, env, clock }: DockerCli, contextDir: string, image: string, options: ImageBuildOptions = {}): Promise<void> {
   const secrets = (options.secrets ?? []).flatMap(({ id, env }) => ["--secret", `id=${id},env=${env}`]);
   const ssh = options.ssh ? ["--ssh", "default"] : [];
   // BuildKit, which --secret and --ssh need: the default builder since Docker Engine 23, and
   // asked for here for older engines.
   log.info({ image, contextDir, runtime: runtime.command, secrets: (options.secrets ?? []).map(({ id }) => id), ssh: !!options.ssh }, "building image");
-  const startedAt = Date.now();
-  const result = await $`${runtime.command} build ${secrets} ${ssh} -t ${image} ${contextDir}`.env({ ...Bun.env, DOCKER_BUILDKIT: "1" }).quiet().nothrow();
-  const ms = Date.now() - startedAt;
+  const startedAt = clock.now();
+  const result = await $`${runtime.command} build ${secrets} ${ssh} -t ${image} ${contextDir}`.env({ ...spawnEnv(env), DOCKER_BUILDKIT: "1" }).quiet().nothrow();
+  const ms = clock.now() - startedAt;
   if (result.exitCode !== 0) {
     // The user is told only the last line of Docker's output: the whole of it is here.
     log.error({ image, exitCode: result.exitCode, ms, stderr: result.stderr.toString() }, "image build failed");
@@ -145,12 +132,12 @@ export async function buildImage(contextDir: string, image: string, options: Bui
 }
 
 /**
- * The tagged images in `repository`, as `<repository>:<tag>`, in `runtime`, the local daemon by
- * default. One command, however many there are. Throws a DockerUnavailableError.
+ * The tagged images in `repository`, as `<repository>:<tag>`, in the runtime. One command, however
+ * many there are. Throws a DockerUnavailableError.
  */
-export async function imagesIn(repository: string, runtime: DockerRuntime = localRuntime()): Promise<Set<string>> {
+export async function imagesIn({ runtime, env }: DockerCli, repository: string): Promise<Set<string>> {
   log.debug({ repository, runtime: runtime.command }, "listing images");
-  const result = await $`${runtime.command} image ls --format ${"{{.Repository}}:{{.Tag}}"} ${repository}`.quiet().nothrow();
+  const result = await $`${runtime.command} image ls --format ${"{{.Repository}}:{{.Tag}}"} ${repository}`.env(spawnEnv(env)).quiet().nothrow();
   if (result.exitCode !== 0) {
     log.debug({ repository, exitCode: result.exitCode, stderr: result.stderr.toString() }, "listing images failed");
     throw new DockerUnavailableError(reasonOf(result.stderr) || `${named(runtime, "image ls")} exited ${result.exitCode}`);
@@ -159,14 +146,16 @@ export async function imagesIn(repository: string, runtime: DockerRuntime = loca
 }
 
 /**
- * The ID of `runtime`'s Docker daemon: two runtime commands that reach the same daemon give the
- * same one. Undefined if it can't be asked.
+ * Removes the tag `image` from the runtime's daemon, with `docker image rm`, not forced: an image a
+ * container still uses stays, and fails. An image that doesn't exist is `absent`.
  */
-export async function daemonId(runtime: DockerRuntime): Promise<string | undefined> {
-  const result = await $`${runtime.command} info --format ${"{{.ID}}"}`.quiet().nothrow();
-  log.debug({ runtime: runtime.command, exitCode: result.exitCode, stderr: result.stderr.toString() }, "asked for the daemon's ID");
-  const id = result.stdout.toString().trim();
-  return result.exitCode === 0 && id !== "" ? id : undefined;
+export async function removeImage({ runtime, env }: DockerCli, image: string): Promise<ImageRemoval> {
+  const result = await $`${runtime.command} image rm ${image}`.env(spawnEnv(env)).quiet().nothrow();
+  const stderr = result.stderr.toString();
+  log.debug({ image, exitCode: result.exitCode, stderr }, "removed image");
+  if (result.exitCode === 0) return { outcome: "deleted" };
+  if (/No such image/i.test(stderr)) return { outcome: "absent" };
+  return { outcome: "failed", reason: reasonOf(stderr) || `${named(runtime, "image rm")} exited ${result.exitCode}` };
 }
 
 const DAEMON_UNREACHABLE = /Cannot connect to the Docker daemon|error during connect/;
@@ -179,42 +168,41 @@ const DAEMON_UNREACHABLE = /Cannot connect to the Docker daemon|error during con
  * Throws a DockerLoginError if there's no valid login, or a DockerUnavailableError if Docker
  * can't be reached.
  */
-export async function checkLogin(host: string): Promise<void> {
-  const binary = dockerBinary();
-  const child = Bun.spawn([binary, "login", host], { env: { ...Bun.env }, stdin: "ignore", stdout: "ignore", stderr: "pipe" });
+export async function checkLogin({ runtime, env }: DockerCli, host: string): Promise<void> {
+  const child = Bun.spawn([...runtime.command, "login", host], { env: spawnEnv(env), stdin: "ignore", stdout: "ignore", stderr: "pipe" });
   const [exitCode, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()]);
   log.debug({ host, exitCode, stderr }, "checked registry login");
   if (exitCode === 0) return;
-  const reason = reasonOf(stderr)?.replace(/^error: /i, "") || `\`${binary} login\` exited ${exitCode}`;
+  const reason = reasonOf(stderr)?.replace(/^error: /i, "") || `${named(runtime, "login")} exited ${exitCode}`;
   if (DAEMON_UNREACHABLE.test(stderr)) throw new DockerUnavailableError(reason);
   throw new DockerLoginError(reason);
 }
 
 /**
- * Tags the local image `image` as `reference`, in a registry repository, and pushes it there.
- * Throws a DockerPushError with Docker's reason.
+ * Tags the runtime's image `image` as `reference`, in a registry repository, and pushes it there.
+ * `signal` cancels the push. Throws a DockerPushError with Docker's reason, or `cancelled`.
  */
-export async function pushImage(image: string, reference: string, runtime: DockerRuntime = localRuntime(), signal?: AbortSignal): Promise<void> {
+export async function pushImage({ runtime, env, clock }: DockerCli, image: string, reference: string, signal?: AbortSignal): Promise<void> {
   log.info({ image, reference, runtime: runtime.command }, "pushing image");
-  const startedAt = Date.now();
+  const startedAt = clock.now();
   const failed = (args: string[], exitCode: number | null, stderr: string): never => {
-    log.error({ args, exitCode, ms: Date.now() - startedAt, stderr }, "pushing image failed");
+    log.error({ args, exitCode, ms: clock.now() - startedAt, stderr }, "pushing image failed");
     throw new DockerPushError(reasonOf(stderr) || `${named(runtime, args[0])} exited ${exitCode}`, reference);
   };
   const tag = ["tag", image, reference];
-  const tagged = await $`${runtime.command} ${tag}`.quiet().nothrow();
+  const tagged = await $`${runtime.command} ${tag}`.env(spawnEnv(env)).quiet().nothrow();
   if (tagged.exitCode !== 0) failed(tag, tagged.exitCode, tagged.stderr.toString());
   // Spawned, not $, so `signal` can kill the client: the daemon cancels a push whose client goes.
   if (signal?.aborted) throw new DockerPushError("cancelled", reference);
   const push = ["push", "--quiet", reference];
-  const child = Bun.spawn([...runtime.command, ...push], { env: { ...Bun.env }, stdin: "ignore", stdout: "ignore", stderr: "pipe", signal });
+  const child = Bun.spawn([...runtime.command, ...push], { env: spawnEnv(env), stdin: "ignore", stdout: "ignore", stderr: "pipe", signal });
   const [exitCode, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()]);
   if (signal?.aborted) {
-    log.warn({ reference, ms: Date.now() - startedAt }, "push cancelled");
+    log.warn({ reference, ms: clock.now() - startedAt }, "push cancelled");
     throw new DockerPushError("cancelled", reference);
   }
   if (exitCode !== 0) failed(push, exitCode, stderr);
-  log.info({ reference, ms: Date.now() - startedAt }, "pushed image");
+  log.info({ reference, ms: clock.now() - startedAt }, "pushed image");
 }
 
 /**
@@ -222,32 +210,32 @@ export async function pushImage(image: string, reference: string, runtime: Docke
  * manifest. False if it can't tell, e.g. it can't reach the registry: then it's built and pushed as
  * if it weren't there.
  */
-export async function inRegistry(reference: string): Promise<boolean> {
-  const result = await $`${dockerBinary()} manifest inspect ${reference}`.quiet().nothrow();
+export async function inRegistry({ runtime, env }: DockerCli, reference: string): Promise<boolean> {
+  const result = await $`${runtime.command} manifest inspect ${reference}`.env(spawnEnv(env)).quiet().nothrow();
   log.debug({ reference, exitCode: result.exitCode, stderr: result.stderr.toString() }, "asked the registry for an image");
   return result.exitCode === 0;
 }
 
 /**
- * Pulls `reference` from its registry into `runtime`. Throws a DockerPullError with Docker's
+ * Pulls `reference` from its registry into the runtime. Throws a DockerPullError with Docker's
  * reason, e.g. that the runtime can't reach the registry or has no login for it.
  */
-export async function pullImage(reference: string, runtime: DockerRuntime): Promise<void> {
+export async function pullImage({ runtime, env, clock }: DockerCli, reference: string): Promise<void> {
   log.info({ reference, runtime: runtime.command }, "pulling image into the runtime");
-  const startedAt = Date.now();
-  const result = await $`${runtime.command} pull --quiet ${reference}`.quiet().nothrow();
+  const startedAt = clock.now();
+  const result = await $`${runtime.command} pull --quiet ${reference}`.env(spawnEnv(env)).quiet().nothrow();
   if (result.exitCode !== 0) {
-    log.error({ reference, exitCode: result.exitCode, ms: Date.now() - startedAt, stderr: result.stderr.toString() }, "pulling image failed");
+    log.error({ reference, exitCode: result.exitCode, ms: clock.now() - startedAt, stderr: result.stderr.toString() }, "pulling image failed");
     throw new DockerPullError(reasonOf(result.stderr) || `${named(runtime, "pull")} exited ${result.exitCode}`, reference);
   }
-  log.info({ reference, ms: Date.now() - startedAt }, "pulled image");
+  log.info({ reference, ms: clock.now() - startedAt }, "pulled image");
 }
 
-/** Runs `binary args…`, throwing a DockerContainerError with Docker's reason if it fails. */
-async function mustRun(args: string[], runtime: DockerRuntime = localRuntime()): Promise<string> {
-  const startedAt = Date.now();
-  const result = await $`${runtime.command} ${args}`.quiet().nothrow();
-  log.debug({ command: [...runtime.command, ...args], exitCode: result.exitCode, ms: Date.now() - startedAt }, "ran docker");
+/** Runs the runtime's command with `args`, and returns its stdout, throwing a DockerContainerError with Docker's reason if it fails. */
+async function mustRun({ runtime, env, clock }: DockerCli, args: string[]): Promise<string> {
+  const startedAt = clock.now();
+  const result = await $`${runtime.command} ${args}`.env(spawnEnv(env)).quiet().nothrow();
+  log.debug({ command: [...runtime.command, ...args], exitCode: result.exitCode, ms: clock.now() - startedAt }, "ran docker");
   if (result.exitCode !== 0) {
     // At warn, so the default log level keeps Docker's whole reason: the error carries only its last line.
     log.warn({ command: [...runtime.command, ...args], exitCode: result.exitCode, stderr: result.stderr.toString() }, "docker failed");
@@ -257,16 +245,17 @@ async function mustRun(args: string[], runtime: DockerRuntime = localRuntime()):
 }
 
 /**
- * The steps of `runContainer` on `runtime`: `docker run`, `docker kill` and `docker rm`. A
+ * The steps of `runContainer` on the runtime: `docker run`, `docker kill` and `docker rm`. A
  * process's stdout is read to its end, so `docker run` never waits on it, and its `stderr` resolves
  * once both its stdout and stderr have ended.
  */
-export function containerRuns(runtime: DockerRuntime): ContainerRuns {
+export function containerRuns(cli: DockerCli): ContainerRuns {
+  const { runtime, env } = cli;
   return {
     spawnRun(args, startMarker) {
       // Docker copies each `-e NAME` variable's value from this environment.
       const child = Bun.spawn([...runtime.command, ...args], {
-        env: { ...Bun.env },
+        env: spawnEnv(env),
         stdin: "ignore",
         stdout: startMarker === undefined ? "ignore" : "pipe",
         stderr: "pipe",
@@ -278,27 +267,30 @@ export function containerRuns(runtime: DockerRuntime): ContainerRuns {
       return { started: started.promise, exited: child.exited, stderr, kill: () => child.kill("SIGKILL") };
     },
     killContainer: async (name) => {
-      await mustRun(["kill", name], runtime);
+      await mustRun(cli, ["kill", name]);
     },
-    removeContainer: (name) => removeContainer(name, runtime),
+    removeContainer: (name) => removeContainer(cli, name),
   };
 }
 
-/** A ContainerRunner as the steps of `runContainer`. Only until runContainer.humans.test.ts passes a FakeDocker. */
+/** A ContainerRunner as the steps of `runContainer`: runContainer.humans.test.ts passes one. */
 const fromRunner = (runner: ContainerRunner): ContainerRuns => ({
   spawnRun: (args, startMarker) => runner.spawn(args, startMarker),
   killContainer: (name) => runner.kill(name),
   removeContainer: (name) => runner.remove(name),
 });
 
+/** How long a container given a `startMarker` may take to start, in seconds, unless THUNDERJAR_START_TIMEOUT_SECONDS says. */
+const START_TIMEOUT_SECONDS = 600;
+
 /**
  * How long a container given a `startMarker` may take to start, in seconds, before it's given up
- * on: THUNDERJAR_START_TIMEOUT_SECONDS, or 600. Generous, as a remote runtime can be slow to start
- * one, e.g. while it pulls an image, and that time isn't the agent's.
+ * on: `env`'s THUNDERJAR_START_TIMEOUT_SECONDS, or 600. Generous, as a remote runtime can be slow
+ * to start one, e.g. while it pulls an image, and that time isn't the container run's.
  */
-export const startTimeoutSeconds = (): number => {
-  const seconds = Number(Bun.env.THUNDERJAR_START_TIMEOUT_SECONDS);
-  return Number.isFinite(seconds) && seconds > 0 ? seconds : 600;
+export const startTimeoutSeconds = (env: Env): number => {
+  const seconds = Number(env.variables.THUNDERJAR_START_TIMEOUT_SECONDS);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : START_TIMEOUT_SECONDS;
 };
 
 /**
@@ -323,7 +315,7 @@ async function watchFor(stream: ReadableStream<Uint8Array>, marker: string, onSe
 
 /**
  * Runs `script` with `sh -c`, in place of the image's entrypoint, in a new container `name` from
- * the local image `image`, and leaves the container once it stops. Its output is discarded. Each
+ * `runtime`'s image `image`, and leaves the container once it stops. Its output is discarded. Each
  * variable named in `env` is passed in with `-e NAME`, so Docker copies its value from Thunderjar's
  * own environment, and the value is never on a command line. `runOptions` are more `docker run`
  * options, before the image. `setEnv`'s variables, which aren't secret, are passed with their
@@ -336,7 +328,7 @@ async function watchFor(stream: ReadableStream<Uint8Array>, marker: string, onSe
  * Given a `startMarker`, a line `script` prints to stdout once it has started, the timeout runs from
  * when that line arrives, not from `docker run`: so the time a slow runtime takes to start the
  * container isn't the script's. No extra command is needed to tell: the line comes back on `docker
- * run`'s own output. If it hasn't arrived within `startTimeoutSeconds()`, or `docker run` fails
+ * run`'s own output. If it hasn't arrived within `startTimeoutSeconds`, or `docker run` fails
  * before it does, the container never started: that's returned, with why, rather than thrown.
  *
  * Throws a DockerContainerError if the script, or Docker, fails.
@@ -352,27 +344,26 @@ export async function runContainer(
     secretEnv = [],
     timeoutSeconds,
     startMarker,
-    runtime = localRuntime(),
-    // TODO: injected by every caller, once they have a Clock: services are built only at entry points.
-    clock = createClockService(),
+    runtime = { command: ["docker"], pull: "never" },
+    startTimeoutSeconds: startSeconds = START_TIMEOUT_SECONDS,
+    clock,
     runner,
-    docker = runner === undefined ? containerRuns(runtime) : fromRunner(runner),
-  }: {
-    env?: string[];
-    runOptions?: string[];
-    setEnv?: Record<string, string>;
-    secretEnv?: string[];
-    timeoutSeconds?: number;
-    startMarker?: string;
+    docker,
+  }: RunContainerOptions & {
+    /** What its commands are named after in an error, and whether `docker run` may pull the image. */
     runtime?: DockerRuntime;
+    /** How long it may take to print its `startMarker`. */
+    startTimeoutSeconds?: number;
     /** Where its timeouts' time comes from. Tests pass a FakeClock. */
-    clock?: Clock;
-    /** What runs `docker run`, `docker kill` and `docker rm`. Tests pass a FakeDocker. */
+    clock: Clock;
+    /** What runs `docker run`, `docker kill` and `docker rm`: `containerRuns`, or in a test a FakeDocker. */
     docker?: ContainerRuns;
-    /** @deprecated The same, as a ContainerRunner: pass `docker`. Kept while runContainer.humans.test.ts passes one. */
+    /** The same, as a ContainerRunner: runContainer.humans.test.ts passes one. */
     runner?: ContainerRunner;
-  } = {},
+  },
 ): Promise<ContainerStop> {
+  const steps = docker ?? (runner === undefined ? undefined : fromRunner(runner));
+  if (steps === undefined) throw new Error("runContainer needs `docker`, the steps it runs on");
   const byName = (names: string[]) => names.flatMap((variable) => ["-e", variable]);
   const set = Object.entries(setEnv).flatMap(([variable, value]) => ["-e", `${variable}=${value}`]);
   const args = ["run", "--name", name, "--pull", runtime.pull, ...byName(env), ...runOptions, ...set, ...byName(secretEnv), "--entrypoint", "sh", image, "-c", script];
@@ -380,7 +371,7 @@ export async function runContainer(
   log.info({ image, container: name, env, secretEnv, setEnv, runOptions, timeoutSeconds, runtime: runtime.command }, "running container");
   log.trace({ container: name, script }, "container script");
   const startedAt = clock.now();
-  const child = docker.spawnRun(args, startMarker);
+  const child = steps.spawnRun(args, startMarker);
   let killing: Promise<number | undefined> | undefined;
   /** Why it was given up on before it started, once it has been. */
   let notStarted: string | undefined;
@@ -389,18 +380,17 @@ export async function runContainer(
     if (timeoutSeconds === undefined) return undefined;
     return clock.setTimeout(() => {
       log.warn({ container: name, timeoutSeconds }, "container timed out, killing it");
-      killing = killTimedOut(name, child, docker, clock);
+      killing = killTimedOut(name, child, steps, clock);
     }, timeoutSeconds * 1000);
   };
   let timer: TimerHandle | undefined;
   if (startMarker === undefined) {
     timer = timeOut();
   } else {
-    const startSeconds = startTimeoutSeconds();
     timer = clock.setTimeout(() => {
       notStarted = `it didn't start within ${startSeconds}s`;
       log.warn({ container: name, startSeconds }, "container didn't start in time, giving up on it");
-      killing = giveUpStarting(name, child, docker, clock);
+      killing = giveUpStarting(name, child, steps, clock);
     }, startSeconds * 1000);
     void child.started.then(() => {
       if (notStarted !== undefined) return;
@@ -486,26 +476,48 @@ async function giveUpStarting(name: string, child: ContainerProcess, docker: Con
 
 /**
  * The text of the file at `path` in the container `name`, or undefined if there's no such file.
- * Throws a DockerContainerError if Docker fails otherwise.
+ * Read as the archive `docker cp` writes to its stdout, so nothing is written to this machine's
+ * disk. Throws a DockerContainerError if Docker fails otherwise, or `path` isn't a file.
  */
-export async function readContainerFile(name: string, path: string, runtime: DockerRuntime = localRuntime()): Promise<string | undefined> {
-  const dir = `${Bun.env.TMPDIR || "/tmp"}/thunderjar-cp-${crypto.randomUUID()}`;
-  await $`mkdir -p ${dir}`.quiet();
-  try {
-    log.debug({ container: name, path }, "reading file from container");
-    const result = await $`${runtime.command} cp ${`${name}:${path}`} ${dir}/file`.quiet().nothrow();
-    if (result.exitCode !== 0) {
-      const reason = reasonOf(result.stderr);
-      if (reason?.includes("Could not find the file")) {
-        log.debug({ container: name, path }, "no such file in container");
-        return undefined;
-      }
-      throw new DockerContainerError(reason || `${named(runtime, "cp")} exited ${result.exitCode}`);
+export async function readContainerFile({ runtime, env }: DockerCli, name: string, path: string): Promise<string | undefined> {
+  log.debug({ container: name, path }, "reading file from container");
+  const result = await $`${runtime.command} cp ${`${name}:${path}`} -`.env(spawnEnv(env)).quiet().nothrow();
+  if (result.exitCode !== 0) {
+    const reason = reasonOf(result.stderr);
+    if (reason?.includes("Could not find the file")) {
+      log.debug({ container: name, path }, "no such file in container");
+      return undefined;
     }
-    return await Bun.file(`${dir}/file`).text();
-  } finally {
-    await $`rm -rf ${dir}`.quiet();
+    throw new DockerContainerError(reason || `${named(runtime, "cp")} exited ${result.exitCode}`);
   }
+  const contents = firstFileOf(result.stdout);
+  if (contents === undefined) throw new DockerContainerError(`${path} in the container ${name} isn't a file`);
+  return new TextDecoder().decode(contents);
+}
+
+/** The size of a tar archive's blocks: a header is one, and an entry's contents are padded to them. */
+const TAR_BLOCK = 512;
+
+/**
+ * The contents of the first regular file in the tar archive `archive`, or undefined if it has
+ * none, e.g. it's of a folder or a link. Entries of other kinds, such as the extended headers
+ * Docker writes before a file, are skipped.
+ */
+export function firstFileOf(archive: Uint8Array): Uint8Array | undefined {
+  const text = new TextDecoder("latin1");
+  let at = 0;
+  while (at + TAR_BLOCK <= archive.length) {
+    const header = archive.subarray(at, at + TAR_BLOCK);
+    // The archive ends with empty blocks.
+    if (header.every((byte) => byte === 0)) return undefined;
+    // An entry's size is octal text, in 12 bytes from byte 124; its kind is the byte at 156.
+    const size = Number.parseInt(text.decode(header.subarray(124, 136)).replace(/\0.*$/, "").trim() || "0", 8);
+    const kind = String.fromCharCode(header[156] as number);
+    const start = at + TAR_BLOCK;
+    if (kind === "0" || kind === "\0") return archive.slice(start, start + size);
+    at = start + Math.ceil(size / TAR_BLOCK) * TAR_BLOCK;
+  }
+  return undefined;
 }
 
 /** An image's entrypoint, command and environment, each as JSON, between tabs. */
@@ -570,16 +582,11 @@ export function scrubbedEnvChanges(imageEnv: string[], containerNames: string[],
  *
  * Throws a DockerContainerError, also if `like`'s environment can't be written back.
  */
-export async function commitContainer(
-  name: string,
-  image: string,
-  like: string,
-  runtime: DockerRuntime = localRuntime(),
-  kept: Record<string, string> = {},
-): Promise<void> {
-  const inspected = await mustRun(["image", "inspect", "--format", IMAGE_CONFIG_FORMAT, like], runtime);
+export async function commitContainer(cli: DockerCli, name: string, image: string, like: string, kept: Record<string, string> = {}): Promise<void> {
+  const { clock } = cli;
+  const inspected = await mustRun(cli, ["image", "inspect", "--format", IMAGE_CONFIG_FORMAT, like]);
   const [entrypoint, cmd, env] = inspected.trim().split("\t");
-  const containerNames = JSON.parse(await mustRun(["container", "inspect", "--format", ENV_NAMES_FORMAT, name], runtime)) as string[];
+  const containerNames = JSON.parse(await mustRun(cli, ["container", "inspect", "--format", ENV_NAMES_FORMAT, name])) as string[];
   // The image's own variables aren't secret: they're in `like`, and in its Dockerfile.
   const imageEnv = (JSON.parse(env ?? "null") as string[] | null) ?? [];
   // `ENTRYPOINT []` is ignored; `[""]` clears it.
@@ -588,37 +595,63 @@ export async function commitContainer(
     `CMD ${cmd === "null" ? '["sh"]' : cmd}`,
     ...scrubbedEnvChanges(imageEnv, containerNames, kept),
   ];
-  const startedAt = Date.now();
-  await mustRun(["commit", ...changes.flatMap((change) => ["--change", change]), name, image], runtime);
+  const startedAt = clock.now();
+  await mustRun(cli, ["commit", ...changes.flatMap((change) => ["--change", change]), name, image]);
   // Only the names: the values of the image's variables are in the command, logged at debug.
-  log.info({ container: name, image, variables: containerNames, ms: Date.now() - startedAt }, "committed container");
+  log.info({ container: name, image, variables: containerNames, ms: clock.now() - startedAt }, "committed container");
 }
 
 /** Removes the container `name`, stopped or not. Throws a DockerContainerError. */
-export async function removeContainer(name: string, runtime: DockerRuntime = localRuntime()): Promise<void> {
-  await mustRun(["rm", "--force", name], runtime);
+export async function removeContainer(cli: DockerCli, name: string): Promise<void> {
+  await mustRun(cli, ["rm", "--force", name]);
 }
 
 /**
- * Removes every container in `runtime`, running or stopped, whose name starts with `prefix`, and
+ * Removes every container in the runtime, running or stopped, whose name starts with `prefix`, and
  * returns their names. A running one is killed first. Throws a DockerContainerError.
  */
-export async function removeContainersNamed(prefix: string, runtime: DockerRuntime = localRuntime()): Promise<string[]> {
+export async function removeContainersNamed(cli: DockerCli, prefix: string): Promise<string[]> {
   // Docker's name filter matches anywhere in a name, so the start is checked here.
-  const listed = await mustRun(["ps", "--all", "--filter", `name=${prefix}`, "--format", "{{.Names}}"], runtime);
+  const listed = await mustRun(cli, ["ps", "--all", "--filter", `name=${prefix}`, "--format", "{{.Names}}"]);
   const names = listed.split("\n").filter((name) => name.startsWith(prefix));
-  if (names.length > 0) await mustRun(["rm", "--force", ...names], runtime);
+  if (names.length > 0) await mustRun(cli, ["rm", "--force", ...names]);
   return names;
 }
 
 /**
- * How much disk `runtime`'s Docker uses, as `docker system df` reports it: a line per kind, e.g.
+ * How much disk the runtime's Docker uses, as `docker system df` reports it: a line per kind, e.g.
  * `Images: 37.33GB (25.4GB (68%) reclaimable)`. Throws a DockerContainerError.
  */
-export async function diskUsage(runtime: DockerRuntime = localRuntime()): Promise<string[]> {
-  const out = await mustRun(["system", "df", "--format", "{{.Type}}: {{.Size}} ({{.Reclaimable}} reclaimable)"], runtime);
+export async function diskUsage(cli: DockerCli): Promise<string[]> {
+  const out = await mustRun(cli, ["system", "df", "--format", "{{.Type}}: {{.Size}} ({{.Reclaimable}} reclaimable)"]);
   return out.split("\n").filter(Boolean);
 }
 
+/**
+ * Runs `script` with `sh -c`, in place of the image's entrypoint, in a new container from `image`,
+ * removed once it ends, and returns what it wrote to stdout, as bytes. `setEnv`'s variables, which
+ * aren't secret, are passed with their values. Throws a DockerContainerError with Docker's reason,
+ * or the script's last line of stderr, if it exits non-zero.
+ */
+export async function outputOf({ runtime, env }: DockerCli, image: string, script: string, setEnv: Record<string, string> = {}): Promise<Uint8Array> {
+  const set = Object.entries(setEnv).flatMap(([variable, value]) => ["--env", `${variable}=${value}`]);
+  const args = ["run", "--rm", "--pull", runtime.pull, ...set, "--entrypoint", "sh", image, "-c", script];
+  const result = await $`${runtime.command} ${args}`.env(spawnEnv(env)).quiet().nothrow();
+  if (result.exitCode !== 0) {
+    const stderr = result.stderr.toString();
+    log.error({ image, exitCode: result.exitCode, stderr }, "running a script for its output failed");
+    throw new DockerContainerError(reasonOf(stderr) || `${named(runtime, "run")} exited ${result.exitCode}`);
+  }
+  return result.stdout;
+}
 
-
+/**
+ * Runs `script` with `sh -c` in a new container from `image`, on this terminal: its input and
+ * output are the user's, until it ends. The container is removed after. Returns its exit code.
+ */
+export async function attach({ runtime, env }: DockerCli, image: string, script: string): Promise<number> {
+  const args = ["run", "--rm", "--interactive", "--tty", "--pull", runtime.pull, "--entrypoint", "sh", image, "-c", script];
+  log.info({ image, runtime: runtime.command }, "attaching a container to the terminal");
+  const child = Bun.spawn([...runtime.command, ...args], { env: spawnEnv(env), stdio: ["inherit", "inherit", "inherit"] });
+  return child.exited;
+}

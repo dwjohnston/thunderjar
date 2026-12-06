@@ -28,9 +28,36 @@ describe(createFsService, () => {
         await fs.write(`${root}/g/.hidden.ts`, "");
 
         expect(await fs.isDirectory(`${root}/g/empty/deep`)).toBe(true);
-        expect(fs.glob("**/*.ts", { cwd: `${root}/g` })).toEqual(["sub/y.ts", "z.ts"]);
-        expect(fs.glob("**/*.ts", { cwd: `${root}/g`, dot: true })).toEqual([".hidden.ts", "sub/y.ts", "z.ts"]);
-        expect(fs.glob("*", { cwd: `${root}/g`, onlyFiles: false })).toEqual(["empty", "sub", "z.ts"]);
+        expect(await fs.glob("**/*.ts", { cwd: `${root}/g` })).toEqual(["sub/y.ts", "z.ts"]);
+        expect(await fs.glob("**/*.ts", { cwd: `${root}/g`, dot: true })).toEqual([".hidden.ts", "sub/y.ts", "z.ts"]);
+        expect(await fs.glob("*", { cwd: `${root}/g`, onlyFiles: false })).toEqual(["empty", "sub", "z.ts"]);
+    });
+
+    test("walk lists every file under a folder, sorted, following links to files and folders", async () => {
+        const root = `${await dir}/w`;
+        await fs.write(`${root}/shared/notes.md`, "notes");
+        await fs.write(`${root}/shared/recipes/soup.md`, "soup");
+        await fs.write(`${root}/files/.hidden`, "");
+        await fs.write(`${root}/files/own.md`, "own");
+        await $`ln -s ../shared/notes.md ${root}/files/linked.md`.quiet();
+        await $`ln -s ../shared/recipes ${root}/files/recipes`.quiet();
+
+        expect(await fs.walk(`${root}/files`)).toEqual([{ path: ".hidden" }, { path: "linked.md" }, { path: "own.md" }, { path: "recipes/soup.md" }]);
+        expect(await fs.readText(`${root}/files/recipes/soup.md`)).toBe("soup");
+    });
+
+    test("walk skips a link back to a folder being walked, and lists a link to nothing as dangling", async () => {
+        const root = `${await dir}/loop`;
+        await fs.write(`${root}/files/sub/a.md`, "a");
+        await $`ln -s . ${root}/files/self`.quiet();
+        await $`ln -s .. ${root}/files/sub/up`.quiet();
+        await $`ln -s missing.md ${root}/files/gone.md`.quiet();
+
+        expect(await fs.walk(`${root}/files`)).toEqual([{ path: "gone.md", dangling: true }, { path: "sub/a.md" }]);
+    });
+
+    test("walk rejects for a missing folder", async () => {
+        await expect(fs.walk(`${await dir}/nowhere`)).rejects.toThrow();
     });
 
     test("Reading a missing file rejects", async () => {

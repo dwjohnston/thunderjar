@@ -4,7 +4,7 @@
 // shown, the newest by default. A run outside that group is outdated: its metrics are blank.
 import type { Services } from "../../services.ts";
 import { Command } from "commander";
-import { findThunderjarRoot } from "../../../domain/config/loader.ts";
+import { findThunderjarRoot } from "../../../domain/config/projectFiles.ts";
 import { hasOverrides, showOverrides } from "../../../domain/config/overrides.ts";
 import { AXES, abbreviateHash } from "../../../domain/config/permutations.ts";
 import type { ModelTokenCosts, Reply, Stat, TokenCosts } from "../../../domain/declarations.ts";
@@ -22,11 +22,16 @@ import {
   RunDataStoreError,
   type RunScores,
 } from "../../../services/RunDataStore/RunDataStore.ts";
-import { type Paint, padEnd, painter, plain, visibleLength } from "../../../services/Displayer/colour.ts";
+import { type Paint, padEnd, plain, visibleLength } from "../../../utils/colour.ts";
 import { reportingConfigErrors } from "../../configErrors.ts";
-import { dataDirOption, displayPath, openStore } from "../../dataDir.ts";
-import { agentEnd, dollars, duration, endedCleanly, minute, paintStatus, plural, secretFiles, showResolved, showStat, showValue, thousands } from "../../../utils/format.ts";
-import { print, printError, printJson } from "../../../services/Displayer/output.ts";
+import { dataDirOption } from "../../dataDir.ts";
+import { displayPath } from "../../../utils/paths.ts";
+import { agentEnd, endedCleanly } from "../../../domain/runFacts.ts";
+import { dollars, duration, minute, plural, showValue, thousands } from "../../../utils/format.ts";
+import { paintStatus, secretFiles, showResolved, showStat } from "../../../domain/format.ts";
+
+/** The services a helper writes its output and exit code with. */
+type Out = Pick<Services, "displayer" | "io" | "fs" | "moduleLoader" | "runDataStore" | "runDataStoreLocation">;
 
 const GAP = "   ";
 
@@ -392,9 +397,9 @@ export function renderContainerRun(record: ContainerRunRecord, paint: Paint = pl
 }
 
 /** Prints `message` as an error, with exit code 1. */
-function fail(message: string): void {
-  printError(message);
-  process.exitCode = 1;
+function fail(services: Out, message: string): void {
+  services.displayer.printError(message);
+  services.io.setExitCode(1);
 }
 
 /**
@@ -416,36 +421,36 @@ type ShowOptions = { dataDir?: string; json?: boolean; metricsHash?: string };
  * the one the config names of the nearest `.thunderjar/` folder in `cwd` or above it. Its metrics
  * are the store's, of the group `metricsHash` names, or the newest.
  */
-async function show(cwd: string, executionId: string, containerRun: string | undefined, { dataDir, json = false, metricsHash }: ShowOptions): Promise<void> {
-  const root = dataDir === undefined ? await findThunderjarRoot(cwd) : undefined;
-  const { store } = await openStore(cwd, dataDir, root);
+async function show(services: Out, cwd: string, executionId: string, containerRun: string | undefined, { dataDir, json = false, metricsHash }: ShowOptions): Promise<void> {
+  const root = dataDir === undefined ? await findThunderjarRoot(services, cwd) : undefined;
+  const { runDataStore: store } = services;
   let execution: ExecutionRecord | undefined;
   let runs: ContainerRunRecord[];
   let stored: StoredScores;
   try {
     execution = await store.getExecution(executionId);
-    if (!execution) return fail(`No execution ${executionId} recorded. List them with \`thunderjar executions\`.`);
+    if (!execution) return fail(services, `No execution ${executionId} recorded. List them with \`thunderjar executions\`.`);
     runs = await store.containerRunsOf(executionId);
     stored = await storedScoresOf(store, execution, metricsHash);
   } catch (error) {
     if (!(error instanceof RunDataStoreError)) throw error;
-    return fail(`Can't read ${displayPath(cwd, error.path)}: ${error.message}`);
+    return fail(services, `Can't read ${displayPath(cwd, error.path)}: ${error.message}`);
   }
   if (metricsHash !== undefined && !stored.comparison.groups.some((g) => g.metricsHash.startsWith(metricsHash))) {
-    return fail(`Task ${execution.task} has no runs scored under metrics hash ${metricsHash}.`);
+    return fail(services, `Task ${execution.task} has no runs scored under metrics hash ${metricsHash}.`);
   }
 
   if (containerRun === undefined) {
-    if (json) printJson(summariseExecution(execution, runs, stored));
-    else print(renderExecution(execution, runs, stored, painter()));
+    if (json) services.displayer.printJson(summariseExecution(execution, runs, stored));
+    else services.displayer.print(renderExecution(execution, runs, stored, services.displayer.paint()));
     return;
   }
   const record = runs.find((run) => runName(run) === containerRun || run.postrunImage === containerRun);
-  if (!record) return fail(`Execution ${executionId} has no container run ${containerRun}.`);
-  if (json) return printJson(record);
+  if (!record) return fail(services, `Execution ${executionId} has no container run ${containerRun}.`);
+  if (json) return services.displayer.printJson(record);
   const scores = stored.scores.find((s) => s.containerRunId === containerRunId(record));
   const metrics: RunMetrics = { metrics: stored.comparison.metrics, standing: runStanding(record, scores, stored.comparison), ...(scores === undefined ? {} : { scores }) };
-  print(renderContainerRun(record, painter(), metrics));
+  services.displayer.print(renderContainerRun(record, services.displayer.paint(), metrics));
 }
 
 export function createShowCommand(services: Services): Command {
@@ -459,8 +464,8 @@ export function createShowCommand(services: Services): Command {
     .option("--json", "print it as JSON: an execution's summary, with each permutation's metrics, or a container run's record")
     .option("--metrics-hash <hash>", "show the metrics of the task's runs scored under this complete metrics hash, or a prefix of it, rather than the newest")
     .action(
-      reportingConfigErrors(async (executionId: string, containerRun: string | undefined, options: ShowOptions) => {
-        await show(process.cwd(), executionId, containerRun, options);
+      reportingConfigErrors(services, async (executionId: string, containerRun: string | undefined, options: ShowOptions) => {
+        await show(services, services.env.cwd, executionId, containerRun, options);
       }),
     );
 }

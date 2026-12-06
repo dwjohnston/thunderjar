@@ -3,20 +3,22 @@
 // read afresh on each request, so a reload shows runs recorded since the page opened.
 import type { Services } from "../../services.ts";
 import { Command, Option } from "commander";
-import { ConfigError, findThunderjarRoot } from "../../../domain/config/loader.ts";
+import { ConfigError } from "../../../domain/config/problems.ts";
+import { findThunderjarRoot } from "../../../domain/config/projectFiles.ts";
 import { type ExecutionSummary as Summary, summariseExecution } from "../../../domain/executionSummary.ts";
 import { storedScoresOf } from "../show/show.ts";
 import { type ContainerRunRecord, type ExecutionRecord, type RunDataStore, RunDataStoreError } from "../../../services/RunDataStore/RunDataStore.ts";
-import { painter } from "../../../services/Displayer/colour.ts";
 import { reportingConfigErrors } from "../../configErrors.ts";
-import type { RunTotals } from "../../../utils/format.ts";
-import { dataDirOption, openStore } from "../../dataDir.ts";
+import type { RunTotals } from "../../../domain/runFacts.ts";
+import { dataDirOption } from "../../dataDir.ts";
 import app from "./app/index.html";
-import { print } from "../../../services/Displayer/output.ts";
 import { loadProjectConfig } from "../../../domain/config/projectConfig.ts";
 import { viewerSchema } from "../../../services/RunDataStore/migrations.ts";
 import type { SupabaseConfig, ViewConfig } from "./app/dataSource.ts";
 import { countTasks } from "./app/tasks.ts";
+
+/** The services a helper writes its output and exit code with. */
+type Out = Pick<Services, "displayer" | "io" | "fs" | "moduleLoader" | "runDataStore" | "runDataStoreLocation">;
 
 export const DEFAULT_PORT = 4300;
 
@@ -127,8 +129,8 @@ export function startSupabaseViewServer(config: SupabaseConfig, port: number, de
 }
 
 /** The Supabase project the page reads, from SUPABASE_URL and SUPABASE_ANON_KEY, and the project's postgresStore's viewer schema. */
-async function supabaseConfig(root: string): Promise<SupabaseConfig> {
-  const { runDataStore } = await loadProjectConfig(root);
+async function supabaseConfig(deps: Pick<Services, "fs" | "moduleLoader">, root: string): Promise<SupabaseConfig> {
+  const { runDataStore } = await loadProjectConfig(deps, root);
   if (runDataStore.kind !== "postgres") throw new ConfigError("view --supabase reads a postgresStore's viewer schema, but the run data store is a SQLite file.");
   const url = Bun.env.SUPABASE_URL;
   const anonKey = Bun.env.SUPABASE_ANON_KEY;
@@ -143,25 +145,26 @@ async function supabaseConfig(root: string): Promise<SupabaseConfig> {
  * for its config, unless given `dataDir`.
  * With `dev`, Bun rebuilds the app when its files change and reloads the page.
  */
-async function view(cwd: string, port: number, dataDir?: string, supabase = false, dev = false): Promise<void> {
-  const root = supabase || dataDir === undefined ? await findThunderjarRoot(cwd) : undefined;
+async function view(services: Out, cwd: string, port: number, dataDir?: string, supabase = false, dev = false): Promise<void> {
+  const root = supabase || dataDir === undefined ? await findThunderjarRoot(services, cwd) : undefined;
   if (supabase) {
-    const config = await supabaseConfig(root!);
+    const config = await supabaseConfig(services, root!);
     process.chdir(import.meta.dir); // as below
     const server = startSupabaseViewServer(config, port, dev);
-    const paint = painter();
-    print(`${paint.dim("Viewing")} ${paint.cyan(`the ${config.schema} schema at ${config.url}`)}`);
-    print(`${paint.dim("Open")} ${paint.bold(paint.cyan(String(server.url)))}`);
+    const paint = services.displayer.paint();
+    services.displayer.print(`${paint.dim("Viewing")} ${paint.cyan(`the ${config.schema} schema at ${config.url}`)}`);
+    services.displayer.print(`${paint.dim("Open")} ${paint.bold(paint.cyan(String(server.url)))}`);
     return;
   }
-  const { store, where } = await openStore(cwd, dataDir, root);
+  const { runDataStore: store } = services;
+  const where = await services.runDataStoreLocation();
   // Built into dist/, Bun finds the app's files relative to the working directory rather than to
   // the bundle, on every request. So serve from the bundle's folder. The store's path is absolute.
   process.chdir(import.meta.dir);
   const server = startViewServer(store, port, dev);
-  const paint = painter();
-  print(`${paint.dim("Viewing")} ${paint.cyan(where)}`);
-  print(`${paint.dim("Open")} ${paint.bold(paint.cyan(String(server.url)))}`);
+  const paint = services.displayer.paint();
+  services.displayer.print(`${paint.dim("Viewing")} ${paint.cyan(where)}`);
+  services.displayer.print(`${paint.dim("Open")} ${paint.bold(paint.cyan(String(server.url)))}`);
 }
 
 export function createViewCommand(services: Services): Command {
@@ -182,8 +185,8 @@ export function createViewCommand(services: Services): Command {
       return port;
     }))
     .action(
-      reportingConfigErrors(async (options: { dataDir?: string; port: number; supabase?: boolean; dev?: boolean }) => {
-        await view(process.cwd(), options.port, options.dataDir, options.supabase, options.dev);
+      reportingConfigErrors(services, async (options: { dataDir?: string; port: number; supabase?: boolean; dev?: boolean }) => {
+        await view(services, services.env.cwd, options.port, options.dataDir, options.supabase, options.dev);
       }),
     );
 }

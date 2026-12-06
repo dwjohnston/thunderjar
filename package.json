@@ -24,6 +24,9 @@
     "src/domain",
     "src/utils",
     "src/export",
+    "src/services",
+    "src/log",
+    "!src/services/**/Fake*.ts",
     "!src/**/*.test.ts",
     "!src/**/*.result.json",
     "!src/**/*.result.jsonl"

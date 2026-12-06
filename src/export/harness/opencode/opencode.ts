@@ -21,7 +21,8 @@
 // The tool calls, the skill tool's among them, are in "tool_use" events. A sub-agent's are in its
 // own session, which only `opencode export <session>` prints: the result has just its task call.
 import type { OpenCode } from "./opencode.humans.ts";
-import { declareHarness, type HarnessModels, type SettingValue, type SkillsInvokedCollector, type SkillsInvokedCtx, type TokenCosts, type ToolCall, type ToolCallsCollector } from "../../../domain/declarations.ts";
+import { type HarnessModels, type SettingValue, type SkillsInvokedCollector, type SkillsInvokedCtx, type TokenCosts, type ToolCall, type ToolCallsCollector } from "../../../domain/declarations.ts";
+import { declareHarness } from "../../declarations.ts";
 import { writeModel, writeRunScript } from "../../files.ts";
 import { COMMAND_PATHS, type CommandContext, type CommandProvider, envAssignments } from "../../harnessOptions.ts";
 import { jsonLines, tokenCount } from "../../jsonLines.ts";

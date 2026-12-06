@@ -1,11 +1,12 @@
 // A test case's matrix: the cross product of its five parameter arrays. Each permutation's hashes
 // are from what its parameters output: see src/execution/hashPermutations.ts.
 import type { Resolved, TestCaseDeclaration } from "../declarations.ts";
+import type { Axis } from "../../services/RunDataStore/RunDataStore.ts";
+
+export type { Axis };
 
 /** The matrix axes, in declaration field order. `task` is a single value, not an axis. */
-export const AXES = ["baseImage", "codeState", "promptSet", "harnessModel", "initialPrompt"] as const;
-
-export type Axis = (typeof AXES)[number];
+export const AXES = ["baseImage", "codeState", "promptSet", "harnessModel", "initialPrompt"] as const satisfies readonly Axis[];
 
 /** One combination of the test case's parameters, by name. */
 export type Permutation = Record<Axis, string>;

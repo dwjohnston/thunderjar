@@ -20,8 +20,9 @@
 // bytes>`, then its stdout, then its stderr. Each command runs with `sh`, in the image's working
 // directory. Its files are kept in /tmp, outside the working directory.
 import { moduleLogger } from "../../log/logger.ts";
-import type { ShellSession } from "./Docker.ts";
-import { DockerContainerError, type DockerRuntime, type ExecResult, reasonOf, removeContainer } from "./dockerCli.ts";
+import type { TimerHandle } from "../Clock/Clock.ts";
+import type { ExecResult, ShellSession } from "./Docker.ts";
+import { type DockerCli, DockerContainerError, reasonOf, removeContainer, spawnEnv } from "./dockerCli.ts";
 
 const log = moduleLogger("docker");
 
@@ -43,8 +44,6 @@ export const SESSION_SCRIPT = [
 
 /** How long `close` waits for the container to end once its stdin is closed, before it removes it. */
 const CLOSE_TIMEOUT_MS = 30_000;
-
-export type { ShellSession };
 
 /** Reads lines and runs of bytes from `stream`. Each returns null once the stream has ended. */
 export function framedReader(stream: ReadableStream<Uint8Array>) {
@@ -83,17 +82,18 @@ export function framedReader(stream: ReadableStream<Uint8Array>) {
 }
 
 /**
- * Starts the container `name` from `image` in `runtime`, running a shell session, and returns it
+ * Starts the container `name` from `image` in the runtime, running a shell session, and returns it
  * once it's ready. Each variable named in `env` is passed in with `-e NAME`, so Docker copies its
  * value from Thunderjar's own environment, and leaves it out if it's unset there: the value is
  * never on a command line or in a log. Throws a DockerContainerError, with Docker's reason, if it
  * can't be started.
  */
-export async function openShellSession(image: string, name: string, runtime: DockerRuntime, env: string[] = []): Promise<ShellSession> {
+export async function openShellSession(cli: DockerCli, image: string, name: string, env: string[] = []): Promise<ShellSession> {
+  const { runtime, clock } = cli;
   const passed = env.flatMap((variable) => ["-e", variable]);
   const args = ["run", "--rm", "--interactive", "--name", name, "--pull", runtime.pull, ...passed, "--entrypoint", "sh", image, "-c", SESSION_SCRIPT];
-  const startedAt = Date.now();
-  const child = Bun.spawn([...runtime.command, ...args], { env: Bun.env, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
+  const startedAt = clock.now();
+  const child = Bun.spawn([...runtime.command, ...args], { env: spawnEnv(cli.env), stdin: "pipe", stdout: "pipe", stderr: "pipe" });
   const stderr = new Response(child.stderr).text();
   const out = framedReader(child.stdout);
   /** Why the session ended, from what Docker wrote to stderr. */
@@ -106,19 +106,19 @@ export async function openShellSession(image: string, name: string, runtime: Doc
 
   const ready = await out.line();
   if (ready === null || !ready.startsWith("ready ")) {
-    await removeContainer(name, runtime).catch(() => {});
+    await removeContainer(cli, name).catch(() => {});
     throw await ended();
   }
   const workdir = ready.slice("ready ".length);
   // Only the variables' names: their values are never logged.
-  log.debug({ container: name, image, workdir, env, ms: Date.now() - startedAt }, "started a shell session");
+  log.debug({ container: name, image, workdir, env, ms: clock.now() - startedAt }, "started a shell session");
 
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
   let queue: Promise<unknown> = Promise.resolve();
   const send = async (command: string, stdin: string): Promise<ExecResult> => {
     const [body, input] = [encoder.encode(command), encoder.encode(stdin)];
-    const sentAt = Date.now();
+    const sentAt = clock.now();
     try {
       child.stdin.write(`${body.length} ${input.length}\n`);
       child.stdin.write(body);
@@ -135,7 +135,7 @@ export async function openShellSession(image: string, name: string, runtime: Doc
     const [stdoutBytes, stderrBytes] = [await out.bytes(outLength as number), await out.bytes(errLength as number)];
     if (stdoutBytes === null || stderrBytes === null) throw await ended(`the shell session in ${name} has ended`);
     const result = { exitCode, stdout: decoder.decode(stdoutBytes), stderr: decoder.decode(stderrBytes) };
-    log.debug({ container: name, command, exitCode, stderr: result.stderr, ms: Date.now() - sentAt }, "ran command in shell session");
+    log.debug({ container: name, command, exitCode, stderr: result.stderr, ms: clock.now() - sentAt }, "ran command in shell session");
     return result;
   };
 
@@ -154,15 +154,15 @@ export async function openShellSession(image: string, name: string, runtime: Doc
         // Already ended.
       }
       // A timer that's cleared once it has exited, so it doesn't keep the process alive.
-      let timer: ReturnType<typeof setTimeout> | undefined;
+      let timer: TimerHandle | undefined;
       const exited = await Promise.race([
         child.exited.then(() => true),
-        new Promise<false>((resolve) => (timer = setTimeout(() => resolve(false), CLOSE_TIMEOUT_MS))),
+        new Promise<false>((resolve) => (timer = clock.setTimeout(() => resolve(false), CLOSE_TIMEOUT_MS))),
       ]);
-      clearTimeout(timer);
+      clock.clearTimeout(timer);
       if (!exited) {
         child.kill();
-        await removeContainer(name, runtime);
+        await removeContainer(cli, name);
       }
     },
   };

@@ -2,9 +2,7 @@
 // going at once, each counting how long its current step has taken. Only for a terminal: what's
 // piped or written to a file can't be rewritten, so callers write lines one after another there.
 
-import { painter } from "./colour.ts";
-import { textOutput } from "./textOutput.ts";
-import { elapsed, type LineOutput, type Ticker } from "./waitingLine.ts";
+import { elapsed, type LineDeps, type LineOutput } from "./waitingLine.ts";
 
 /** One line of a LiveRows. */
 export type LiveRow = {
@@ -21,27 +19,12 @@ export type LiveRows = {
   stop(): void;
 };
 
-export type LiveRowsOptions = {
-  /** A terminal, or a stand-in for one in tests. `columns` is how wide it is, to know where lines wrap. */
-  out?: LineOutput & { columns?: number };
-  ticker?: Ticker;
-  now?: () => number;
-  /** Whether to dim the counts. By default, if `out` should be coloured. */
-  colour?: boolean;
-};
-
-/** Once a second, without keeping the process alive. */
-const everySecond: Ticker = (tick) => {
-  const timer = setInterval(tick, 1000);
-  timer.unref();
-  return () => clearInterval(timer);
-};
+/** A terminal, or a stand-in for one in tests. `columns` is how wide it is, to know where lines wrap. */
+export type RowsOutput = LineOutput & { columns?: number };
 
 type Row = { text: string; since?: number; done: boolean };
 
-export function liveRows(options: LiveRowsOptions = {}): LiveRows {
-  const { out = textOutput(), ticker = everySecond, now = Date.now } = options;
-  const paint = painter(out, options.colour);
+export function liveRows({ out, ticker, now, paint }: LineDeps<RowsOutput>): LiveRows {
   // The rows still being redrawn: from the first that isn't done.
   let rows: Row[] = [];
   // How many terminal lines they took when last drawn, so how far to move back up over them.

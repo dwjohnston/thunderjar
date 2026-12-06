@@ -1,13 +1,47 @@
 import type { Clock, TimerHandle } from "../Clock/Clock";
 import type { Output } from "../Io/Io";
 import type { ApplicationStateService, RunState, RunStatus } from "../ApplicationState/ApplicationState";
+import type { Env } from "../Env/Env";
+import type { Paint } from "../../utils/colour.ts";
+import { painter } from "./colour.ts";
+import { type LiveRows, liveRows } from "./liveRows.ts";
+import { everySecond, type WaitingLine, type WaitingLineOptions, waitingLine } from "./waitingLine.ts";
 
-/** How a command shows its run state: frames redrawn each second, or JSON once at the end. */
+export type { LiveRow, LiveRows } from "./liveRows.ts";
+export type { WaitingLine, WaitingLineOptions } from "./waitingLine.ts";
+
+/**
+ * How a command shows its results. Interactive: text on stdout, the run state as frames redrawn
+ * each second. JSON, for `--json`: stdout holds the JSON alone, and text goes to stderr.
+ */
 export type OutputFormat = "interactive" | "json";
 
+/**
+ * Everything a command shows its user: its text and JSON, its errors and warnings, and the run
+ * state. Not the diagnostic log, which is src/log/logger.ts and goes to a file.
+ */
 export interface Displayer {
-  /** Interactive by default. Set it before `start`. */
+  /** Interactive by default. Set it before `start`, and before anything is printed. */
   setMode(mode: OutputFormat): void;
+  /** Writes `line` and a newline on stdout, or on stderr in JSON mode. */
+  print(line: string): void;
+  /** Writes `text` as it is, with no newline, where `print` writes: e.g. a question to answer on the same line. */
+  write(text: string): void;
+  /** Writes `value` on stdout as indented JSON. */
+  printJson(value: unknown): void;
+  /** Writes `message` to stderr after `Error:`, which is bold red on a terminal. */
+  printError(message: string): void;
+  /** Writes `message` to stderr after `Warning:`, which is yellow on a terminal. */
+  printWarning(message: string): void;
+  /** Styles for what `print` writes: they colour text only if it goes to a terminal that takes colour. */
+  paint(): Paint;
+  /**
+   * Writes `label`, e.g. `Building <image> ... `, where `print` writes, and, on a terminal, counts
+   * how long it has waited after it until it's finished.
+   */
+  waitingLine(label: string, options?: WaitingLineOptions): WaitingLine;
+  /** Lines redrawn in place where `print` writes, each counting how long its step has taken. Only for a terminal. */
+  liveRows(): LiveRows;
   /** Interactive: polls the state each second and draws a frame. JSON: says on stderr where the logs are. */
   start(): void;
   /**
@@ -24,6 +58,8 @@ export type DisplayerDeps<M> = {
   stdout: Output;
   stderr: Output;
   logPath: string | undefined;
+  /** The environment variables, for NO_COLOR, FORCE_COLOR and TERM. None by default. */
+  variables?: Env["variables"];
   /** One line for the manifest. Its indented JSON by default. */
   describeManifest?: (manifest: M) => string;
   /**
@@ -59,7 +95,7 @@ export function renderState<M>(state: RunState<M>, _now: number, describeManifes
 }
 
 export function createDisplayerService<M>(deps: DisplayerDeps<M>): Displayer {
-  const { state, clock, stdout, stderr, logPath, describeManifest, render } = deps;
+  const { state, clock, stdout, stderr, logPath, describeManifest, render, variables = {} } = deps;
   let mode: OutputFormat = "interactive";
   let timer: TimerHandle | undefined;
   let drawnLines = 0;
@@ -78,10 +114,22 @@ export function createDisplayerService<M>(deps: DisplayerDeps<M>): Displayer {
     }, POLL_MS);
   };
 
+  /** Where a command's text goes: stdout, or stderr in JSON mode, so stdout holds only the JSON. */
+  const text = () => (mode === "json" ? stderr : stdout);
+  const lineDeps = () => ({ out: text(), ticker: everySecond(clock), now: () => clock.now(), paint: painter(text(), variables) });
+
   return {
     setMode(next) {
       mode = next;
     },
+    print: (line) => text().write(`${line}\n`),
+    write: (written) => text().write(written),
+    printJson: (value) => stdout.write(`${JSON.stringify(value, null, 2)}\n`),
+    printError: (message) => stderr.write(`${painter(stderr, variables).error("Error:")} ${message}\n`),
+    printWarning: (message) => stderr.write(`${painter(stderr, variables).yellow("Warning:")} ${message}\n`),
+    paint: () => painter(text(), variables),
+    waitingLine: (label, options) => waitingLine(lineDeps(), label, options),
+    liveRows: () => liveRows(lineDeps()),
     start() {
       if (mode === "json") {
         if (logPath !== undefined) stderr.write(`Logs: ${logPath}\n`);

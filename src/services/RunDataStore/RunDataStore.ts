@@ -16,12 +16,8 @@
 // read-only since migration 4, which copied Postgres's records into the relational tables. A SQLite
 // file from before it is deleted.
 import type { SQL } from "bun";
-import type { Reply, Resolved, TokenCosts } from "../../domain/declarations.ts";
-import type { Overrides } from "../../domain/config/overrides.ts";
-import type { Axis } from "../../domain/config/permutations.ts";
-import type { ExecutionSummary } from "../../domain/executionSummary.ts";
 import { moduleLogger } from "../../log/logger.ts";
-import { runTotals, type RunTotals } from "../../utils/format.ts";
+import type { Clock } from "../Clock/Clock.ts";
 import { LATEST_VERSION, MIGRATIONS_TABLE, migratePostgres } from "./migrations.ts";
 
 export { metricsGroups, shownGroup, sortedGroups, sortedMetrics } from "./comparison.ts";
@@ -33,6 +29,48 @@ export {
 } from "./relational/relationalStore.ts";
 
 const log = moduleLogger("store");
+
+/** A matrix axis: a kind of parameter a test case lists several of. */
+export type Axis = "baseImage" | "codeState" | "promptSet" | "harnessModel" | "initialPrompt";
+
+/** What a parameter's `resolve` can return: anything JSON can hold, so it can be recorded with each run. */
+export type Resolved = string | number | boolean | null | Resolved[] | { [key: string]: Resolved };
+
+/** The agent's final reply, as its harness's `collectReply` read it from the result file, or why there's none. */
+export type Reply = { outcome: "collected"; text: string } | { outcome: "unavailable"; reason: string };
+
+/** One model's tokens, in four buckets priced differently, and its cost if the harness reports one. */
+export type ModelTokenCosts = {
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  cacheCreationTokens: number;
+  cacheReadTokens: number;
+  /** The harness's own estimate, never computed by Thunderjar. Absent if it reports none. */
+  costUsd?: number;
+  /** How far to trust `costUsd`: `unknown` when the harness's price table didn't know the model. */
+  costBasis?: "list" | "managed" | "unknown";
+};
+
+/**
+ * A container run's token costs, per model, or why there are none: no result file (`absent`), one
+ * that couldn't be read (`unparseable`), or one that counted nothing (`notReported`).
+ */
+export type TokenCosts =
+  | { outcome: "collected"; models: ModelTokenCosts[]; /** Time spent waiting on the model, if the harness reports it. */ apiDurationMs?: number }
+  | { outcome: "unavailable"; reason: "absent" | "unparseable" | "notReported" };
+
+/** The lists of parameter names, and the iterations, an execution was given in place of its test case's own. */
+export type RecordedOverrides = Partial<Record<Axis, string[]>> & { iterations?: number };
+
+/** `clean` is how many runs ended cleanly; summaries saved before it was counted lack it. */
+export type RunTotals = { runs: number; clean?: number; tokens?: number; withTokens: number; costUsd?: number; withCost: number };
+
+/**
+ * Adds up container runs' totals. The store is given it, and calls it for an execution with no
+ * saved summary: what counts as a run's tokens, its cost, or a clean end is not the store's to decide.
+ */
+export type TotalsOf = (runs: ContainerRunRecord[]) => RunTotals;
 
 /** `running` until its last container run finishes, or if it was interrupted. */
 export type ExecutionStatus = "running" | "complete" | "failed";
@@ -59,7 +97,7 @@ export type ExecutionRecord = {
    * The lists, and iterations, given on the command line in place of the test case's own, so it
    * wasn't the test case as written. Absent if none were, and from executions recorded before they could be.
    */
-  overrides?: Overrides;
+  overrides?: RecordedOverrides;
 };
 
 /** How the agent ran, from the run script's /thunderjar/run.json. */
@@ -231,8 +269,9 @@ export type FoundSecret = { name: string; files: number; paths: string[] };
 /**
  * An execution summarised, as `view` shows it, saved so a page with no project code, e.g. one
  * reading Supabase, can show it: its measures as the task's measurements were when it was saved.
+ * The store keeps `summary` as the JSON it's given, and never reads into it.
  */
-export type SavedSummary = { summary: ExecutionSummary; totals: RunTotals };
+export type SavedSummary = { summary: unknown; totals: RunTotals };
 
 /** Which page of executions to read: `limit` of them from `offset`, newest first, of `task` only if given. */
 export type ExecutionsPageQuery = { offset: number; limit: number; task?: string };
@@ -243,16 +282,20 @@ export type ExecutionWithTotals = ExecutionRecord & { totals: RunTotals };
 /** A page of executions, and how many match the query in all. */
 export type ExecutionsPage = { items: ExecutionWithTotals[]; total: number };
 
-/** `executions`, already newest first, paged by `query`, with `runsOf` read only for the page's. */
+/**
+ * `executions`, already newest first, paged by `query`, with `runsOf` read only for the page's:
+ * each one's totals are those `savedTotals` has, or else `totalsOf` its runs.
+ */
 export async function pageOf(
   executions: ExecutionRecord[],
   query: ExecutionsPageQuery,
   runsOf: (executionId: string) => Promise<ContainerRunRecord[]>,
+  totalsOf: TotalsOf,
   savedTotals: (executionId: string) => RunTotals | undefined = () => undefined,
 ): Promise<ExecutionsPage> {
   const matching = query.task === undefined ? executions : executions.filter((e) => e.task === query.task);
   const items = await Promise.all(
-    matching.slice(query.offset, query.offset + query.limit).map(async (e) => ({ ...e, totals: savedTotals(e.executionId) ?? runTotals(await runsOf(e.executionId)) })),
+    matching.slice(query.offset, query.offset + query.limit).map(async (e) => ({ ...e, totals: savedTotals(e.executionId) ?? totalsOf(await runsOf(e.executionId)) })),
   );
   return { items, total: matching.length };
 }
@@ -402,6 +445,8 @@ export async function setupPostgres(url: string, schema: string): Promise<void> 
 }
 
 export type PostgresStoreOptions = {
+  /** Adds up the container runs of an execution with no saved summary. */
+  totalsOf: TotalsOf;
   /** The schema holding the store's tables. */
   schema?: string;
   /** The variable holding the URL `db migrate` updates the tables with, named when they're out of date. */
@@ -415,12 +460,14 @@ export type PostgresStoreOptions = {
  * a RunDataStoreError naming `label` and what to do. A query that fails is tried again, after each
  * of `retryDelaysMs`, since a pooled connection to a shared database drops now and then, and every
  * query a store runs can be repeated: the writes are upserts, or replace in a transaction. One
- * lost write would otherwise fail a whole execution, after its agents had run.
+ * lost write would otherwise fail a whole execution, after its container runs had finished. The
+ * waits are `clock`'s.
  */
 export function postgresRunner(
+  clock: Pick<Clock, "sleep">,
   sql: SQL,
   label: string,
-  { schema, adminUrlEnv = "THUNDERJAR_DB_URL_ADMIN", retryDelaysMs = [500, 2000] }: PostgresStoreOptions,
+  { schema, adminUrlEnv = "THUNDERJAR_DB_URL_ADMIN", retryDelaysMs = [500, 2000] }: Omit<PostgresStoreOptions, "totalsOf">,
 ): <T>(query: () => Promise<T>) => Promise<T> {
   const migrationsTable = schema === undefined ? MIGRATIONS_TABLE : `${schema}.${MIGRATIONS_TABLE}`;
   // Only `db migrate` creates or changes them, with a URL that may.
@@ -453,7 +500,7 @@ export function postgresRunner(
         const delay = retryDelaysMs[attempt];
         if (delay === undefined) throw new RunDataStoreError(label, message);
         log.warn({ store: label, attempt: attempt + 1, retryInMs: delay, error: message }, "run data store query failed, retrying");
-        await Bun.sleep(delay);
+        await clock.sleep(delay);
       }
     }
   };

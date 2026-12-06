@@ -234,7 +234,7 @@ async function runContainer(
     const secrets =
       secretNames.length === 0
         ? undefined
-        : await timed(deps, "secretSearch", () => searchForSecrets(run.postrunImage, `${run.container}-secrets`, secretNames, docker, env.variables), run.runId);
+        : await timed(deps, "secretSearch", () => searchForSecrets(deps, run.postrunImage, `${run.container}-secrets`, secretNames), run.runId);
     record = containerRunRecord(run, context, planned, resolved, execution, { harnessResult, stderr }, secrets);
     await runStore.recordContainerRun(record);
     outcome = outcomeOf(execution);
@@ -268,7 +268,7 @@ async function runContainer(
       // In a throwaway container from the postrun image, so the image is exactly what the agent left.
       const open = async (usesContainer: boolean) =>
         usesContainer ? openMeasurementContext(run.postrunImage, `${run.container}-measure-${++opened}`, recorded, docker, secretEnv) : recordedContext(recorded);
-      const measures = await timed(deps, "measure", () => measureContainerRun(config.measurements, open, () => new Date(clock.now())), run.runId);
+      const measures = await timed(deps, "measure", () => measureContainerRun(deps, config.measurements, open), run.runId);
       measuring = false;
       // Its measurement containers were killed under it: what it measured since isn't to be trusted.
       if (forceQuit.aborted) {

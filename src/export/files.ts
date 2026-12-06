@@ -23,6 +23,7 @@
 //
 // COPY makes these files as root, readable by anyone. The run script runs as the image's user, in
 // the image's working directory, so the agent writes its result to a folder that user owns.
+import { MODEL_PATH, PROMPT_PATH, RUN_SCRIPT_PATH } from "../domain/runScript.ts";
 
 /**
  * @docs
@@ -43,15 +44,6 @@
  *
  * [Presets](/configuration/reference/presets/harness-models) are built from them.
  */
-
-export const RUN_SCRIPT_PATH = "/thunderjar/thunderjar-run.sh";
-
-export const MODEL_PATH = "/thunderjar/model.txt";
-
-export const PROMPT_PATH = "/thunderjar/prompt.txt";
-
-/** Where the run script must leave the agent's result, for `collectReply` and `collectTokenCosts`. */
-export const RESULT_PATH = "/thunderjar/result.json";
 
 /**
  * Where a run script may have the agent write its usage statistics, for an agent that writes them

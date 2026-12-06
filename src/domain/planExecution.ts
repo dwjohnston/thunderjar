@@ -8,10 +8,12 @@ import type {
   TestCaseDeclaration,
   TokenCostCollector,
 } from "./declarations.ts";
-import { PARAMETERS } from "./config/folders.ts";
-import { loadDeclaration, type Problem, problemsError } from "./config/loader.ts";
+import type { Services } from "../services/Services.ts";
+import { PARAMETERS } from "./config/projectLayout.ts";
+import { loadDeclaration } from "./config/declarationFile.ts";
+import { type Problem, problemsError } from "./config/problems.ts";
 import { type HashedPermutation, parsePair } from "./config/permutations.ts";
-import { type HashOptions, hashPermutations } from "./hashPermutations.ts";
+import { type HashDeps, hashPermutations } from "./hashPermutations.ts";
 import { requiredEnvOf } from "./config/requiredEnv.ts";
 import { envOf, secretEnvOf } from "./config/testCaseEnv.ts";
 import { DEFAULT_IMAGE_PREFIX, postrunImage, prerunImage } from "./images.ts";
@@ -68,12 +70,12 @@ type Loaded = {
 };
 
 /** `permutation`'s harness and initial prompt, or undefined after adding to `problems` (`loadTestCase` already checked the files). */
-async function loadHarness(root: string, task: string, permutation: HashedPermutation, problems: Problem[]): Promise<Loaded | undefined> {
+async function loadHarness(deps: HashDeps, root: string, task: string, permutation: HashedPermutation, problems: Problem[]): Promise<Loaded | undefined> {
   const { harness: name } = parsePair(permutation.harnessModel);
   const [baseImage, harness, initialPrompt] = (await Promise.all([
-    loadDeclaration(root, `${PARAMETERS}/baseImages/${permutation.baseImage}/index.ts`, "declareBaseImage", problems),
-    loadDeclaration(root, `${PARAMETERS}/harnessModels/${name}/index.ts`, "declareHarness", problems),
-    loadDeclaration(root, `${PARAMETERS}/tasks/${task}/initial-prompts/${permutation.initialPrompt}.ts`, "declareInitialPrompt", problems),
+    loadDeclaration(deps, root, `${PARAMETERS}/baseImages/${permutation.baseImage}/index.ts`, "declareBaseImage", problems),
+    loadDeclaration(deps, root, `${PARAMETERS}/harnessModels/${name}/index.ts`, "declareHarness", problems),
+    loadDeclaration(deps, root, `${PARAMETERS}/tasks/${task}/initial-prompts/${permutation.initialPrompt}.ts`, "declareInitialPrompt", problems),
   ])) as [BaseImageDeclaration?, HarnessDeclaration?, InitialPromptDeclaration?];
   if (!baseImage || !harness || !initialPrompt) return undefined;
   const collectTokenCosts = harness.collectTokenCosts ?? NOT_REPORTED;
@@ -85,15 +87,15 @@ async function loadHarness(root: string, task: string, permutation: HashedPermut
  * `.thunderjar/` folder) already checked by `loadTestCase`, with image names starting `imagePrefix`.
  */
 export async function planExecution(
+  deps: HashDeps & Pick<Services, "env">,
   root: string,
   testCase: TestCaseDeclaration,
   executionId: string,
   imagePrefix: string = DEFAULT_IMAGE_PREFIX,
-  options: HashOptions = {},
 ): Promise<PlannedExecution> {
-  const hashed = await hashPermutations(root, testCase, options);
+  const hashed = await hashPermutations(deps, root, testCase);
   const problems: Problem[] = [];
-  const loaded = await Promise.all(hashed.map((permutation) => loadHarness(root, testCase.task, permutation, problems)));
+  const loaded = await Promise.all(hashed.map((permutation) => loadHarness(deps, root, testCase.task, permutation, problems)));
   if (problems.length > 0) throw problemsError(problems);
   return {
     executionId,
@@ -103,7 +105,7 @@ export async function planExecution(
         number: p + 1,
         permutation,
         prerunImage: prerunImage(permutation.imageHash, imagePrefix),
-        env: requiredEnvOf(harnessed.harness),
+        env: requiredEnvOf(harnessed.harness, deps.env.variables),
         testCaseEnv: envOf(testCase),
         secretEnv: secretEnvOf(testCase),
         runOptions: harnessed.baseImage.runOptions ?? [],

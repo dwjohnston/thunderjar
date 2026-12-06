@@ -15,9 +15,11 @@
 
 // Parameter overrides: lists given on the command line, each replacing one of a test case's lists
 // for one execution, without editing its file.
+import type { Services } from "../../services/Services.ts";
 import type { TestCaseDeclaration } from "../declarations.ts";
-import { foldersIn, PARAMETERS, tsFilesIn } from "./folders.ts";
-import { ConfigError } from "./loader.ts";
+import { foldersIn, tsFilesIn } from "./projectFiles.ts";
+import { PARAMETERS } from "./projectLayout.ts";
+import { ConfigError } from "./problems.ts";
 import { type Axis, parsePair } from "./permutations.ts";
 
 /**
@@ -61,21 +63,21 @@ export const showOverrides = (overrides: Overrides): string =>
     .join(" ");
 
 /** The names `field`'s override can give: the folders of its parameter folder, or `task`'s initial prompts. */
-function knownNames(root: string, field: Exclude<OverridableField, "iterations">, task: unknown): Promise<string[]> {
-  if (field !== "initialPrompt") return foldersIn(root, `${PARAMETERS}/${OVERRIDES[field].folder}`);
-  return typeof task === "string" ? tsFilesIn(root, `${PARAMETERS}/tasks/${task}/initial-prompts`) : Promise.resolve([]);
+function knownNames(deps: Pick<Services, "fs">, root: string, field: Exclude<OverridableField, "iterations">, task: unknown): Promise<string[]> {
+  if (field !== "initialPrompt") return foldersIn(deps, root, `${PARAMETERS}/${OVERRIDES[field].folder}`);
+  return typeof task === "string" ? tsFilesIn(deps, root, `${PARAMETERS}/tasks/${task}/initial-prompts`) : Promise.resolve([]);
 }
 
 /**
  * Fails if an override names a parameter `root` (the `.thunderjar/` folder) doesn't declare, or,
  * for initial prompts, one test case task `task` doesn't have, listing those it does.
  */
-export async function checkOverrides(root: string, overrides: Overrides, task: unknown): Promise<void> {
+export async function checkOverrides(deps: Pick<Services, "fs">, root: string, overrides: Overrides, task: unknown): Promise<void> {
   const problems: string[] = [];
   for (const field of OVERRIDABLE) {
     const given = overrides[field];
     if (field === "iterations" || !Array.isArray(given)) continue;
-    const known = await knownNames(root, field, task);
+    const known = await knownNames(deps, root, field, task);
     for (const name of given) {
       const declared = field === "harnessModel" ? parsePair(name).harness : name;
       if (!known.includes(declared)) problems.push(`Unknown ${OVERRIDES[field].one} ${JSON.stringify(declared)}. Known: ${known.join(", ")}.`);

@@ -1,16 +1,29 @@
-import { describe, expect, test } from "bun:test";
-import { declareMeasurement } from "../domain/declarations.ts";
-import { TMP_DIR } from "../testing/cli.ts";
-import { measure } from "./measure.ts";
+import { afterAll, describe, expect, test } from "bun:test";
+import { $ } from "bun";
+import { declareMeasurement } from "../export/declarations.ts";
+import { FakeEnv } from "../services/Env/FakeEnv.ts";
+import { FakeFs } from "../services/Fs/FakeFs.ts";
+import { FakeProcess } from "../services/Process/FakeProcess.ts";
+import { FakeRandom } from "../services/Random/FakeRandom.ts";
+import { measure } from "./index.ts";
+import { measureWith } from "./measure.ts";
 
-const FIXTURES = `${import.meta.dir}/fixtures`;
+/** Where this test writes the files it gives `measure()`. */
+const TMP_DIR = `${Bun.env.TMPDIR || "/tmp"}/thunderjar-tests/measure-${crypto.randomUUID()}`;
 
-/** A source file under fixtures/.tmp, written for this test: some are broken on purpose. */
+afterAll(async () => {
+  await $`rm -rf ${TMP_DIR}`.quiet();
+});
+
+/** A file written for this test, holding `text`: some are broken on purpose. */
 async function source(name: string, text: string): Promise<string> {
-  const path = `${TMP_DIR}/js-ast-${crypto.randomUUID()}/${name}`;
+  const path = `${TMP_DIR}/${crypto.randomUUID()}/${name}`;
   await Bun.write(path, text);
   return path;
 }
+
+const HELLO = await source("hello.txt", "hello\n");
+const MISSING = `${TMP_DIR}/nope.txt`;
 
 describe("measure", () => {
   test("shell: runs in the workspace, and scores the exit code by default", async () => {
@@ -19,7 +32,7 @@ describe("measure", () => {
       config: { command: "test -f a.txt && grep -q hello a.txt" },
       metrics: { ok: { stat: "rate" } },
     });
-    const good = await measure(declaration, { files: { "a.txt": `${FIXTURES}/hello.txt` } });
+    const good = await measure(declaration, { files: { "a.txt": HELLO } });
     expect(good).toMatchObject({ outcome: "measured", metrics: { ok: true } });
     const bad = await measure(declaration, {});
     expect(bad.metrics.ok).toBe(false);
@@ -35,7 +48,7 @@ describe("measure", () => {
     });
     // cat fails on the missing file: the score reads that value too.
     expect((await measure(declaration, {})).metrics.length).toBe(0);
-    const here = await measure(declaration, { files: { "a.txt": `${FIXTURES}/hello.txt` } });
+    const here = await measure(declaration, { files: { "a.txt": HELLO } });
     expect(here.metrics.length).toBe(5);
     expect(here.value).toMatchObject({ exitCode: 0, stdout: "hello\n" });
   });
@@ -46,7 +59,7 @@ describe("measure", () => {
       config: { glob: "src/**/*.txt", pattern: "hello" },
       metrics: { count: { stat: "sum" }, any: { stat: "rate", score: (n) => n > 0 } },
     });
-    const files = { "src/deep/a.txt": `${FIXTURES}/hello.txt`, "src/b.txt": `${FIXTURES}/hello.txt` };
+    const files = { "src/deep/a.txt": HELLO, "src/b.txt": HELLO };
     expect((await measure(declaration, { files })).metrics).toEqual({ count: 2, any: true });
     const none = await measure(declaration, {});
     expect(none.outcome).toBe("skipped");
@@ -59,7 +72,7 @@ describe("measure", () => {
       config: { glob: ".thunderjar/**/index.ts" },
       metrics: { created: { stat: "rate" }, missing: { stat: "rate", score: (found) => !found } },
     });
-    const files = { ".thunderjar/x/index.ts": `${FIXTURES}/hello.txt` };
+    const files = { ".thunderjar/x/index.ts": HELLO };
     expect((await measure(declaration, { files })).metrics).toEqual({ created: true, missing: false });
     expect((await measure(declaration, {})).metrics).toEqual({ created: false, missing: true });
   });
@@ -142,7 +155,7 @@ describe("measure", () => {
 
   test("a fixture that doesn't exist is an error", async () => {
     const declaration = declareMeasurement({ instrument: "fileCreated", config: { glob: "a" }, metrics: { c: { stat: "rate" } } });
-    await expect(measure(declaration, { files: { a: `${FIXTURES}/nope.txt` } })).rejects.toThrow(/nope\.txt/);
+    await expect(measure(declaration, { files: { a: MISSING } })).rejects.toThrow(/nope\.txt/);
   });
 
   test("the temp workspace is removed afterwards, even when the measurement throws", async () => {
@@ -163,13 +176,44 @@ describe("measure", () => {
     await measure(declaration, {});
     expect(dirs).toHaveLength(1);
     expect(await Bun.file(`${dirs[0]}/.`).exists()).toBe(false);
-    const { $ } = await import("bun");
     expect((await $`test -e ${dirs[0]!}`.nothrow().quiet()).exitCode).not.toBe(0);
 
     const before = (await $`ls ${Bun.env.TMPDIR || "/tmp"}`.text()).split("\n").filter((n) => n.startsWith("thunderjar-measure-")).length;
     const throwing = declareMeasurement({ instrument: "fileCreated", config: { glob: "a" }, metrics: { n: { stat: "rate" } } });
-    await expect(measure(throwing, { files: { a: `${FIXTURES}/nope.txt` } })).rejects.toThrow();
+    await expect(measure(throwing, { files: { a: MISSING } })).rejects.toThrow();
     const after = (await $`ls ${Bun.env.TMPDIR || "/tmp"}`.text()).split("\n").filter((n) => n.startsWith("thunderjar-measure-")).length;
     expect(after).toBe(before);
   });
 });
+
+describe(measureWith, () => {
+  const created = declareMeasurement({ instrument: "fileCreated", config: { glob: "notes/*.txt" }, metrics: { created: { stat: "rate" } } });
+  /** Fakes: a todo list on disk, started in `/home`, and a process that only removes folders. */
+  const fakes = () => ({
+    fs: new FakeFs({ "/home/lists/todo.txt": "buy milk" }),
+    process: new FakeProcess().on((call) => call.argv[0] === "rm", {}),
+    env: FakeEnv({ cwd: "/home", variables: { TMPDIR: "/scratch" } }),
+    random: new FakeRandom(),
+  });
+
+  test("copies each fixture, relative to the folder it was started in, into a workspace under TMPDIR", async () => {
+    const deps = fakes();
+    const result = await measureWith(deps, created, { files: { "notes/todo.txt": "lists/todo.txt" } });
+    expect(result).toEqual({ outcome: "measured", value: true, metrics: { created: true } });
+    const [workspace] = (await deps.fs.glob("thunderjar-measure-*/notes/todo.txt", { cwd: "/scratch" })).map((path) => path.split("/")[0]);
+    expect(workspace).toStartWith("thunderjar-measure-");
+    expect(await deps.fs.readText(`/scratch/${workspace}/notes/todo.txt`)).toBe("buy milk");
+  });
+
+  test("removes the workspace afterwards, even when a fixture is missing", async () => {
+    const deps = fakes();
+    await measureWith(deps, created, {});
+    await expect(measureWith(deps, created, { files: { "notes/todo.txt": "lists/gone.txt" } })).rejects.toThrow("fixture lists/gone.txt for notes/todo.txt doesn't exist");
+    expect(deps.process.calls.map(({ argv }) => argv.slice(0, 2))).toEqual([
+      ["rm", "-rf"],
+      ["rm", "-rf"],
+    ]);
+    expect(deps.process.calls.every(({ argv }) => argv[2]!.startsWith("/scratch/thunderjar-measure-"))).toBe(true);
+  });
+});
+

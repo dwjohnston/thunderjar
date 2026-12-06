@@ -10,7 +10,8 @@
  */
 
 // Level 1: from the command line to a resolved test case, a mode and an output format.
-import { ConfigError, findThunderjarRoot } from "../../../domain/config/loader.ts";
+import { ConfigError } from "../../../domain/config/problems.ts";
+import { findThunderjarRoot } from "../../../domain/config/projectFiles.ts";
 import { loadMeasurements } from "../../../domain/config/measurements.ts";
 import { loadTaskDescription } from "../../../domain/config/taskDescription.ts";
 import type { Overrides } from "../../../domain/config/overrides.ts";
@@ -132,21 +133,21 @@ export function splitOptions(options: RunOptions): { overrides: Overrides; mode:
  * the task's measurements. Throws a ConfigError if any of it is wrong, or a variable a harness or
  * the test case needs is unset. A deprecated config field is a warning on stderr.
  */
-export async function resolveTestCase(testCaseName: string, given: Given, deps: Pick<Dependencies, "env" | "settings" | "stderr" | "state">): Promise<TestCaseConfig> {
+export async function resolveTestCase(testCaseName: string, given: Given, deps: Pick<Dependencies, "env" | "settings" | "stderr" | "state" | "fs" | "moduleLoader" | "process">): Promise<TestCaseConfig> {
   const { env } = deps;
-  const root = await findThunderjarRoot(env.cwd);
-  const project = await loadProjectConfig(root);
+  const root = await findThunderjarRoot(deps, env.cwd);
+  const project = await loadProjectConfig(deps, root);
   for (const deprecation of project.deprecations) {
     deps.stderr.write(`Warning: ${deprecation}\n`);
     deps.state.update(updateRun((run) => addNote(run, deprecation)));
   }
-  const testCase = await loadTestCase(root, testCaseName, given.overrides);
-  await checkRequiredEnv(root, testCase, env.variables);
+  const testCase = await loadTestCase(deps, root, testCaseName, given.overrides);
+  await checkRequiredEnv(deps, root, testCase, env.variables);
   const imagePrefix = given.imagePrefix ?? DEFAULT_IMAGE_PREFIX;
   // The execution ID only names post-run images, which `plan` names itself.
-  const { permutations } = await planExecution(root, testCase, "unplanned", imagePrefix);
-  const measurements = await loadMeasurements(root, testCase.task);
-  const taskDescription = await loadTaskDescription(root, testCase.task);
+  const { permutations } = await planExecution(deps, root, testCase, "unplanned", imagePrefix);
+  const measurements = await loadMeasurements(deps, root, testCase.task);
+  const taskDescription = await loadTaskDescription(deps, root, testCase.task);
   const { runtime } = project;
   return {
     ...testCase,

@@ -2,23 +2,21 @@
 // stores, on SQLite, and on Postgres when THUNDERJAR_POSTGRES_URL names one it may create and drop
 // schemas and roles in. The relational Postgres store connects as a role that may only select,
 // insert and update, as the shared database's writer may.
-import { $, SQL } from "bun";
+import { SQL } from "bun";
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
-import { TMP_DIR } from "../../testing/cli.ts";
 import { FakeRunDataStore } from "./FakeRunDataStore.ts";
-import { relationalPostgresStore, relationalSqliteStore } from "./relational/relationalStore.ts";
+import { containerRunKey as containerRunId } from "./relational/rows.ts";
 import { richExecutions, richRuns } from "./relational/samples.ts";
-import { containerRunId } from "../../domain/containerRunId.ts";
+import { removeTempDirs, tempDir, testPostgresStore, testSqliteStore } from "./RunDataStoreTestSupport.ts";
 import { type ContainerRunRecord, type PostrunPurge, type RunDataStore, type RunScores, type Scoring, setupPostgres, storeFileIn } from "./RunDataStore.ts";
 
 const POSTGRES_URL = Bun.env.THUNDERJAR_POSTGRES_URL;
 
-const dirs: string[] = [];
 const schemas: string[] = [];
 const roles: string[] = [];
 afterEach(async () => {
-  for (const dir of dirs.splice(0)) await $`rm -rf ${dir}`.quiet();
+  await removeTempDirs();
   if (schemas.length === 0 && roles.length === 0) return;
   const admin = new SQL(POSTGRES_URL!);
   for (const schema of schemas.splice(0)) await admin.unsafe(`DROP SCHEMA IF EXISTS ${schema}, ${schema}_viewer CASCADE`);
@@ -26,11 +24,7 @@ afterEach(async () => {
   await admin.close();
 });
 
-const sqliteFile = () => {
-  const dir = `${TMP_DIR}/data-${crypto.randomUUID()}`;
-  dirs.push(dir);
-  return storeFileIn(dir);
-};
+const sqliteFile = () => storeFileIn(tempDir());
 
 const freshSchema = async () => {
   const schema = `tj_test_${crypto.randomUUID().replaceAll("-", "")}`;
@@ -57,7 +51,7 @@ async function writerUrl(schema: string): Promise<string> {
 type Kind = "fake" | "sqlite" | "postgres";
 const stores: [string, Kind, () => Promise<RunDataStore>][] = [
   ["FakeRunDataStore", "fake", async () => new FakeRunDataStore()],
-  ["relationalSqliteStore", "sqlite", async () => relationalSqliteStore(sqliteFile())],
+  ["relationalSqliteStore", "sqlite", async () => testSqliteStore(sqliteFile())],
   ...(POSTGRES_URL === undefined
     ? []
     : ([
@@ -66,7 +60,7 @@ const stores: [string, Kind, () => Promise<RunDataStore>][] = [
           "postgres",
           async () => {
             const schema = await freshSchema();
-            return relationalPostgresStore(await writerUrl(schema), "test database", { schema, retryDelaysMs: [] });
+            return testPostgresStore(await writerUrl(schema), "test database", { schema, retryDelaysMs: [] });
           },
         ],
       ] as [string, Kind, () => Promise<RunDataStore>][])),
@@ -283,7 +277,7 @@ for (const [name, kind, create] of stores) {
     if (kind === "sqlite") {
       test("reading a missing file is an empty store, and doesn't create it", async () => {
         const file = sqliteFile();
-        const store = relationalSqliteStore(file);
+        const store = testSqliteStore(file);
 
         expect(await store.listExecutions()).toEqual([]);
         expect(await store.containerRunsOf(EXECUTION_ID)).toEqual([]);
@@ -298,7 +292,7 @@ for (const [name, kind, create] of stores) {
 
       test("records the task's description and the definitions runs were scored by", async () => {
         const file = sqliteFile();
-        const store = relationalSqliteStore(file);
+        const store = testSqliteStore(file);
         await store.recordExecution(richExecutions[0]!);
         await store.recordContainerRun(richRuns.plain);
         await store.recordScores(scoring([scoresFor(richRuns.plain, 1, "h1", 1)]));
@@ -317,7 +311,7 @@ for (const [name, kind, create] of stores) {
 
       test("a bare definition is added, but never replaces a full one", async () => {
         const file = sqliteFile();
-        const store = relationalSqliteStore(file);
+        const store = testSqliteStore(file);
         await store.recordExecution(richExecutions[0]!);
         const full = scoring([]).measurements[0]!;
         const { config: _config, ...bare } = full;

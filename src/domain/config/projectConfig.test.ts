@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { copyScenarioProject, thunderjar } from "../../testing/cli.ts";
 import { scenario } from "../../testing/scenario.ts";
-import { ConfigError, findThunderjarRoot } from "./loader.ts";
+import { ConfigError } from "./problems.ts";
+import { findThunderjarRoot } from "./projectFiles.ts";
 import { buildOptionsProblem, checkBuildSecrets, imageStoreProblem, loadProjectConfig, registryHost, repositoryProblem, runDataStoreProblem, runtimeProblem } from "./projectConfig.ts";
 
 describe("registryHost", () => {

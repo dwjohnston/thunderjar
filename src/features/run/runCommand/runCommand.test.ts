@@ -10,7 +10,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { ConfigError } from "../../../domain/config/loader.ts";
+import { ConfigError } from "../../../domain/config/problems.ts";
 import { DockerLoginError } from "../../../services/Docker/dockerCli.ts";
 import { ImageStoreLoginError } from "../../../domain/imageStore.ts";
 import { RunDataStoreError } from "../../../services/RunDataStore/RunDataStore.ts";

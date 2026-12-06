@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { $ } from "bun";
 import type { Commit, MeasurementContext } from "../../domain/declarations.ts";
-import { TMP_DIR } from "../../testing/cli.ts";
 import { commits, parseGitLog } from "./commits.ts";
+
+/** Where this test keeps its temporary folders. */
+const TMP_DIR = `${Bun.env.TMPDIR || "/tmp"}/thunderjar-tests`;
 
 describe("parseGitLog", () => {
   test("reads each commit's sha, whole message and files, sorted into added, modified and deleted", () => {

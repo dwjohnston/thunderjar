@@ -1,7 +1,6 @@
 import { $ } from "bun";
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
-import { TMP_DIR } from "../../testing/cli.ts";
 import { SQL } from "bun";
 import {
   type ContainerRunRecord,
@@ -9,25 +8,15 @@ import {
   lazyRunDataStore,
   mergePurge,
   type PostrunPurge,
-  postgresStore,
   setupPostgres,
   RunDataStoreError,
-  sqliteStore,
   storeFileIn,
 } from "./RunDataStore.ts";
+import { removeTempDirs, tempDir as dataDir, testPostgresStore as postgresStore, testSqliteStore as sqliteStore } from "./RunDataStoreTestSupport.ts";
 import { TABLES } from "./relational/tables.ts";
 import { migratePostgres, migrateSqlite, migrations } from "./migrations.ts";
 
-const dirs: string[] = [];
-const dataDir = () => {
-  const dir = `${TMP_DIR}/data-${crypto.randomUUID()}`;
-  dirs.push(dir);
-  return dir;
-};
-
-afterEach(async () => {
-  for (const dir of dirs.splice(0)) await $`rm -rf ${dir}`.quiet();
-});
+afterEach(removeTempDirs);
 
 const execution = (executionId: string, status: ExecutionRecord["status"] = "complete"): ExecutionRecord => ({
   executionId,

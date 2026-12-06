@@ -11,7 +11,7 @@
 
 // `run`: the command line of src/runNext/.
 import { Command, InvalidArgumentError, Option } from "commander";
-import { FOLDER } from "../../../domain/config/loader.ts";
+import { FOLDER } from "../../../domain/config/projectLayout.ts";
 import type { Overrides } from "../../../domain/config/overrides.ts";
 import { isConcurrency } from "../../../domain/config/projectConfig.ts";
 import { runCommand } from "../../../features/run/runCommand/runCommand.ts";
@@ -20,7 +20,6 @@ import { reportingConfigErrors } from "../../configErrors.ts";
 import { dataDirOption } from "../../dataDir.ts";
 import { imagePrefixOption } from "../../imagePrefix.ts";
 import { jsonOption } from "../../json.ts";
-import { printError } from "../../../services/Displayer/output.ts";
 import { overridesOf, withOverrideOptions } from "../../overrides.ts";
 import type { Services } from "../../services.ts";
 import { describeFailure } from "./runFailure.ts";
@@ -53,7 +52,7 @@ export function createRunCommand(services: Services): Command {
     .addOption(dataDirOption())
     .addOption(jsonOption())
     .action(
-      reportingConfigErrors(async (name: string, options: Options) => {
+      reportingConfigErrors(services, async (name: string, options: Options) => {
         const overrides = overridesOf(options);
         const { cwd } = services.env;
         const given: RunOptions = {
@@ -67,17 +66,17 @@ export function createRunCommand(services: Services): Command {
         };
         try {
           const { exitCode, error } = await runCommand(name, given, dependencies(services));
-          if (error !== undefined) printError(error);
+          if (error !== undefined) services.displayer.printError(error);
           // Interrupted: its containers are gone, and whatever was waiting on them is left behind.
-          if (exitCode >= 128) process.exit(exitCode);
-          if (exitCode !== 0) process.exitCode = exitCode;
+          if (exitCode >= 128) services.io.exit(exitCode);
+          if (exitCode !== 0) services.io.setExitCode(exitCode);
         } catch (caught) {
           const failure = describeFailure(caught, cwd, services.state.get().run.execution !== undefined);
           if (failure === undefined) throw caught;
-          printError(failure);
+          services.displayer.printError(failure);
           // Its afterExecution ran as it stopped: if that failed too, level 2 left why in the notes.
-          for (const note of services.state.get().run.notes ?? []) if (note.startsWith("The runtime's afterExecution failed")) printError(note);
-          process.exitCode = 1;
+          for (const note of services.state.get().run.notes ?? []) if (note.startsWith("The runtime's afterExecution failed")) services.displayer.printError(note);
+          services.io.setExitCode(1);
         }
       }),
     );

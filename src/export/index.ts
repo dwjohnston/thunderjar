@@ -18,7 +18,8 @@ export {
   type OpenCodeModelSetting,
   type OpenCodeOptions,
 } from "./harness/opencode/opencode.ts";
-export { MODEL_PATH, PROMPT_PATH, RESULT_PATH, RUN_SCRIPT_PATH, USAGE_PATH, writeFile, writeModel, writePrompt, writeRunScript } from "./files.ts";
+export { MODEL_PATH, PROMPT_PATH, RESULT_PATH, RUN_SCRIPT_PATH } from "../domain/runScript.ts";
+export { USAGE_PATH, writeFile, writeModel, writePrompt, writeRunScript } from "./files.ts";
 export {
   COMMAND_PATHS,
   envAssignments,
@@ -47,7 +48,7 @@ export {
   declareTestCase,
   postgresStore,
   sqliteStore,
-} from "../domain/declarations.ts";
+} from "./declarations.ts";
 export type {
   Better,
   ApplyParameterCtx,
@@ -94,4 +95,5 @@ export type {
   ToolCallsCtx,
   ToolKind,
 } from "../domain/declarations.ts";
-export { TOOL_KINDS, toolCallOf, type ToolShape } from "./toolCalls.ts";
+export { TOOL_KINDS } from "../domain/declarations.ts";
+export { toolCallOf, type ToolShape } from "./toolCalls.ts";

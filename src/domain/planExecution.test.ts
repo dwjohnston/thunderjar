@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { FOLDER } from "./config/loader.ts";
+import { FOLDER } from "./config/projectLayout.ts";
 import { loadTestCase } from "./config/testCase.ts";
 import { scenario } from "../testing/scenario.ts";
 import { planExecution } from "./planExecution.ts";

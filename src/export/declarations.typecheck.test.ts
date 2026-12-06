@@ -1,14 +1,7 @@
 // Type tests of `applyParameter`'s arguments. Checked by `bun run typecheck`, not run for behaviour:
 // every `@ts-expect-error` must be a real error, and every other line must compile.
 import { describe, it, test } from "bun:test";
-import {
-  declareBaseImage,
-  declareCodeState,
-  declareHarness,
-  declareInitialPrompt,
-  declareMeasurement,
-  declarePromptSet,
-} from "../domain/declarations.ts";
+import { declareBaseImage, declareCodeState, declareHarness, declareInitialPrompt, declareMeasurement, declarePromptSet } from "./declarations.ts";
 import { claudeCode } from "./harness/claudeCode/claudeCode.ts";
 import { writeModel, writeRunScript } from "./files.ts";
 import { OPENROUTER } from "./harnessOptions.ts";

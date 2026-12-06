@@ -14,16 +14,15 @@
 
 // Looking for a run's secret values in the files of its postrun image, before it's pushed.
 //
-// commitContainer keeps every secret out of the image's config, but not out of its files: the
+// Committing a container keeps every secret out of the image's config, but not out of its files: the
 // agent, or what it runs, can write a key into a log line, a `.env`, a shell history or a session
 // file. So once the agent's container is committed, a short-lived container is run from the
 // postrun image, which has exactly the files that would be pushed, given each secret variable by
 // name, `-e NAME`. Its shell compares the files against `$NAME` there, and writes only the names
 // and paths it finds: the values never leave Docker and Thunderjar's own environment.
-import { type DockerRuntime, isRuntime, readContainerFile, removeContainer, runContainer } from "../../../services/Docker/dockerCli.ts";
-import type { DockerService } from "../../../services/Docker/Docker.ts";
 import { moduleLogger } from "../../../log/logger.ts";
 import type { FoundSecret } from "../../../services/RunDataStore/RunDataStore.ts";
+import type { Services } from "../../../services/Services.ts";
 
 const log = moduleLogger("secrets");
 
@@ -44,26 +43,23 @@ const COMPLETE = "complete";
 
 /**
  * How long a search may take before it's given up on: THUNDERJAR_SECRET_SEARCH_TIMEOUT_SECONDS,
- * or 120. Enough to read a large image's files, so a huge one can't hang a run.
+ * among `variables`, or 120. Enough to read a large image's files, so a huge one can't hang a run.
  */
-export const secretSearchTimeoutSeconds = (): number => {
-  const seconds = Number(Bun.env.THUNDERJAR_SECRET_SEARCH_TIMEOUT_SECONDS);
+export const secretSearchTimeoutSeconds = (variables: Record<string, string | undefined>): number => {
+  const seconds = Number(variables.THUNDERJAR_SECRET_SEARCH_TIMEOUT_SECONDS);
   return Number.isFinite(seconds) && seconds > 0 ? seconds : 120;
 };
-
-/** The part of Docker a search runs on: a `DockerService` has it. */
-export type SecretSearchDocker = Pick<DockerService, "run" | "readFile" | "removeContainer">;
 
 /** What a search came to: the secrets found, or why it couldn't be done. */
 export type SecretSearch = { found: FoundSecret[] } | { failed: string };
 
 /**
- * Those of `names` worth searching for, once each: set in `env`, Thunderjar's own environment,
- * to a value of MIN_SECRET_LENGTH or more, on one line. Only the values' lengths are looked at here.
+ * Those of `names` worth searching for, once each: set in `variables`, Thunderjar's own
+ * environment, to a value of MIN_SECRET_LENGTH or more, on one line. Only the values' lengths are looked at here.
  */
-export function searchableSecrets(names: string[], env: Record<string, string | undefined> = Bun.env): string[] {
+export function searchableSecrets(names: string[], variables: Record<string, string | undefined>): string[] {
   return [...new Set(names)].filter((name) => {
-    const value = env[name];
+    const value = variables[name];
     return /^[A-Za-z_]\w*$/.test(name) && value !== undefined && value.length >= MIN_SECRET_LENGTH && !/[\r\n]/.test(value);
   });
 }
@@ -111,29 +107,20 @@ export function parseSecretSearch(text: string | undefined, names: string[]): Fo
 
 /**
  * Searches the files of the postrun image `image` for the values of the secret variables `names`,
- * in the container `container`, which is removed afterwards. Undefined, and no container, if none
- * is worth searching for: see searchableSecrets. Never throws: a search that fails, or takes
- * longer than secretSearchTimeoutSeconds(), is `failed`, with why, and the run goes on.
+ * in the container `container`, in the runtime's Docker, which is removed afterwards. Undefined,
+ * and no container, if none is worth searching for: see searchableSecrets. Never throws: a search
+ * that fails, or takes longer than secretSearchTimeoutSeconds, is `failed`, with why, and the run goes on.
  */
 export async function searchForSecrets(
+  { runtimeDocker: docker, env, clock }: Pick<Services, "runtimeDocker" | "env" | "clock">,
   image: string,
   container: string,
   names: string[],
-  where: DockerRuntime | SecretSearchDocker,
-  env: Record<string, string | undefined> = Bun.env,
 ): Promise<SecretSearch | undefined> {
-  const docker: SecretSearchDocker =
-    isRuntime(where)
-      ? {
-          run: (image, name, script, options) => runContainer(image, name, script, { ...options, runtime: where }),
-          readFile: (name, path) => readContainerFile(name, path, where),
-          removeContainer: (name) => removeContainer(name, where),
-        }
-      : where;
-  const searched = searchableSecrets(names, env);
+  const searched = searchableSecrets(names, env.variables);
   if (searched.length === 0) return undefined;
-  const timeoutSeconds = secretSearchTimeoutSeconds();
-  const startedAt = Date.now();
+  const timeoutSeconds = secretSearchTimeoutSeconds(env.variables);
+  const startedAt = clock.now();
   try {
     // As root, to read every file; with no network, as it needs none.
     const stop = await docker.run(image, container, secretSearchScript(searched), {
@@ -145,7 +132,7 @@ export async function searchForSecrets(
     const found = parseSecretSearch(await docker.readFile(container, SECRET_SEARCH_PATH), searched);
     if (typeof found === "string") return { failed: found };
     // Names and paths only: never a value.
-    log.info({ image, searched, found, ms: Date.now() - startedAt }, "searched the postrun image for secrets");
+    log.info({ image, searched, found, ms: clock.now() - startedAt }, "searched the postrun image for secrets");
     return { found };
   } catch (error) {
     return { failed: error instanceof Error ? error.message : String(error) };

@@ -1,9 +1,21 @@
 // `measure()`: takes a measurement against fixture files, on the host, for a project's own
-// `bun test` tests of its measurements. It ships in the package, as `thunderjar/testing`.
-import { $, Glob } from "bun";
+// `bun test` tests of its measurements. It ships in the package, as `thunderjar/testing`: index.ts
+// builds the services this takes.
 import type { DeclaredMeasurement, MeasurementContext, Metric, Reply, ToolCall } from "../domain/declarations.ts";
 import { scoreOf } from "../domain/scoreOf.ts";
 import { type Instrument, instruments } from "../instruments/instruments.ts";
+import type { Env } from "../services/Env/Env.ts";
+import type { Fs } from "../services/Fs/Fs.ts";
+import type { Process } from "../services/Process/Process.ts";
+import type { Random } from "../services/Random/Random.ts";
+import { resolvePath } from "../utils/paths.ts";
+
+/**
+ * The services `measure()` uses: files, commands, the folder and variables it was started with,
+ * and randomness. As `Services` names them, each imported on its own so the published package
+ * ships only these.
+ */
+export type MeasureDeps = { fs: Fs; process: Process; env: Env; random: Random };
 
 export type MeasureOptions = {
   /** Workspace path → fixture file to put there. */
@@ -28,8 +40,8 @@ export type Measured<Name extends string> = {
   metrics: Record<Name, number | boolean | undefined>;
 };
 
-/** A MeasurementContext over `dir`: commands run in it with Bun's `$`, files are read from it. */
-function contextOver(dir: string, text: string, skills: string[], calls: ToolCall[]): MeasurementContext {
+/** A MeasurementContext over the folder `dir`: commands run in it with `sh`, files are read from it. */
+function contextOver({ fs, process }: Pick<MeasureDeps, "fs" | "process">, dir: string, text: string, skills: string[], calls: ToolCall[]): MeasurementContext {
   const reply: Reply = { outcome: "collected", text };
   const at = (path: string) => (path.startsWith("/") ? path : `${dir}/${path}`);
   return {
@@ -40,40 +52,40 @@ function contextOver(dir: string, text: string, skills: string[], calls: ToolCal
     skillsInvoked: async () => ({ outcome: "collected", skills }),
     toolCalls: async () => ({ outcome: "collected", calls }),
     async exec(command) {
-      const result = await $`sh -c ${command}`.cwd(dir).quiet().nothrow();
-      return { stdout: result.stdout.toString(), stderr: result.stderr.toString(), exitCode: result.exitCode };
+      const { stdout, stderr, exitCode } = await process.run(["sh", "-c", command], { cwd: dir });
+      return { stdout, stderr, exitCode };
     },
-    readFile: (path) => Bun.file(at(path)).text(),
-    async writeFile(path, contents) {
-      await Bun.write(at(path), contents);
+    readFile: (path) => fs.readText(at(path)),
+    writeFile: (path, contents) => fs.write(at(path), contents),
+    async readBundledFile(path) {
+      throw new Error(`measure() isn't given the files that come with a measurement: can't read ${path}`);
     },
-    async glob(pattern) {
-      return [...new Glob(pattern).scanSync({ cwd: dir, dot: true, onlyFiles: true })].toSorted();
-    },
+    glob: (pattern) => fs.glob(pattern, { cwd: dir, dot: true, onlyFiles: true }),
   };
 }
 
 /**
  * Takes `measurement` over a temporary workspace holding `options.files`, and scores each of its
  * metrics as a run would. The workspace is removed afterwards. Checks file content only: there is
- * no git state, and no Docker.
+ * no git state, and no Docker. A fixture's path is relative to the folder the tests were started in, unless absolute.
  */
-export async function measure<Name extends string>(measurement: DeclaredMeasurement<Name>, options: MeasureOptions = {}): Promise<Measured<Name>> {
+export async function measureWith<Name extends string>(deps: MeasureDeps, measurement: DeclaredMeasurement<Name>, options: MeasureOptions = {}): Promise<Measured<Name>> {
+  const { fs, process, env, random } = deps;
   const instrument = instruments[measurement.instrument] as Instrument<Record<string, string>, unknown>;
   if (instrument.bundledFiles?.length) {
     throw new Error(
       `measure() doesn't support ${measurement.instrument} yet: its ${instrument.bundledFiles.join(", ")} ${instrument.bundledFiles.length > 1 ? "are files" : "is a file"} relative to the measurement's file, which measure() isn't given`,
     );
   }
-  const dir = `${Bun.env.TMPDIR || "/tmp"}/thunderjar-measure-${crypto.randomUUID()}`;
-  await $`mkdir -p ${dir}`.quiet();
+  const dir = `${env.variables.TMPDIR || "/tmp"}/thunderjar-measure-${random.uuid()}`;
+  await fs.mkdir(dir);
   try {
     for (const [path, fixture] of Object.entries(options.files ?? {})) {
-      const source = Bun.file(fixture);
-      if (!(await source.exists())) throw new Error(`fixture ${fixture} for ${path} doesn't exist`);
-      await Bun.write(`${dir}/${path}`, source);
+      const source = resolvePath(env.cwd, fixture);
+      if (!(await fs.exists(source))) throw new Error(`fixture ${fixture} for ${path} doesn't exist`);
+      await fs.write(`${dir}/${path}`, await fs.readBytes(source));
     }
-    const result = await instrument.evaluate(measurement.config as Record<string, string>, contextOver(dir, options.reply ?? "", options.skillsInvoked ?? [], options.toolCalls ?? []));
+    const result = await instrument.evaluate(measurement.config as Record<string, string>, contextOver(deps, dir, options.reply ?? "", options.skillsInvoked ?? [], options.toolCalls ?? []));
     const metrics: Record<string, number | boolean | undefined> = {};
     for (const [name, metric] of Object.entries(measurement.metrics as Record<string, Metric>)) {
       if (result.outcome !== "measured") {
@@ -86,6 +98,6 @@ export async function measure<Name extends string>(measurement: DeclaredMeasurem
     }
     return { outcome: result.outcome, ...(result.outcome === "measured" ? { value: result.data } : {}), metrics } as Measured<Name>;
   } finally {
-    await $`rm -rf ${dir}`.quiet();
+    await process.run(["rm", "-rf", dir]);
   }
 }

@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { $ } from "bun";
 import type { FileChanges, MeasurementContext } from "../../domain/declarations.ts";
-import { TMP_DIR } from "../../testing/cli.ts";
 import { filesChanged, filterByGlob, parseNameStatus, parseUntracked } from "./filesChanged.ts";
+
+/** Where this test keeps its temporary folders. */
+const TMP_DIR = `${Bun.env.TMPDIR || "/tmp"}/thunderjar-tests`;
 
 describe("parseNameStatus", () => {
   test("sorts NUL-separated status and path pairs into added, modified and deleted", () => {

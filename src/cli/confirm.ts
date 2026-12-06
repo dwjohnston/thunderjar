@@ -9,21 +9,11 @@
  */
 
 // Asking the user before doing something that can't be undone, e.g. `purge`.
-import { textOutput } from "../services/Displayer/textOutput.ts";
+import type { Services } from "./services.ts";
 
-export /** Asks `question` on the terminal, and whether the answer was yes. */
-async function confirm(question: string): Promise<boolean> {
-  textOutput().write(`${question} [y/N] `);
-  const reader = Bun.stdin.stream().getReader();
-  let answer = "";
-  try {
-    while (!answer.includes("\n")) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      answer += new TextDecoder().decode(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  return /^y(es)?$/i.test(answer.trim());
+/** Asks `question` where the command's text goes, and whether the answer typed was yes. */
+export async function confirm(services: Pick<Services, "displayer" | "io">, question: string): Promise<boolean> {
+  services.displayer.write(`${question} [y/N] `);
+  const answer = await services.io.stdin.readLine();
+  return /^y(es)?$/i.test((answer ?? "").trim());
 }

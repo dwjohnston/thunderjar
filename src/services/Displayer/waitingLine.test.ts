@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { elapsed, waitingLine } from "./waitingLine.ts";
+import { FakeClock } from "../Clock/FakeClock.ts";
+import { styles } from "../../utils/colour.ts";
+import { elapsed, everySecond, waitingLine } from "./waitingLine.ts";
 
 /** An output that records what's written to it, a clock, and a ticker that's ticked by hand. */
 function setup(isTTY: boolean, transient = false, colour = false) {
@@ -7,18 +9,21 @@ function setup(isTTY: boolean, transient = false, colour = false) {
   let time = 0;
   let tick: (() => void) | undefined;
   let stopped = false;
-  const line = waitingLine("Building img ... ", {
-    transient,
-    colour,
-    out: { isTTY, write: (text) => written.push(text) },
-    ticker: (t) => {
-      tick = t;
-      return () => {
-        stopped = true;
-      };
+  const line = waitingLine(
+    {
+      paint: styles(colour),
+      out: { isTTY, write: (text) => written.push(text) },
+      ticker: (t) => {
+        tick = t;
+        return () => {
+          stopped = true;
+        };
+      },
+      now: () => time,
     },
-    now: () => time,
-  });
+    "Building img ... ",
+    { transient },
+  );
   return {
     line,
     written,
@@ -133,5 +138,19 @@ describe("elapsed", () => {
     [3_725_000, "1h 02m 05s"],
   ])("%dms is %s", (ms, text) => {
     expect(elapsed(ms)).toBe(text);
+  });
+});
+
+describe(everySecond, () => {
+  test("ticks each second on the clock, until it's stopped", async () => {
+    const clock = new FakeClock();
+    let ticks = 0;
+
+    const stop = everySecond(clock)(() => ticks++);
+    await clock.advance(3500);
+    stop();
+    await clock.advance(5000);
+
+    expect(ticks).toBe(3);
   });
 });

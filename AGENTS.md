@@ -69,11 +69,15 @@ execSync("git status --short");
 
 Never use `console` in `src/`. The `no-console` lint rule bans it.
 
+- What a command tells its user goes through the injected displayer.
+- Its exit code goes through the injected io: `deps.io.setExitCode(1)`.
+- Diagnostics go to the logger.
+
 ```ts
 // ✅ Do
 const log = moduleLogger("docker");
 log.debug({ args, exitCode, stderr }, "docker failed");
-print(`${built.length} built`);
+deps.displayer.print(`${built.length} built`);
 
 // ❌ Don't
 console.log(`docker failed: ${stderr}`);

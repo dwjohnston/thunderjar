@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { TestCaseDeclaration } from "./declarations.ts";
-import { FOLDER } from "./config/loader.ts";
+import { FOLDER } from "./config/projectLayout.ts";
 import { expandPermutations, type HashedPermutation } from "./config/permutations.ts";
 import { loadTestCase } from "./config/testCase.ts";
 import { copyScenarioProject } from "../testing/cli.ts";

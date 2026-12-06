@@ -5,7 +5,7 @@ import { SQL } from "bun";
 import { afterEach, describe, expect, test } from "bun:test";
 import { LATEST_VERSION, migratePostgres, migrations } from "../migrations.ts";
 import type { ContainerRunRecord } from "../RunDataStore.ts";
-import { relationalPostgresStore } from "./relationalStore.ts";
+import { testPostgresStore } from "../RunDataStoreTestSupport.ts";
 import { richExecutions, richRuns } from "./samples.ts";
 
 const POSTGRES_URL = Bun.env.THUNDERJAR_POSTGRES_URL;
@@ -49,7 +49,7 @@ describe.skipIf(!POSTGRES_URL)("migration 4 on Postgres", () => {
 
     expect((await migratePostgres(POSTGRES_URL!, schema)).applied.map((m) => m.id)).toEqual([4, 5]);
 
-    const store = relationalPostgresStore(POSTGRES_URL!, "test db", { schema, retryDelaysMs: [] });
+    const store = testPostgresStore(POSTGRES_URL!, "test db", { schema, retryDelaysMs: [] });
     expect(await store.listExecutions()).toEqual([...richExecutions].reverse());
     expect(await store.containerRunsOf(EXECUTION_ID)).toEqual([...runs].sort(byKey));
   });

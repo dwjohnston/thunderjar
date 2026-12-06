@@ -1,5 +1,5 @@
-// The `declareX()` functions that a `.thunderjar/` file's default export is wrapped in. Each
-// returns what it is given: the point is the type of its argument.
+// The core types of a `.thunderjar/` project: what each `declareX()` of the published package
+// (src/export/declarations.ts) takes and returns, and the mark it leaves on what it returns.
 import type {
   BaseImageNames,
   CodeStateNames,
@@ -7,14 +7,19 @@ import type {
   InitialPromptNamesByTask,
   PromptSetNames,
   TaskNames,
-} from "../export/parameterNames.ts";
+} from "./parameterNames.ts";
+import type { ModelTokenCosts, Reply, Resolved, TokenCosts } from "../services/RunDataStore/RunDataStore.ts";
+
+// What a run records of these is the run data store's to define; harnesses and parameters are declared with the same types.
+export type { ModelTokenCosts, Reply, Resolved, TokenCosts };
 
 // Each declareX() marks what it returns with its own name, so the config loader can tell a wrapped
 // default export from a bare one. Symbol.for, so the mark is recognised even when the user's
 // project resolves a different copy of this module.
 const DECLARED_BY = Symbol.for("thunderjar.declaredBy");
 
-function declared<T extends object>(declareFn: string, value: T): T {
+/** `value`, marked as returned from the declareX() function named `declareFn`. */
+export function markDeclared<T extends object>(declareFn: string, value: T): T {
   if ((typeof value === "object" && value !== null) || typeof value === "function") {
     Object.defineProperty(value, DECLARED_BY, { value: declareFn, configurable: true });
   }
@@ -31,7 +36,7 @@ export function declaredBy(value: unknown): string | undefined {
 // --- applyParameter ---
 //
 // Each parameter's `applyParameter(config, ctx)` returns the Dockerfile fragment that applies it
-// to the prerun image; see src/execution/prerunDockerfile.ts for the order they are built in.
+// to the prerun image; see src/domain/prerunDockerfile.ts for the order they are built in.
 // `config` is the declaration's own `config`, as written (undefined if it has none).
 
 /** What every fragment gets. */
@@ -57,8 +62,6 @@ export type ResolveCtx = {
   exec(command: string): Promise<string>;
 };
 
-/** What `resolve` can return: anything JSON can hold, so it can be recorded with each run. */
-export type Resolved = string | number | boolean | null | Resolved[] | { [key: string]: Resolved };
 
 /**
  * @docs
@@ -172,10 +175,6 @@ export type BaseImageDeclaration<C = unknown, R = unknown> = Applies<C, ApplyPar
   runOptions?: string[];
 };
 
-export function declareBaseImage<C = undefined, R extends ResolvedOf = undefined>(declaration: BaseImageDeclaration<C, R>): BaseImageDeclaration<C, R> {
-  return declared("declareBaseImage", declaration);
-}
-
 /**
  * @docs
  * @kind heading
@@ -194,10 +193,6 @@ export function declareBaseImage<C = undefined, R extends ResolvedOf = undefined
  */
 export type CodeStateDeclaration<C = unknown, R = unknown> = Applies<C, ApplyParameterCtx, R>;
 
-export function declareCodeState<C = undefined, R extends ResolvedOf = undefined>(declaration: CodeStateDeclaration<C, R>): CodeStateDeclaration<C, R> {
-  return declared("declareCodeState", declaration);
-}
-
 /**
  * @docs
  * @kind heading
@@ -213,10 +208,6 @@ export function declareCodeState<C = undefined, R extends ResolvedOf = undefined
  * ```
  */
 export type PromptSetDeclaration<C = unknown, R = unknown> = Applies<C, ApplyParameterCtx, R>;
-
-export function declarePromptSet<C = undefined, R extends ResolvedOf = undefined>(declaration: PromptSetDeclaration<C, R>): PromptSetDeclaration<C, R> {
-  return declared("declarePromptSet", declaration);
-}
 
 /**
  * What a harness's fragment gets: `dir`, where its `files/` folder is, its own `version`, and the
@@ -433,6 +424,9 @@ export type SkillsInvoked = { outcome: "collected"; skills: string[] } | { outco
  */
 export type ToolKind = "read" | "edit" | "search" | "shell" | "web" | "skill" | "subagent" | "other";
 
+/** Every kind of tool call, as `ToolKind` lists them. */
+export const TOOL_KINDS = ["read", "edit", "search", "shell", "web", "skill", "subagent", "other"] as const satisfies readonly ToolKind[];
+
 /** One tool call an agent made, as its harness's `collectToolCalls` read it. */
 export type ToolCall = {
   /** The harness's own name for the tool, e.g. Claude Code's `Read`, Copilot's `view`. */
@@ -469,31 +463,6 @@ export type HarnessModels = Record<string, readonly ModelSetting[]>;
 
 /** A variable a harness needs, by name, or any one of several, the first that's set. */
 export type RequiredEnv = string | { oneOf: string[] };
-
-export function declareHarness<C = undefined, R extends ResolvedOf = undefined>(declaration: HarnessDeclaration<C, R>): HarnessDeclaration<C, R> {
-  return declared("declareHarness", declaration);
-}
-
-/** One model's tokens, in four buckets priced differently, and its cost if the harness reports one. */
-export type ModelTokenCosts = {
-  model: string;
-  inputTokens: number;
-  outputTokens: number;
-  cacheCreationTokens: number;
-  cacheReadTokens: number;
-  /** The harness's own estimate, never computed by Thunderjar. Absent if it reports none. */
-  costUsd?: number;
-  /** How far to trust `costUsd`: `unknown` when the harness's price table didn't know the model. */
-  costBasis?: "list" | "managed" | "unknown";
-};
-
-/**
- * A container run's token costs, per model, or why there are none: no result file (`absent`), one
- * that couldn't be read (`unparseable`), or one that counted nothing (`notReported`).
- */
-export type TokenCosts =
-  | { outcome: "collected"; models: ModelTokenCosts[]; /** Time spent waiting on the model, if the harness reports it. */ apiDurationMs?: number }
-  | { outcome: "unavailable"; reason: "absent" | "unparseable" | "notReported" };
 
 /**
  * Reads the token costs from what the run script wrote to `/thunderjar/result.json`. Thunderjar
@@ -537,12 +506,6 @@ export type InitialPromptDeclaration<C = unknown, R = unknown> = Applies<C, Frag
   timeoutSeconds: number;
 };
 
-export function declareInitialPrompt<C = undefined, R extends ResolvedOf = undefined>(
-  declaration: InitialPromptDeclaration<C, R>,
-): InitialPromptDeclaration<C, R> {
-  return declared("declareInitialPrompt", declaration);
-}
-
 // --- Measurements ---
 
 /** What an instrument gives for one measurement of one container run. */
@@ -558,6 +521,11 @@ export type MeasurementContext = {
   exec(command: string): Promise<{ stdout: string; stderr: string; exitCode: number }>;
   readFile(path: string): Promise<string>;
   writeFile(path: string, contents: string): Promise<void>;
+  /**
+   * The text of a file that comes with the measurement, one of its instrument's `bundledFiles`,
+   * at `path`, as the measurement's config gives it. Rejects for any other path.
+   */
+  readBundledFile(path: string): Promise<string>;
   /** The files matching `pattern`, relative to `workdir`, sorted. */
   glob(pattern: string): Promise<string[]>;
   /** The text of the result file the run script left, or "" if it left none. */
@@ -573,8 +541,6 @@ export type MeasurementContext = {
   workdir: string;
 };
 
-/** The agent's final reply, as its harness's `collectReply` read it from the result file, or why there's none. */
-export type Reply = { outcome: "collected"; text: string } | { outcome: "unavailable"; reason: string };
 
 /**
  * @docs
@@ -823,19 +789,6 @@ export type MeasurementDeclaration = {
 }[InstrumentName];
 
 /**
- * An instrument, its config, and its metrics. A `config` that doesn't fit the instrument is a
- * type error, and so is a metric's `stat` that doesn't fit its score: its `score`'s, or else the
- * instrument's default score's.
- */
-export function declareMeasurement<I extends InstrumentName, T extends Record<string, Stat>>(declaration: {
-  instrument: I;
-  config: InstrumentTypes[I]["config"];
-  metrics: { [K in keyof T]: MetricOf<I, T[K]> };
-}): DeclaredMeasurement<keyof T & string> {
-  return declared("declareMeasurement", declaration) as unknown as DeclaredMeasurement<keyof T & string>;
-}
-
-/**
  * @docs
  * @kind heading
  * @name declareTestCase
@@ -913,33 +866,9 @@ export type TestCaseDeclaration<T extends TaskNames = TaskNames> = {
   secretEnv?: string[];
 };
 
-export function declareTestCase<T extends TaskNames>(declaration: TestCaseDeclaration<T>): TestCaseDeclaration<T> {
-  return declared("declareTestCase", declaration);
-}
-
 export type SqliteStore = { kind: "sqlite"; path: string };
 
-/**
- * A SQLite file: `path` is relative to the project folder, the one holding `.thunderjar/`, unless
- * absolute. A file written by an older Thunderjar, in a format this one doesn't read, is deleted
- * the first time a command uses it, saying so.
- */
-export function sqliteStore(options: { path: string }): SqliteStore {
-  return { kind: "sqlite", ...options };
-}
-
 export type PostgresStore = { kind: "postgres"; urlEnv: string; schema?: string; adminUrlEnv?: string };
-
-/**
- * A Postgres database, shared by every machine that runs Thunderjar against it. `urlEnv` names
- * the environment variable holding its connection URL, e.g. `postgres://user:pass@host/db`, so
- * no credential is ever in the config. Its tables are in `schema`, default `thunderjar`, created and updated by
- * `thunderjar db migrate` with the URL in `adminUrlEnv`, default `THUNDERJAR_DB_URL_ADMIN`: the
- * URL in `urlEnv` needs only to select, insert and update.
- */
-export function postgresStore(options: { urlEnv: string; schema?: string; adminUrlEnv?: string }): PostgresStore {
-  return { kind: "postgres", ...options };
-}
 
 export type RunDataStoreDeclaration = SqliteStore | PostgresStore;
 
@@ -1137,7 +1066,3 @@ export type ConfigDeclaration = {
    */
   runtime?: RuntimeConfig;
 };
-
-export function declareConfig(config: ConfigDeclaration): ConfigDeclaration {
-  return declared("declareConfig", config);
-}

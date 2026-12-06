@@ -3,13 +3,16 @@
 // `docker run -e NAME`. A harness's entry can be `{ oneOf: [...] }`, any one of several, e.g. a
 // subscription token or an API key: the first that's set is the one passed, so an agent that
 // prefers one when given both never sees the other.
+import type { Env } from "../../services/Env/Env.ts";
 import type { HarnessDeclaration, RequiredEnv, TestCaseDeclaration } from "../declarations.ts";
 import { ENV_NAME } from "./envName.ts";
-import { PARAMETERS } from "./folders.ts";
-import { ConfigError, loadDeclaration, type Problem, problemsError } from "./loader.ts";
+import { PARAMETERS } from "./projectLayout.ts";
+import { loadDeclaration, type ProjectDeps } from "./declarationFile.ts";
+import { ConfigError, type Problem, problemsError } from "./problems.ts";
 import { parsePair } from "./permutations.ts";
 
-type Env = Record<string, string | undefined>;
+/** Environment variables by name: an Env's `variables`. */
+type Variables = Env["variables"];
 
 const show = (value: unknown) => JSON.stringify(value) ?? String(value);
 
@@ -47,7 +50,7 @@ const either = (names: string[]) => (names.length === 1 ? names[0] : `${names.sl
  * `env`, or its first if none is (`checkRequiredEnv` stops a run before then, and Docker leaves
  * an unset one out).
  */
-export const requiredEnvOf = (harness: HarnessDeclaration, env: Env = Bun.env): string[] =>
+export const requiredEnvOf = (harness: HarnessDeclaration, env: Variables): string[] =>
   (harness.requiredEnv ?? []).map((entry) => {
     const names = namesOf(entry);
     return names.find((name) => env[name]) ?? (names[0] as string);
@@ -60,12 +63,12 @@ export const requiredEnvOf = (harness: HarnessDeclaration, env: Env = Bun.env): 
  * it, so it can be called before anything is built. An empty value counts as unset: no agent can
  * use an empty key.
  */
-export async function checkRequiredEnv(root: string, testCase: TestCaseDeclaration, env: Env = Bun.env): Promise<void> {
+export async function checkRequiredEnv(deps: ProjectDeps, root: string, testCase: TestCaseDeclaration, env: Variables): Promise<void> {
   const harnesses = [...new Set(testCase.harnessModel.map((pair) => parsePair(pair).harness))];
   const problems: Problem[] = [];
   const missing: string[] = [];
   for (const name of harnesses) {
-    const harness = (await loadDeclaration(root, `${PARAMETERS}/harnessModels/${name}/index.ts`, "declareHarness", problems)) as
+    const harness = (await loadDeclaration(deps, root, `${PARAMETERS}/harnessModels/${name}/index.ts`, "declareHarness", problems)) as
       | HarnessDeclaration
       | undefined;
     for (const entry of harness?.requiredEnv ?? []) {

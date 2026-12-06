@@ -10,8 +10,7 @@
 import type { DockerService } from "../../../services/Docker/Docker.ts";
 import { $ } from "bun";
 import type { BuildOptions } from "../../../domain/declarations.ts";
-import { FILES, PARAMETERS } from "../../../domain/config/folders.ts";
-import { existsIn } from "../../../domain/config/loader.ts";
+import { FILES, PARAMETERS } from "../../../domain/config/projectLayout.ts";
 import { type HashedPermutation, parsePair } from "../../../domain/config/permutations.ts";
 import { buildImage, type DockerRuntime, imagesIn, isRuntime, localRuntime } from "../../../services/Docker/dockerCli.ts";
 import { prerunImage, prerunRepository } from "../../../domain/images.ts";
@@ -40,7 +39,7 @@ async function copyParameters(root: string, permutation: HashedPermutation, cont
   const folders = parameterFolders(permutation);
   for (const role of Object.keys(PARAMETER_DIRS) as FolderRole[]) {
     const files = `${folders[role]}/${FILES}/`;
-    if (!(await existsIn(root, files))) continue;
+    if ((await $`test -d ${root}/${files}`.quiet().nothrow()).exitCode !== 0) continue;
     const dest = `${contextDir}/${PARAMETER_DIRS[role]}`;
     await $`mkdir -p ${dest}`.quiet();
     await $`cp -RL ${root}/${files}. ${dest}`.quiet();

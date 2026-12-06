@@ -4,8 +4,10 @@
 import { CryptoHasher } from "bun";
 import type { InstrumentName, MeasurementDeclaration, Stat } from "../declarations.ts";
 import { instruments, isInstrumentName, isStat, STATS } from "../../instruments/instruments.ts";
-import { PARAMETERS, tsFilesIn } from "./folders.ts";
-import { existsIn, FOLDER, loadDeclaration, type Problem, problemsError } from "./loader.ts";
+import { loadDeclaration, type ProjectDeps } from "./declarationFile.ts";
+import { type Problem, problemsError } from "./problems.ts";
+import { existsIn, tsFilesIn } from "./projectFiles.ts";
+import { FOLDER, PARAMETERS } from "./projectLayout.ts";
 
 /** One of a task's measurements, named by its file: `isPrimeTsExists.ts` is `isPrimeTsExists`. */
 export type Measurement = {
@@ -22,11 +24,16 @@ export type Measurement = {
    * results are read.
    */
   contentHash: string;
+  /**
+   * The text of each file its instrument brings, by that absolute path, as it was when
+   * `contentHash` was taken: what the instrument's `ctx.readBundledFile` gives. Absent if it brings none.
+   */
+  bundledFiles?: Record<string, string>;
 };
 
 const show = (value: unknown) => JSON.stringify(value) ?? String(value);
 
-const sha256 = (data: string | ArrayBuffer) => new CryptoHasher("sha256").update(data).digest("hex");
+const sha256 = (data: string | Uint8Array) => new CryptoHasher("sha256").update(data).digest("hex");
 
 /**
  * A measurement's hash: of its instrument, that instrument's version, its config, and the hashes of
@@ -90,13 +97,13 @@ function checkMetrics(declaration: Record<string, unknown>, instrument: Instrume
  * Loads and checks every measurement of `task`, sorted by name, adding a problem for each that's
  * wrong, and leaving it out. A task without a `measurements/` folder has none.
  */
-export async function checkMeasurements(root: string, task: string, problems: Problem[]): Promise<Measurement[]> {
+export async function checkMeasurements(deps: ProjectDeps, root: string, task: string, problems: Problem[]): Promise<Measurement[]> {
   const dir = `${PARAMETERS}/tasks/${task}/measurements`;
   const measurements: Measurement[] = [];
-  for (const name of (await tsFilesIn(root, dir)).filter((name) => !name.includes("."))) {
+  for (const name of (await tsFilesIn(deps, root, dir)).filter((name) => !name.includes("."))) {
     const file = `${dir}/${name}.ts`;
     const problem = (field: string, message: string) => problems.push({ file, field, message });
-    const declaration = (await loadDeclaration(root, file, "declareMeasurement", problems)) as Record<string, unknown> | undefined;
+    const declaration = (await loadDeclaration(deps, root, file, "declareMeasurement", problems)) as Record<string, unknown> | undefined;
     if (!declaration) continue;
 
     const { instrument, config } = declaration;
@@ -111,15 +118,18 @@ export async function checkMeasurements(root: string, task: string, problems: Pr
 
     const fields = { ...(config as Record<string, string | string[]>) };
     const files: Record<string, string | string[]> = {};
+    const bundled: Record<string, string> = {};
     if (configProblems.length === 0) {
       // A bundled field is one path or a list of them, and an optional one may be absent.
       const bundle = async (key: string, relative: string) => {
         const path = normalize(`${dir}/${relative}`);
-        if (!(await existsIn(root, path))) {
+        if (!(await existsIn(deps, root, path))) {
           problem(`config.${key}`, `${show(relative)} has no matching ${FOLDER}/${path}`);
           return undefined;
         }
-        return { path: `${root}/${path}`, hash: sha256(await Bun.file(`${root}/${path}`).arrayBuffer()) };
+        const bytes = await deps.fs.readBytes(`${root}/${path}`);
+        bundled[`${root}/${path}`] = new TextDecoder().decode(bytes);
+        return { path: `${root}/${path}`, hash: sha256(bytes) };
       };
       for (const key of bundledFiles) {
         const value = fields[key] as string | string[] | undefined;
@@ -146,6 +156,7 @@ export async function checkMeasurements(root: string, task: string, problems: Pr
         declaration: declaration as MeasurementDeclaration,
         config: fields,
         contentHash: measurementHash({ instrument, version: instruments[instrument].version, config, files }),
+        ...(Object.keys(bundled).length > 0 && { bundledFiles: bundled }),
       });
     }
   }
@@ -153,9 +164,9 @@ export async function checkMeasurements(root: string, task: string, problems: Pr
 }
 
 /** The measurements of `task`, checked. Throws a ConfigError naming every problem. */
-export async function loadMeasurements(root: string, task: string): Promise<Measurement[]> {
+export async function loadMeasurements(deps: ProjectDeps, root: string, task: string): Promise<Measurement[]> {
   const problems: Problem[] = [];
-  const measurements = await checkMeasurements(root, task, problems);
+  const measurements = await checkMeasurements(deps, root, task, problems);
   if (problems.length > 0) throw problemsError(problems);
   return measurements;
 }

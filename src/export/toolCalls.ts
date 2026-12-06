@@ -13,9 +13,6 @@
 // "how many shell commands" of any harness, or "how many `view` calls" of Copilot alone.
 import type { ToolCall, ToolKind } from "../domain/declarations.ts";
 
-/** Every kind of tool call, as `ToolKind` lists them. */
-export const TOOL_KINDS = ["read", "edit", "search", "shell", "web", "skill", "subagent", "other"] as const satisfies readonly ToolKind[];
-
 /**
  * What a harness's tool is: its kind, and the keys of its input that hold its paths, its shell
  * command and the folder it ran in, or a patch whose `*** Update File:` lines name the files it changes.

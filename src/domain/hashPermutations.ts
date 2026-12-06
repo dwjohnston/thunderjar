@@ -18,7 +18,8 @@
 // The prerun image hash is of what the image is built from alone: its
 // Dockerfile, with the harness's fragment rendered with the pair's model, and each folder
 // parameter's `files/`.
-import { $, CryptoHasher, Glob } from "bun";
+import { CryptoHasher } from "bun";
+import type { Services } from "../services/Services.ts";
 import type {
   BaseImageDeclaration,
   CodeStateDeclaration,
@@ -30,41 +31,19 @@ import type {
   SettingValue,
   TestCaseDeclaration,
 } from "./declarations.ts";
-import { FILES, PARAMETERS } from "./config/folders.ts";
-import { ConfigError, existsIn, loadDeclaration, type Problem, problemsError } from "./config/loader.ts";
+import { FILES, PARAMETERS } from "./config/projectLayout.ts";
+import { loadDeclaration } from "./config/declarationFile.ts";
+import { ConfigError, type Problem, problemsError } from "./config/problems.ts";
+import { existsIn } from "./config/projectFiles.ts";
 import { AXES, type Axis, expandPermutations, type HashedPermutation, parsePair } from "./config/permutations.ts";
 import { type SplitPair, splitPair } from "./config/harnessModels.ts";
 import { RUN_SCRIPT_PATH } from "./runScript.ts";
 import { type Ctxs, type FolderRole, joinFragments, PARAMETER_DIRS, renderFragment, type Role } from "./prerunDockerfile.ts";
 
-const sha256 = (data: string | ArrayBuffer) => new CryptoHasher("sha256").update(data).digest("hex");
+const sha256 = (data: string | Uint8Array) => new CryptoHasher("sha256").update(data).digest("hex");
 
 /** A file's path within a `files/` folder, and the SHA-256 of its content, or null for a dangling link. */
 type FileHash = [path: string, sha256: string | null];
-
-/**
- * Every file under `dir`, as its path relative to `dir`. Symlinks are followed, so a linked
- * file or folder counts under the link's own path. A link back to a folder already being walked
- * is skipped, and a dangling link is listed with no content.
- */
-async function walk(dir: string, prefix = "", ancestors = new Set<string>()): Promise<{ file: string; dangling?: true }[]> {
-  const { dev, ino } = await Bun.file(dir).stat();
-  const id = `${dev}:${ino}`;
-  if (ancestors.has(id)) return [];
-  const within = new Set([...ancestors, id]);
-  const entries = [...new Glob("*").scanSync({ cwd: dir, onlyFiles: false, dot: true })];
-  const nested = await Promise.all(
-    entries.map(async (entry) => {
-      const stat = await Bun.file(`${dir}/${entry}`)
-        .stat()
-        .catch(() => undefined);
-      if (!stat) return [{ file: `${prefix}${entry}`, dangling: true as const }];
-      if (stat.isDirectory()) return walk(`${dir}/${entry}`, `${prefix}${entry}/`, within);
-      return [{ file: `${prefix}${entry}` }];
-    }),
-  );
-  return nested.flat();
-}
 
 /**
  * Each file in the `files/` folder of the parameter folder `<root>/<dir>`, sorted by path, with
@@ -72,12 +51,12 @@ async function walk(dir: string, prefix = "", ancestors = new Set<string>()): Pr
  * it keeps its content. A symlink's target content is hashed, so editing a file it links to
  * changes the hash.
  */
-async function filesOf(root: string, dir: string): Promise<FileHash[]> {
+async function filesOf(deps: Pick<Services, "fs">, root: string, dir: string): Promise<FileHash[]> {
   const files = `${dir}/${FILES}/`;
-  if (!(await existsIn(root, files))) return [];
-  const listed = (await walk(`${root}/${files}`)).toSorted((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
+  if (!(await existsIn(deps, root, files))) return [];
+  const listed = await deps.fs.walk(`${root}/${files}`);
   return Promise.all(
-    listed.map(async ({ file, dangling }): Promise<FileHash> => [file, dangling ? null : sha256(await Bun.file(`${root}/${files}${file}`).arrayBuffer())]),
+    listed.map(async ({ path, dangling }): Promise<FileHash> => [path, dangling ? null : sha256(await deps.fs.readBytes(`${root}/${files}${path}`))]),
   );
 }
 
@@ -109,20 +88,20 @@ export type Exec = ResolveCtx["exec"];
  * The root of the git repository `root` (the `.thunderjar/` folder) is in, the nearest folder above
  * it with a `.git`, or the project's folder outside one. Found without running git, which a test may fake.
  */
-async function repositoryRoot(root: string): Promise<string> {
+async function repositoryRoot({ fs }: Pick<Services, "fs">, root: string): Promise<string> {
   const project = root.slice(0, root.lastIndexOf("/")) || "/";
   for (let dir = project; ; dir = dir.slice(0, dir.lastIndexOf("/")) || "/") {
-    if (await Bun.file(`${dir}/.git`).stat().then(() => true, () => false)) return dir;
+    if ((await fs.isDirectory(`${dir}/.git`)) || (await fs.exists(`${dir}/.git`))) return dir;
     if (dir === "/") return project;
   }
 }
 
 /** `ctx.exec` on the host: `sh -c command` in `cwd`, its stdout trimmed, throwing on a non-zero exit. */
-export function hostExec(cwd: string): Exec {
+export function hostExec({ process }: Pick<Services, "process">, cwd: string): Exec {
   return async (command) => {
-    const result = await $`sh -c ${command}`.cwd(cwd).quiet().nothrow();
-    if (result.exitCode === 0) return result.stdout.toString().trim();
-    const stderr = result.stderr.toString().trim();
+    const result = await process.run(["sh", "-c", command], { cwd });
+    if (result.exitCode === 0) return result.stdout.trim();
+    const stderr = result.stderr.trim();
     throw new Error(`\`${command}\` exited with ${result.exitCode}${stderr ? `: ${stderr}` : ""}`);
   };
 }
@@ -149,27 +128,26 @@ type Resolvable = { config?: unknown; resolve?: (config: unknown, ctx: ResolveCt
 /** One parameter of a permutation, loaded: where it's declared, and its declaration. */
 type Parameter<D> = { key: string; label: string; file: string; dir?: string; declaration: D };
 
-export type HashOptions = {
-  /** Runs `ctx.exec`'s commands. By default, on the host, in the repository's root. */
-  exec?: Exec;
-};
+/** What hashing takes: the project's files, importing them, and running `ctx.exec`'s commands on the host. */
+export type HashDeps = Pick<Services, "fs" | "moduleLoader" | "process">;
 
 /**
  * Every permutation of `testCase`, a test case of `root` (the `.thunderjar/` folder) already
  * checked by `loadTestCase`, with its hashes, prerun Dockerfile, and what its parameters resolved
  * to. Each parameter is loaded, resolved and rendered once, however many permutations name it.
+ * `ctx.exec` runs its commands on the host, in the repository's root.
  * Every `resolve` runs first: if one throws, or returns what JSON can't hold, nothing is rendered.
  * Throws a ConfigError naming each parameter whose `resolve` fails, or each declaration whose
  * fragment, or harness `cli`, can't be rendered.
  */
-export async function hashPermutations(root: string, testCase: TestCaseDeclaration, options: HashOptions = {}): Promise<HashedPermutation[]> {
+export async function hashPermutations(deps: HashDeps, root: string, testCase: TestCaseDeclaration): Promise<HashedPermutation[]> {
   const problems: Problem[] = [];
   const cache = new Map<string, Promise<unknown>>();
   const once = <T>(key: string, compute: () => Promise<T>): Promise<T> => {
     if (!cache.has(key)) cache.set(key, compute());
     return cache.get(key) as Promise<T>;
   };
-  const load = <D>(file: string, declareFn: string) => once(`load\0${file}`, async () => (await loadDeclaration(root, file, declareFn, problems)) as D | undefined);
+  const load = <D>(file: string, declareFn: string) => once(`load\0${file}`, async () => (await loadDeclaration(deps, root, file, declareFn, problems)) as D | undefined);
 
   // Loading: each permutation's parameters, from their declarations.
   const folderParameter = async (axis: FolderAxis, name: string) => {
@@ -218,7 +196,7 @@ export async function hashPermutations(root: string, testCase: TestCaseDeclarati
   if (problems.length > 0) throw problemsError(problems);
 
   // Resolving: each parameter's `resolve`, once, in plan's order, before anything is rendered.
-  const exec = options.exec ?? hostExec(await repositoryRoot(root));
+  const exec = hostExec(deps, await repositoryRoot(deps, root));
   const resolved = new Map<string, Resolved | undefined>();
   const failures: string[] = [];
   for (const parameters of loaded) {
@@ -259,7 +237,7 @@ export async function hashPermutations(root: string, testCase: TestCaseDeclarati
 
   const folder = (axis: FolderAxis, parameter: Parameter<BaseImageDeclaration | CodeStateDeclaration | PromptSetDeclaration>) =>
     render(parameter, axis, async (fragment) => {
-      const files = await filesOf(root, parameter.dir as string);
+      const files = await filesOf(deps, root, parameter.dir as string);
       const runOptions = axis === "baseImage" ? { runOptions: (parameter.declaration as BaseImageDeclaration).runOptions ?? [] } : {};
       return { fragment, files, hash: sha256(JSON.stringify({ fragment, files, ...runOptions })) };
     });
@@ -267,7 +245,7 @@ export async function hashPermutations(root: string, testCase: TestCaseDeclarati
   // A harness is hashed once, with SAMPLE_MODEL_ID, and its fragment rendered once per model.
   const harness = (parameter: Parameter<HarnessDeclaration> & { version: string; modelId: string; model: Record<string, SettingValue> }) =>
     render({ ...parameter, modelId: SAMPLE_MODEL_ID, model: sampleModel(parameter.model) }, "harness", async (fragment) => {
-      const files = await filesOf(root, parameter.dir as string);
+      const files = await filesOf(deps, root, parameter.dir as string);
       return { fragment, files, hash: sha256(JSON.stringify({ fragment, requiredEnv: parameter.declaration.requiredEnv ?? [], files })) };
     });
   // Rendered for the model only once it rendered for the sample, so a broken fragment is one problem.

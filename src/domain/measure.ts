@@ -4,6 +4,7 @@ import type { MeasurementResult } from "./declarations.ts";
 import type { Measurement } from "./config/measurements.ts";
 import { type Instrument, instruments } from "../instruments/instruments.ts";
 import type { RecordedMeasure, RecordedOutcome } from "../services/RunDataStore/RunDataStore.ts";
+import type { Services } from "../services/Services.ts";
 import type { OpenedMeasurementContext } from "./measurementContext.ts";
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -19,9 +20,18 @@ const recordable = (result: MeasurementResult<unknown>): RecordedOutcome =>
 export const withCollectorsVersion = (measures: Record<string, RecordedMeasure>, collectorsVersion: number | undefined): Record<string, RecordedMeasure> =>
   collectorsVersion === undefined ? measures : Object.fromEntries(Object.entries(measures).map(([name, measure]) => [name, { ...measure, collectorsVersion }]));
 
+/** Reads the files that came with `measurement`, as they were when it was loaded. */
+const bundledFileReader =
+  ({ name, bundledFiles = {} }: Measurement) =>
+  async (path: string): Promise<string> => {
+    const text = Object.hasOwn(bundledFiles, path) ? bundledFiles[path] : undefined;
+    if (text === undefined) throw new Error(`${path} isn't a file that comes with the measurement ${name}`);
+    return text;
+  };
+
 /**
- * Takes each measurement, and returns each measure, dated when it's taken, in the order of
- * `measurements`. Those whose instrument needs a measurement container share one, from
+ * Takes each measurement, and returns each measure, dated when it's taken, by `clock`, in the order
+ * of `measurements`. Those whose instrument needs a measurement container share one, from
  * `open(true)`, opened for the first and closed after the last, and are taken one after another,
  * in that order: on a remote runtime, starting a container costs far more than the commands
  * measuring runs in it. So what one writes, the next sees. Those that read only what was recorded
@@ -30,9 +40,9 @@ export const withCollectorsVersion = (measures: Record<string, RecordedMeasure>,
  * context can't be opened or closed, once those already being taken are.
  */
 export async function measureContainerRun(
+  { clock }: Pick<Services, "clock">,
   measurements: Measurement[],
   open: (usesContainer: boolean) => Promise<OpenedMeasurementContext>,
-  now: () => Date = () => new Date(),
 ): Promise<Record<string, RecordedMeasure>> {
   const taken = new Map<string, RecordedMeasure>();
   const instrumentOf = ({ declaration }: Measurement) => instruments[declaration.instrument] as Instrument<Record<string, string | string[]>, unknown>;
@@ -40,11 +50,11 @@ export async function measureContainerRun(
     const { name, declaration, config, contentHash } = measurement;
     let outcome: RecordedOutcome;
     try {
-      outcome = recordable(await instrumentOf(measurement).evaluate(config, ctx));
+      outcome = recordable(await instrumentOf(measurement).evaluate(config, { ...ctx, readBundledFile: bundledFileReader(measurement) }));
     } catch (error) {
       outcome = { outcome: "erroredWhileMeasuring", error: { message: message(error) } };
     }
-    taken.set(name, { instrument: declaration.instrument, contentHash, measuredAt: now().toISOString(), outcome });
+    taken.set(name, { instrument: declaration.instrument, contentHash, measuredAt: new Date(clock.now()).toISOString(), outcome });
   };
   const inContainer = measurements.filter((measurement) => instrumentOf(measurement).usesContainer !== false);
   const fromRecord = measurements.filter((measurement) => instrumentOf(measurement).usesContainer === false);

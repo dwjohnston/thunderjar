@@ -9,7 +9,8 @@
 // `modelUsage` is read, not the flat `usage`: `usage` counts only the top-level agent loop, so it
 // leaves out what sub-agents spent. Its keys are camelCase, where `usage`'s are snake_case.
 import type { ClaudeCode } from "./claudeCode.humans.ts";
-import { declareHarness, type HarnessModels, type ModelTokenCosts, type SkillsInvokedCollector, type TokenCosts, type ToolCall, type ToolCallsCollector } from "../../../domain/declarations.ts";
+import { type HarnessModels, type ModelTokenCosts, type SkillsInvokedCollector, type TokenCosts, type ToolCall, type ToolCallsCollector } from "../../../domain/declarations.ts";
+import { declareHarness } from "../../declarations.ts";
 import { toolCallOf, type ToolShape } from "../../toolCalls.ts";
 import { writeModel, writeRunScript } from "../../files.ts";
 import { COMMAND_PATHS, type CommandContext, type CommandProvider, envAssignments, envRef, type EnvRef } from "../../harnessOptions.ts";

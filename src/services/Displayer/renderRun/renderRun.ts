@@ -11,20 +11,82 @@
 
 // What `run` shows: one frame of the run state, drawn by the displayer each second on a terminal,
 // and once at the end. Pure: the same state and time give the same frame.
-import { RUN_SCRIPT_PATH } from "../../../export/files.ts";
-import { showOverrides } from "../../../domain/config/overrides.ts";
-import type { Manifest, PlannedPermutation, PlannedRun } from "../../../features/run/types.ts";
-import type { ImageBuildStatus, RunProgress, RunState } from "../../../services/ApplicationState/ApplicationState.ts";
-import { type Paint, padEnd, plain } from "../colour.ts";
-import { displayPath } from "../../../cli/dataDir.ts";
-import { agentEnd, dollars, duration, envEntry, failureHint, knownCost, plural, secretFiles } from "../../../utils/format.ts";
+import type { ImageBuildStatus, RunProgress, RunState } from "../../ApplicationState/ApplicationState.ts";
+import type { ContainerRunRecord } from "../../RunDataStore/RunDataStore.ts";
+import { type Paint, padEnd, plain } from "../../../utils/colour.ts";
+import { dollars, duration, envEntry, plural } from "../../../utils/format.ts";
+import { displayPath } from "../../../utils/paths.ts";
 import { showMeasures } from "./showMeasures.ts";
 
-export type RenderOptions = {
+/** As much of a planned permutation as a frame shows. */
+export type RenderedPermutation = {
+  /** Counts from 1. */
+  number: number;
+  /** In layer order. `layer` is which parameter it is, e.g. `harnessModel`. */
+  parameters: { layer: string; value: string }[];
+  prerunImage: string;
+  /** The names of the variables passed into its containers. */
+  env: string[];
+  secretEnv: string[];
+  /** The variables set, with these values, in its containers. */
+  testCaseEnv: Record<string, string>;
+  /** More `docker run` options. */
+  runOptions: string[];
+};
+
+/** As much of a planned container run as a frame shows. */
+export type RenderedRun = {
+  runId: string;
+  /** Its permutation's number. */
+  permutation: number;
+  /** Counts from 1. */
+  iteration: number;
+  postrunImage: string;
+};
+
+/** As much of what an execution will do as a frame shows. `run`'s manifest fits. */
+export type RenderedManifest = {
+  executionId: string;
+  testCaseName: string;
+  concurrency: number;
+  /** The image store's repository, or null. */
+  imageStore: string | null;
+  /** What was given on the command line in place of the test case's own. Empty if nothing was. */
+  overrides: object;
+  permutations: RenderedPermutation[];
+  runs: RenderedRun[];
+};
+
+/**
+ * What a frame says that this service can't work out itself: facts read from a container run's
+ * record, and the names of things. Without it, a frame leaves those parts out.
+ */
+export type RunWording<M extends RenderedManifest = RenderedManifest> = {
+  /** How a container run's harness ended, e.g. `exited 1`. */
+  agentEnd(execution: ContainerRunRecord["execution"], harnessResult: ContainerRunRecord["harnessResult"]): string;
+  /** Why a container run didn't end cleanly, as far as what it left says. */
+  failureHint(record: ContainerRunRecord): string | undefined;
+  /** A container run's cost in dollars, if it's known. */
+  knownCost(costs: ContainerRunRecord["tokenCosts"] | undefined): number | undefined;
+  /** The overrides as they'd be given on the command line. */
+  overrides(overrides: M["overrides"]): string;
+  /** The command each container runs, e.g. `sh /run.sh`. */
+  command: string;
+};
+
+export type RenderOptions<M extends RenderedManifest = RenderedManifest> = {
   paint?: Paint;
   /** The folder the command runs in: paths inside it are shown relative to it. */
   cwd?: string;
+  wording?: RunWording<M>;
 };
+
+/** How many paths of the files holding a secret a frame names before `…`. */
+const NAMED_PATHS = 3;
+
+/** How many files hold a secret found in a postrun image, and the first NAMED_PATHS of their paths. */
+const secretFiles = ({ files, paths }: { files: number; paths: string[] }) =>
+  `${files} ${files === 1 ? "file" : "files"}: ${paths.slice(0, NAMED_PATHS).join(", ")}${files > NAMED_PATHS ? ", …" : ""}`;
 
 /** What `--timings` calls each phase, in the order they're shown. */
 const PHASE_LABELS: Record<string, string> = {
@@ -47,15 +109,15 @@ const field = (label: string, value: string, paint: Paint) =>
   `${FIELD_INDENT}${paint.dim(`${label}:`.padEnd(LABEL_WIDTH))}${value.split("\n").join(`\n${FIELD_INDENT}${" ".repeat(LABEL_WIDTH)}`)}`;
 
 /** The variables a permutation's containers are given: by name, or as `NAME=value` for the test case's `env`. */
-const envShown = ({ env, secretEnv, testCaseEnv }: PlannedPermutation): string[] => [
+const envShown = ({ env, secretEnv, testCaseEnv }: RenderedPermutation): string[] => [
   ...new Set([...env, ...secretEnv]),
   ...Object.entries(testCaseEnv).map(([name, value]) => envEntry(name, value)),
 ];
 
-const runsOf = (manifest: Manifest, permutation: PlannedPermutation): PlannedRun[] => manifest.runs.filter((run) => run.permutation === permutation.number);
+const runsOf = (manifest: RenderedManifest, permutation: RenderedPermutation): RenderedRun[] => manifest.runs.filter((run) => run.permutation === permutation.number);
 
 /** A dry run: each permutation's pre-run image, and each of its runs' post-run image, variables, options and command. */
-function renderDryRun(manifest: Manifest, paint: Paint): string {
+function renderDryRun(manifest: RenderedManifest, paint: Paint, command: string | undefined): string {
   const blocks = manifest.permutations.map((permutation) =>
     [
       `${paint.bold(`Permutation ${permutation.number}`)}: prerun image ${paint.cyan(permutation.prerunImage)}`,
@@ -63,7 +125,7 @@ function renderDryRun(manifest: Manifest, paint: Paint): string {
         `  ${paint.bold(`Iteration ${run.iteration}`)}: postrun image ${paint.cyan(run.postrunImage)}`,
         ...(envShown(permutation).length > 0 ? [field("env", envShown(permutation).join(", "), paint)] : []),
         ...(permutation.runOptions.length > 0 ? [field("docker", permutation.runOptions.join(" "), paint)] : []),
-        field("command", `sh ${RUN_SCRIPT_PATH}`, paint),
+        ...(command === undefined ? [] : [field("command", command, paint)]),
       ]),
     ].join("\n"),
   );
@@ -71,7 +133,7 @@ function renderDryRun(manifest: Manifest, paint: Paint): string {
 }
 
 /** What tells `permutation` apart from the manifest's others: each parameter that varies, or its harness model if none does. */
-function label(manifest: Manifest, permutation: PlannedPermutation): string {
+function label(manifest: RenderedManifest, permutation: RenderedPermutation): string {
   const varies = (layer: string) => new Set(manifest.permutations.map(({ parameters }) => parameters.find((parameter) => parameter.layer === layer)?.value)).size > 1;
   const varying = permutation.parameters.filter(({ layer }) => varies(layer));
   const shown = varying.length > 0 ? varying : permutation.parameters.filter(({ layer }) => layer === "harnessModel");
@@ -89,7 +151,7 @@ const IMAGE_STATUS: Record<ImageBuildStatus, (paint: Paint) => string> = {
 };
 
 /** Where a run is, in words: `running 0:12`, `completed 0:31  $0.061  uploaded`, `crashed (exit 2) 0:03`. */
-function showProgress(progress: RunProgress | undefined, now: number, paint: Paint): string {
+function showProgress(progress: RunProgress | undefined, now: number, paint: Paint, wording: Pick<RunWording, "agentEnd" | "knownCost"> | undefined): string {
   if (progress === undefined || progress.status === "queued") return paint.dim("queued");
   if (progress.status === "abandoned") return paint.yellow(progress.record?.execution.abandoned === "beforeStart" ? "abandoned before it started" : "abandoned");
   const { status, startedAt, finishedAt, record } = progress;
@@ -97,7 +159,7 @@ function showProgress(progress: RunProgress | undefined, now: number, paint: Pai
   if (status === "running") return `${paint.yellow("running")}${took === undefined ? "" : ` ${paint.dim(took)}`}`;
   const parts: string[] = [];
   if (status === "crashed") {
-    const why = record === undefined ? undefined : record.execution.failedToStart !== undefined ? "didn't start" : agentEnd(record.execution, record.harnessResult);
+    const why = record === undefined ? undefined : record.execution.failedToStart !== undefined ? "didn't start" : wording?.agentEnd(record.execution, record.harnessResult);
     parts.push(paint.red(`crashed${why === undefined ? "" : ` (${why})`}`));
   } else if (status === "timedOut") {
     parts.push(paint.red(`timed out${record?.execution.timeoutSeconds === undefined ? "" : ` after ${record.execution.timeoutSeconds}s`}`));
@@ -109,7 +171,7 @@ function showProgress(progress: RunProgress | undefined, now: number, paint: Pai
   if (took !== undefined) parts.push(paint.dim(took));
   // It exited 0, but left nothing to read its reply or costs from.
   if (status !== "crashed" && status !== "timedOut" && status !== "committing" && record !== undefined && record.harnessResult === null) parts.push(paint.yellow("no result file"));
-  const cost = knownCost(record?.tokenCosts);
+  const cost = wording?.knownCost(record?.tokenCosts);
   if (cost !== undefined) parts.push(dollars(cost));
   if (status === "uploading") parts.push(paint.yellow("uploading"));
   if (status === "uploaded") parts.push(paint.dim("uploaded"));
@@ -118,7 +180,7 @@ function showProgress(progress: RunProgress | undefined, now: number, paint: Pai
 }
 
 /** How the runs ended, counted: `4 runs: 3 completed, 1 crashed`. */
-function summary(manifest: Manifest, runs: RunState<Manifest>["runs"], paint: Paint): string {
+function summary(manifest: RenderedManifest, runs: RunState["runs"], paint: Paint): string {
   const counts = { completed: 0, crashed: 0, "timed out": 0, abandoned: 0, "not run": 0 };
   for (const { runId } of manifest.runs) {
     const status = runs[runId]?.status;
@@ -170,16 +232,17 @@ export function fitTo(frame: string, columns: number): string {
  * One frame of `state`, at `now`. "" before there's a manifest. A dry run is the manifest alone.
  * Otherwise: the execution, each pre-run image and where it is, each run on a line with how it
  * ended and its measures under it, and, once it's over, how the runs ended and where they're recorded.
+ * `state`'s manifest is any that has what `RenderedManifest` names.
  */
-export function renderRun(state: RunState<Manifest>, now: number, { paint = plain, cwd }: RenderOptions = {}): string {
+export function renderRun<M extends RenderedManifest>(state: RunState<M>, now: number, { paint = plain, cwd, wording }: RenderOptions<M> = {}): string {
   const { manifest } = state;
   if (manifest === undefined) return "";
-  if (state.mode === "dry-run") return renderDryRun(manifest, paint);
+  if (state.mode === "dry-run") return renderDryRun(manifest, paint, wording?.command);
 
   const lines: string[] = [`${paint.dim("Execution")} ${paint.bold(manifest.executionId)}  ${manifest.testCaseName}`];
   const facts = [plural(manifest.permutations.length, "permutation"), plural(manifest.runs.length, "run"), `up to ${manifest.concurrency} at once`];
   if (manifest.imageStore !== null) facts.push(`images stored in ${manifest.imageStore}`);
-  if (Object.keys(manifest.overrides).length > 0) facts.push(`overrides: ${showOverrides(manifest.overrides)}`);
+  if (wording !== undefined && Object.keys(manifest.overrides).length > 0) facts.push(`overrides: ${wording.overrides(manifest.overrides)}`);
   lines.push(paint.dim(`  ${facts.join(", ")}`));
 
   const images = Object.entries(state.images);
@@ -197,13 +260,13 @@ export function renderRun(state: RunState<Manifest>, now: number, { paint = plai
     lines.push("", paint.bold("Runs"));
     manifest.runs.forEach((run, i) => {
       const progress = state.runs[run.runId];
-      lines.push(`  ${paint.bold((names[i] as string).padEnd(nameWidth))}  ${padEnd(paint.magenta(labels.get(run.permutation) ?? ""), labelWidth)}  ${showProgress(progress, now, paint)}`);
+      lines.push(`  ${paint.bold((names[i] as string).padEnd(nameWidth))}  ${padEnd(paint.magenta(labels.get(run.permutation) ?? ""), labelWidth)}  ${showProgress(progress, now, paint, wording)}`);
       const measures = progress?.record?.result ?? {};
       if (Object.keys(measures).length > 0) lines.push(`${under}${showMeasures(measures, paint)}`);
       if (progress?.error !== undefined) lines.push(`${under}${paint.red(progress.error)}`);
       // Why its agent didn't end cleanly, as far as what it left says: its reported error, or its stderr's last line.
       else if (progress?.record !== undefined && (progress.status === "crashed" || progress.status === "timedOut")) {
-        const hint = failureHint(progress.record);
+        const hint = wording?.failureHint(progress.record);
         if (hint !== undefined) lines.push(`${under}${paint.dim(hint)}`);
       }
       for (const secret of progress?.record?.secretsFound ?? []) {

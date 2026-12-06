@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { declareHarness } from "../declarations.ts";
+import { declareHarness } from "../../export/declarations.ts";
 import { envNamesProblem, requiredEnvOf, requiredEnvProblem } from "./requiredEnv.ts";
 
 describe("requiredEnvProblem", () => {

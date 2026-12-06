@@ -1,10 +1,10 @@
 import type { Services } from "../../services.ts";
 import { Command } from "commander";
-import { FOLDER, findThunderjarRoot, type Problem } from "../../../domain/config/loader.ts";
-import { painter } from "../../../services/Displayer/colour.ts";
+import { type Problem } from "../../../domain/config/problems.ts";
+import { findThunderjarRoot } from "../../../domain/config/projectFiles.ts";
+import { FOLDER } from "../../../domain/config/projectLayout.ts";
 import { reportingConfigErrors } from "../../configErrors.ts";
 import { GENERATED_PATH, writeParameterNames } from "./parameterNames.ts";
-import { print, printWarning } from "../../../services/Displayer/output.ts";
 
 /** `path`, an absolute path under `dir` or a folder above it, relative to `dir`. */
 function relativeTo(dir: string, path: string): string {
@@ -21,9 +21,9 @@ function relativeTo(dir: string, path: string): string {
  * Writes the typed parameter names of the nearest `.thunderjar/` folder, in `cwd` or above it.
  * Returns the path it wrote.
  */
-export async function generate(cwd: string): Promise<{ path: string; problems: Problem[] }> {
-  const root = await findThunderjarRoot(cwd);
-  const problems = await writeParameterNames(root);
+export async function generate(deps: Pick<Services, "fs" | "moduleLoader">, cwd: string): Promise<{ path: string; problems: Problem[] }> {
+  const root = await findThunderjarRoot(deps, cwd);
+  const problems = await writeParameterNames(deps, root);
   return { path: `${root}/${GENERATED_PATH}`, problems };
 }
 
@@ -33,13 +33,13 @@ export function createGenerateCommand(services: Services): Command {
       `Write the names declared under ${FOLDER}/parameters/ to ${FOLDER}/${GENERATED_PATH}, so a test case that names an undeclared parameter is a type error.`,
     )
     .action(
-      reportingConfigErrors(async () => {
-        const { path, problems } = await generate(process.cwd());
+      reportingConfigErrors(services, async () => {
+        const { path, problems } = await generate(services, services.env.cwd);
         for (const { file, field, message } of problems) {
-          printWarning(`${FOLDER}/${file}: ${field ? `${field}: ` : ""}${message} Its pairs take any model.`);
+          services.displayer.printWarning(`${FOLDER}/${file}: ${field ? `${field}: ` : ""}${message} Its pairs take any model.`);
         }
-        const paint = painter();
-        print(`${paint.green("Wrote")} ${paint.cyan(relativeTo(process.cwd(), path))}`);
+        const paint = services.displayer.paint();
+        services.displayer.print(`${paint.green("Wrote")} ${paint.cyan(relativeTo(services.env.cwd, path))}`);
       }),
     );
 }
