@@ -40,6 +40,11 @@ describe(violations, () => {
     expect(kinds("const id = deps.random.ulid();")).toEqual([]);
   });
 
+  test("flags a reference that is never called, e.g. a default argument", () => {
+    expect(kinds("function stopwatch(now = Date.now) {}")).toEqual(["clock"]);
+    expect(kinds("const roll = Math.random;")).toEqual(["random"]);
+  });
+
   test("flags each kind", () => {
     expect(kinds("const n = Math.random();")).toEqual(["random"]);
     expect(kinds("const home = process.env.HOME;")).toEqual(["env"]);

@@ -27,7 +27,8 @@ export type Rule = {
 export const RULES: Rule[] = [
   {
     kind: "clock",
-    patterns: [/\bDate\.now\(/, /\bnew Date\(\s*\)/, /\bperformance\.now\(/, /\bBun\.nanoseconds\(/],
+    // No `(`: a reference counts too, e.g. `now = Date.now` as a default.
+    patterns: [/\bDate\.now\b/, /\bnew Date\(\s*\)/, /\bperformance\.now\b/, /\bBun\.nanoseconds\b/],
   },
   {
     kind: "timers",
@@ -37,7 +38,7 @@ export const RULES: Rule[] = [
   {
     kind: "random",
     patterns: [
-      /\bMath\.random\(/,
+      /\bMath\.random\b/,
       /\bcrypto\.(randomUUID|getRandomValues)\(/,
       /(?<![.\w$])randomUUID\(/,
       /(?<![.\w$])ulid\(\)/,
