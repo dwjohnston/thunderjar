@@ -15,8 +15,9 @@ Fails `bun run lint` when a file in `src/` imports from a layer it may not.
 | Layer | May import | Types only from |
 | --- | --- | --- |
 | `main.ts` | Everything | |
-| `cli/` | `features`, `utils`, the logger | `services` |
+| `cli/` | `features`, `utils`, the logger, and `domain` to validate arguments | `services` |
 | `cli/commands/view/app/` | `domain`, `utils` | `services` |
+| `cli/commands/view/app/main.tsx` | Everything: it's the app's composition root, in the browser | |
 | `features/<name>/` | its own feature, `domain`, `instruments`, `utils`, the logger | `services` |
 | `domain/` | `utils`, the logger | `services` |
 | `services/` | other services, `utils`, the logger | |
@@ -35,6 +36,7 @@ Fails `bun run lint` when a file in `src/` imports from a layer it may not.
     // ❌ a feature builds no service: it takes one as a dependency
     import { createFsService } from "../../services/Fs/Fs.ts";
     ```
+- **A page, stylesheet or data file belongs to no layer**, so importing one is never a violation, e.g. the viewer's `index.html`.
 - **A feature never imports another feature.** What two features share goes to `domain/`.
 - **Test code may import anything**, and only test code may import `src/testing` or a fake.
   - Test code: `*.test.ts`, `*.stories.tsx`, `*TestSupport.ts`, `Fake*.ts`, and `testing/` folders.

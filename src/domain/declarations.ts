@@ -124,8 +124,6 @@ type Applies<C, Ctx, R> = {
   applyParameter?(config: C, ctx: Ctx & { resolved: R }): string;
 };
 
-/** What a declaration's `resolve` returns, or undefined if it has none. */
-type ResolvedOf = Resolved | undefined;
 
 /**
  * @docs

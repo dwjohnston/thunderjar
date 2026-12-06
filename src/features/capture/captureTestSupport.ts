@@ -34,7 +34,7 @@ export function fakes(variables: Record<string, string> = {}, files: Record<stri
   const clock = new FakeClock(NOW);
   const process = new FakeProcess().on(repo.matches, repo.script);
   const deps = {
-    env: FakeEnv({ cwd: REPO, variables }),
+    env: FakeEnv({ cwd: REPO, variables: { ...variables } }),
     fs: new FakeFs(files),
     process,
     clock,
@@ -57,7 +57,7 @@ export function event(deps: Fakes["deps"], payload: Record<string, unknown>, har
  * turn ends. The clock moves on a second per session, so sessions list in the order they were made.
  */
 export async function session({ deps }: Fakes, id: string, turns: (() => void)[], harness: HarnessId = "claude-code") {
-  deps.clock.advance(1000);
+  await deps.clock.advance(1000);
   await capturePrompt(event(deps, { session_id: id, prompt: `first prompt of ${id}` }, harness), deps);
   for (const [index, work] of turns.entries()) {
     if (index > 0) await capturePrompt(event(deps, { session_id: id, prompt: `prompt ${index + 1}` }, harness), deps);

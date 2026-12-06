@@ -1,4 +1,4 @@
-# runNext
+# run
 
 What `thunderjar run` runs. See `project-md/human-safe-space/refactor-work/architecture-plan.md`.
 

@@ -26,6 +26,12 @@ The rules are data, in [rules.ts](rules.ts). Comments are ignored.
 | network / db | `fetch(`, `new SQL(`, `new Database(`, `Bun.serve(` |
 | stdio / signals | `process.stdout`, `process.exit(`, `process.on(`, `console.*(` |
 
+## Synchronous IO
+
+Banned in all of `src/`, the services included: `scanSync`, `spawnSync`, `readFileSync`, `require(...)` and the like.
+
+- The one exception is `bun:sqlite`, which has no asynchronous API. Only the SQLite run data store uses it.
+
 ## What's checked
 
 - `src/**/*.ts` and `*.tsx`.

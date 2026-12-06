@@ -13,6 +13,7 @@
 // server it started directly.
 import { describe, expect, test } from "bun:test";
 import { ConfigError } from "../../domain/config/problems.ts";
+import { containerRunId } from "../../domain/containerRunId.ts";
 import { runTotals } from "../../domain/runFacts.ts";
 import type { ExecutionPage } from "../../domain/viewData.ts";
 import { declareConfig, postgresStore } from "../../export/declarations.ts";
@@ -143,7 +144,7 @@ describe(viewApi, () => {
       task: "bake-bread",
       measurements: [],
       metrics: [{ task: "bake-bread", measurement: "loaf", metric: metricsHash, metricHash: metricsHash, measurementHash: "c", stat: "rate", scoreSource: "" }],
-      runs: [{ containerRunId: `${of.executionId}/${of.permutationHash}/${of.iteration}`, pass: 1, metricsHash, scoredAt: "2026-10-02T00:00:00.000Z", values: [{ measurement: "loaf", metric: metricsHash, metricHash: metricsHash, outcome: "scored" as const, value: 1 }] }],
+      runs: [{ containerRunId: containerRunId(of), pass: 1, metricsHash, scoredAt: "2026-10-02T00:00:00.000Z", values: [{ measurement: "loaf", metric: metricsHash, metricHash: metricsHash, outcome: "scored" as const, value: 1 }] }],
     });
     await scored.recordScores(scoring(run(1, 1), "risen"));
     await scored.recordScores(scoring(run(2, 1), "crusty"));

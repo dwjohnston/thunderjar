@@ -23,7 +23,8 @@ type Allowed = {
 
 /** `features` in a list means the layer's own feature only, unless the layer is `cli` or `main`. */
 export const MAY_IMPORT: Record<string, Allowed> = {
-  cli: { any: ["cli", "features", "utils", "log"], typesOnly: ["services"] },
+  // domain: only to validate arguments and name a ConfigError; a command never does the work itself.
+  cli: { any: ["cli", "features", "domain", "utils", "log"], typesOnly: ["services"] },
   // The viewer's browser app: it's given its data, so it reads the shapes and the pure logic.
   viewApp: { any: ["viewApp", "domain", "utils"], typesOnly: ["services"] },
   features: { any: ["features", "domain", "instruments", "utils", "log"], typesOnly: ["services"] },

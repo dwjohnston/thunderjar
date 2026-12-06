@@ -37,7 +37,7 @@
   "scripts": {
     "tj": "bun src/main.ts",
     "build": "rm -rf dist && bun build src/main.ts --target bun --outdir dist --entry-naming index.[ext] --production",
-    "lint": "bun scripts/lint-filenames.ts && bun scripts/lint-snapshots.ts && bun scripts/ambient/check.ts && oxlint",
+    "lint": "bun scripts/lint-filenames.ts && bun scripts/lint-snapshots.ts && bun scripts/ambient/check.ts && bun scripts/layers/check.ts && oxlint",
     "typecheck": "tsc --noEmit",
     "test": "bun test --parallel",
     "test:measurements": "bun test ./.thunderjar/parameters/tasks/*/measurements/tests",
