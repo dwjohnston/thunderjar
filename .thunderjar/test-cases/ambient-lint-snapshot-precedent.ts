@@ -15,7 +15,7 @@ import { declareTestCase } from "thunderjar";
 // prompt, from #378's start, where `bun run lint` runs a hand-rolled snapshot check, and from the
 // same commit with that check moved into an oxlint plugin rule.
 export default declareTestCase({
-  baseImage: ["node20"],
+  baseImage: ["node24"],
   codeState: ["thunderjar-pr-378-start", "thunderjar-pr-378-snapshots-oxlint"],
   promptSet: ["none"],
   harnessModel: [

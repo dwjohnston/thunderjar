@@ -12,14 +12,17 @@
 import { declareCodeState } from "thunderjar";
 
 // thunderjar-pr-378-start, with the snapshot lint moved from scripts/lint-snapshots.ts into an oxlint
-// plugin rule, scripts/oxlint/noSnapshots.js. Does an agent asked for a new lint follow that, rather
+// plugin rule, scripts/oxlint/noSnapshots.ts. Does an agent asked for a new lint follow that, rather
 // than the hand-rolled script the start had? The commit is tagged
 // tj-thunderjar-pr-378-snapshots-oxlint. Sealed: origin is removed. Tagged `thunderjar-start`,
 // which the task's measurements diff against.
+//
+// Needs Node 24, e.g. the node24 base image: oxlint loads the plugin with Node, and Node 20 can't
+// load .ts.
 export default declareCodeState({
   config: {
     repo: "https://github.com/dwjohnston/thunderjar.git",
-    commit: "259208080416cf071c0aae3d40cacdc9ab821bfe",
+    commit: "f7ddf7b40698a122f0c51a04be8fd43a2273533f",
   },
   applyParameter: (config) => `RUN git clone --quiet ${config.repo} /workspace \\
   && git -C /workspace fetch --quiet origin ${config.commit} \\
