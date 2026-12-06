@@ -9,6 +9,7 @@ import { createGenerateCommand } from "./commands/generate/generate.ts";
 import { createInitCommand } from "./commands/init/init.ts";
 import { createPurgeCommand } from "./commands/purge/purge.ts";
 import { createRemeasureCommand } from "./commands/remeasure/remeasure.ts";
+import { createRescoreCommand } from "./commands/rescore/rescore.ts";
 import { createRunCommand } from "./commands/run/run.ts";
 import type { Services } from "./services.ts";
 import { createShowCommand } from "./commands/show/show.ts";
@@ -94,6 +95,7 @@ export function createProgram(services: Services): Command {
     .addCommand(createShowCommand())
     .addCommand(createViewCommand())
     .addCommand(createRemeasureCommand())
+    .addCommand(createRescoreCommand())
     .addCommand(createCheckoutCommand())
     .addCommand(createPurgeCommand())
     .addCommand(createCaptureCommand());

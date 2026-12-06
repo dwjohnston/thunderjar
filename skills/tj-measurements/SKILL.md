@@ -152,3 +152,30 @@ export default declareMeasurement({
 ```
 
 ✅ **Do** return `undefined` when the metric doesn't apply, e.g. the file it reads is missing.
+
+### Editing a measurement that already has runs
+
+Each run's scores are stored under hashes, so an edit decides what has to happen to past runs.
+
+| Edit | Hash that changes | Bring past runs along with |
+|---|---|---|
+| A metric's `score`, `stat` or `better`, or a new metric | The metric's | `thunderjar rescore <task>`, no container |
+| The `instrument` or its `config`, or a file it brings | The measurement's, and its metrics' | `thunderjar remeasure <test case or execution>`, a container per run |
+| `description.md` | None | Nothing |
+
+- `run` scores only its own runs, and `remeasure` the runs it measured again. Nothing rescores on its own.
+- Runs compare when their complete metrics hashes, of every metric of the task, are equal.
+
+✅ **Do** run `thunderjar rescore <task>` after editing only metrics.
+
+**Why:** past runs keep the scores they had until they're rescored, so they no longer compare with new runs.
+
+❌ **Don't** move a score's logic into a helper or a list the `score` calls, and expect edits to it to be noticed.
+
+```ts
+// ❌ editing ALLOWED changes no hash
+const ALLOWED = ["Read", "Grep"];
+score: (v) => v.calls.every((c) => ALLOWED.includes(c.tool)),
+```
+
+**Why:** a metric is hashed by its `score`'s own source text, not by what it calls.

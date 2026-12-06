@@ -9,8 +9,12 @@ import {
   pageOf,
   type RunDataStore,
   type RunDataStoreError,
+  type RunScores,
   type SavedSummary,
+  type Scoring,
 } from "./RunDataStore.ts";
+import { containerRunId } from "../../execution/containerRunId.ts";
+import { measuredPass } from "../../execution/scoreRuns.ts";
 
 export type FakeRunDataStoreSeed = {
   executions?: ExecutionRecord[];
@@ -26,6 +30,10 @@ export class FakeRunDataStore implements RunDataStore {
   readonly executions = new Map<string, ExecutionRecord>();
   readonly containerRuns = new Map<string, ContainerRunRecord>();
   readonly summaries = new Map<string, SavedSummary>();
+  /** Each container run's latest scores, by its ID. */
+  readonly scores = new Map<string, RunScores>();
+  /** Every scoring recorded, in order. */
+  readonly scorings: Scoring[] = [];
   /** Set it to make `check`, and every other call, throw it: a store that can't be reached. */
   failure: RunDataStoreError | undefined;
 
@@ -79,6 +87,24 @@ export class FakeRunDataStore implements RunDataStore {
     const marked = markedRuns(this.runsOf(executionId), purge, runs);
     for (const run of marked) this.containerRuns.set(runKey(run.executionId, run.permutation, run.iteration), copy(run));
     return marked.map(copy);
+  }
+
+  async recordScores(scoring: Scoring): Promise<void> {
+    this.throwIfFailing();
+    this.scorings.push(copy(scoring));
+    const recorded = new Map([...this.containerRuns.values()].map((run) => [containerRunId(run), run]));
+    for (const scores of scoring.runs) {
+      const run = recorded.get(scores.containerRunId);
+      if (run !== undefined && measuredPass(run) === scores.pass) this.scores.set(scores.containerRunId, copy(scores));
+    }
+  }
+
+  async scoresOf(executionId: string): Promise<RunScores[]> {
+    this.throwIfFailing();
+    return this.runsOf(executionId).flatMap((run) => {
+      const scores = this.scores.get(containerRunId(run));
+      return scores !== undefined && scores.pass === measuredPass(run) && scores.values.length > 0 ? [copy(scores)] : [];
+    });
   }
 
   async check(): Promise<void> {

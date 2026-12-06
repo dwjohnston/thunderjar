@@ -14,6 +14,7 @@ import { hasOverrides } from "../../config/overrides.ts";
 import { matrixShape } from "../../config/permutations.ts";
 import { executionContainerPrefix } from "../../execution/images.ts";
 import { saveSummary } from "../../execution/saveSummary.ts";
+import { scoreAndRecord } from "../../execution/recordScores.ts";
 import { moduleLogger } from "../../log/logger.ts";
 import { patchRun, updateRun } from "../../services/ApplicationState/ApplicationState.ts";
 import type { ExecutionRecord, ExecutionStatus, RunDataStore } from "../../services/RunDataStore/RunDataStore.ts";
@@ -84,6 +85,14 @@ export async function runManifest(manifest: Manifest, config: TestCaseConfig, de
       recordExecution: (record) => runStore.recordExecution(record),
       recordContainerRun: async (record) => {
         await runStore.recordContainerRun(record);
+        // Its own runs only: earlier runs of the task are rescored on demand, by `thunderjar rescore`.
+        await scoreAndRecord(runStore, {
+          task: manifest.task,
+          ...(config.taskDescription === undefined ? {} : { description: config.taskDescription }),
+          measurements: config.measurements,
+          runs: [record],
+          scoredAt: new Date(clock.now()).toISOString(),
+        });
         void save(executionRecord("running"));
       },
       recordSummary: (executionId, saved) => runStore.recordSummary(executionId, saved),
@@ -92,6 +101,8 @@ export async function runManifest(manifest: Manifest, config: TestCaseConfig, de
       executionsPage: (query) => runStore.executionsPage(query),
       containerRunsOf: (executionId) => runStore.containerRunsOf(executionId),
       markPostrunsPurged: (executionId, purge, runs) => runStore.markPostrunsPurged(executionId, purge, runs),
+      recordScores: (scoring) => runStore.recordScores(scoring),
+      scoresOf: (executionId) => runStore.scoresOf(executionId),
       check: () => runStore.check(),
     } satisfies RunDataStore,
   };

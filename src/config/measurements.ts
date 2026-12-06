@@ -28,6 +28,13 @@ const show = (value: unknown) => JSON.stringify(value) ?? String(value);
 
 const sha256 = (data: string | ArrayBuffer) => new CryptoHasher("sha256").update(data).digest("hex");
 
+/**
+ * A measurement's hash: of its instrument, that instrument's version, its config, and the hashes of
+ * the files its instrument brings, by config key. What decides its measures' data.
+ */
+export const measurementHash = (parts: { instrument: string; version: number | string; config: unknown; files: Record<string, string> }) =>
+  sha256(JSON.stringify({ instrument: parts.instrument, version: parts.version, config: parts.config, files: parts.files }));
+
 /** `path`, a `/`-separated path, with its `.` and `..` segments resolved. */
 function normalize(path: string): string {
   const segments: string[] = [];
@@ -123,7 +130,7 @@ export async function checkMeasurements(root: string, task: string, problems: Pr
         name,
         declaration: declaration as MeasurementDeclaration,
         config: fields,
-        contentHash: sha256(JSON.stringify({ instrument, version: instruments[instrument].version, config, files })),
+        contentHash: measurementHash({ instrument, version: instruments[instrument].version, config, files }),
       });
     }
   }

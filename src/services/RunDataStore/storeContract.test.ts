@@ -3,12 +3,14 @@
 // schemas and roles in. The relational Postgres store connects as a role that may only select,
 // insert and update, as the shared database's writer may.
 import { $, SQL } from "bun";
+import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import { TMP_DIR } from "../../testing/cli.ts";
 import { FakeRunDataStore } from "./FakeRunDataStore.ts";
 import { relationalPostgresStore, relationalSqliteStore } from "./relational/relationalStore.ts";
 import { richExecutions, richRuns } from "./relational/samples.ts";
-import { type ContainerRunRecord, type PostrunPurge, type RunDataStore, setupPostgres, storeFileIn } from "./RunDataStore.ts";
+import { containerRunId } from "../../execution/containerRunId.ts";
+import { type ContainerRunRecord, type PostrunPurge, type RunDataStore, type RunScores, type Scoring, setupPostgres, storeFileIn } from "./RunDataStore.ts";
 
 const POSTGRES_URL = Bun.env.THUNDERJAR_POSTGRES_URL;
 
@@ -74,6 +76,29 @@ const PURGE: PostrunPurge = { purgedAt: "2026-11-19T09:00:00.000Z", from: "image
 const EXECUTION_ID = richExecutions[0]!.executionId;
 const runs = Object.values(richRuns) as ContainerRunRecord[];
 const key = (run: ContainerRunRecord) => [run.permutation, run.iteration];
+
+/** Scores of `run`'s pass `pass`, under `metricsHash`, of one metric whose value is `value`. */
+const scoresFor = (run: ContainerRunRecord, pass: number, metricsHash: string, value: number, scoredAt = "2026-12-01T00:00:00.000Z"): RunScores => ({
+  containerRunId: containerRunId(run),
+  pass,
+  metricsHash,
+  scoredAt,
+  values: [
+    { measurement: "tests", metric: "passes", metricHash: `${metricsHash}-passes`, outcome: "scored", value },
+    { measurement: "tests", metric: "slow", metricHash: `${metricsHash}-slow`, outcome: "notApplicable", message: "no timings" },
+  ],
+});
+
+/** A scoring of the is-prime task's runs. */
+const scoring = (runs: RunScores[]): Scoring => ({
+  task: "is-prime",
+  description: "Write isPrime.",
+  measurements: [{ task: "is-prime", measurement: "tests", measurementHash: "m".repeat(64), instrument: "shell", config: { command: "bun test" } }],
+  metrics: [
+    { task: "is-prime", measurement: "tests", metric: "passes", metricHash: "x", measurementHash: "m".repeat(64), stat: "rate", better: "higher", scoreSource: "<default score>" },
+  ],
+  runs,
+});
 
 for (const [name, kind, create] of stores) {
   describe(`${name}`, () => {
@@ -156,6 +181,56 @@ for (const [name, kind, create] of stores) {
       expect((await store.containerRunsOf(EXECUTION_ID)).map((run) => run.postrunPurge)).toEqual([later, { ...PURGE, from: "both" }]);
     });
 
+    test("gives back the scores of each run's current pass, under its metrics hash; an unscored run is left out", async () => {
+      const store = await create();
+      const [a, b] = [richRuns.plain, { ...richRuns.plain, iteration: 2 }];
+      await store.recordContainerRun(a);
+      await store.recordContainerRun(b);
+      await store.recordScores(scoring([scoresFor(a, 1, "h1", 1)]));
+
+      expect(await store.scoresOf(EXECUTION_ID)).toEqual([scoresFor(a, 1, "h1", 1)]);
+      expect(await store.scoresOf("01KZZZZZZZZZZZZZZZZZZZZZZZ")).toEqual([]);
+    });
+
+    test("a rescore under another metrics hash is what it gives back after; under the same hash, it replaces the values", async () => {
+      const store = await create();
+      await store.recordContainerRun(richRuns.plain);
+      await store.recordScores(scoring([scoresFor(richRuns.plain, 1, "h1", 1)]));
+      await store.recordScores(scoring([scoresFor(richRuns.plain, 1, "h2", 0.5, "2026-12-02T00:00:00.000Z")]));
+
+      expect(await store.scoresOf(EXECUTION_ID)).toEqual([scoresFor(richRuns.plain, 1, "h2", 0.5, "2026-12-02T00:00:00.000Z")]);
+
+      await store.recordScores(scoring([scoresFor(richRuns.plain, 1, "h1", 0, "2026-12-03T00:00:00.000Z")]));
+      expect(await store.scoresOf(EXECUTION_ID)).toEqual([scoresFor(richRuns.plain, 1, "h1", 0, "2026-12-03T00:00:00.000Z")]);
+    });
+
+    test("a run recorded again keeps its scores, unless it has a new pass: then scores of an older pass don't count", async () => {
+      const store = await create();
+      await store.recordContainerRun(richRuns.plain);
+      await store.recordScores(scoring([scoresFor(richRuns.plain, 1, "h1", 1)]));
+      await store.recordContainerRun(richRuns.plain);
+      await store.markPostrunsPurged(EXECUTION_ID, PURGE);
+
+      expect(await store.scoresOf(EXECUTION_ID)).toEqual([scoresFor(richRuns.plain, 1, "h1", 1)]);
+
+      const remeasured = { ...richRuns.plain, earlierResults: [richRuns.plain.result] };
+      await store.recordContainerRun(remeasured);
+      expect(await store.scoresOf(EXECUTION_ID)).toEqual([]);
+
+      await store.recordScores(scoring([scoresFor(remeasured, 1, "h3", 1)]));
+      expect(await store.scoresOf(EXECUTION_ID)).toEqual([]);
+
+      await store.recordScores(scoring([scoresFor(remeasured, 2, "h1", 0)]));
+      expect(await store.scoresOf(EXECUTION_ID)).toEqual([scoresFor(remeasured, 2, "h1", 0)]);
+    });
+
+    test("scores of a run not recorded are ignored", async () => {
+      const store = await create();
+      await store.recordScores(scoring([scoresFor(richRuns.plain, 1, "h1", 1)]));
+
+      expect(await store.scoresOf(EXECUTION_ID)).toEqual([]);
+    });
+
     test("saves an execution's summary, and checks it can be used", async () => {
       const store = await create();
       await store.recordSummary(EXECUTION_ID, { summary: { permutations: [] } as never, totals: { runs: 0, clean: 0, withTokens: 0, withCost: 0 } });
@@ -172,8 +247,46 @@ for (const [name, kind, create] of stores) {
         expect(await store.containerRunsOf(EXECUTION_ID)).toEqual([]);
         expect(await store.executionsPage({ offset: 0, limit: 5 })).toEqual({ items: [], total: 0 });
         expect(await store.markPostrunsPurged(EXECUTION_ID, PURGE)).toEqual([]);
+        expect(await store.scoresOf(EXECUTION_ID)).toEqual([]);
+        await store.recordScores(scoring([]));
         await store.check();
         expect(await Bun.file(file).exists()).toBe(false);
+      });
+
+      test("records the task's description and the definitions runs were scored by", async () => {
+        const file = sqliteFile();
+        const store = relationalSqliteStore(file);
+        await store.recordExecution(richExecutions[0]!);
+        await store.recordContainerRun(richRuns.plain);
+        await store.recordScores(scoring([scoresFor(richRuns.plain, 1, "h1", 1)]));
+        await store.recordScores({ ...scoring([]), description: "Write isPrime, fast." });
+
+        const db = new Database(file, { readonly: true });
+        expect(db.query("SELECT task, description FROM tasks").all()).toEqual([{ task: "is-prime", description: "Write isPrime, fast." }]);
+        expect(db.query("SELECT task, measurement, measurement_hash, instrument, config FROM measurement_definitions").all()).toEqual([
+          { task: "is-prime", measurement: "tests", measurement_hash: "m".repeat(64), instrument: "shell", config: '{"command":"bun test"}' },
+        ]);
+        expect(db.query("SELECT metric, metric_hash, stat, better, score_source FROM metric_definitions").all()).toEqual([
+          { metric: "passes", metric_hash: "x", stat: "rate", better: "higher", score_source: "<default score>" },
+        ]);
+        db.close();
+      });
+
+      test("a bare definition is added, but never replaces a full one", async () => {
+        const file = sqliteFile();
+        const store = relationalSqliteStore(file);
+        await store.recordExecution(richExecutions[0]!);
+        const full = scoring([]).measurements[0]!;
+        const { config: _config, ...bare } = full;
+        await store.recordScores({ ...scoring([]), measurements: [full] });
+        await store.recordScores({ ...scoring([]), measurements: [bare, { ...bare, measurementHash: "old" }] });
+
+        const db = new Database(file, { readonly: true });
+        expect(db.query("SELECT measurement_hash, config FROM measurement_definitions ORDER BY measurement_hash").all()).toEqual([
+          { measurement_hash: "m".repeat(64), config: '{"command":"bun test"}' },
+          { measurement_hash: "old", config: null },
+        ]);
+        db.close();
       });
     }
   });

@@ -78,6 +78,7 @@ runDataStore: postgresStore({ urlEnv: "THUNDERJAR_DB_URL", schema: "evals", admi
   - That URL needs only SELECT, INSERT and UPDATE on the tables.
 - The tables are in `schema`, by default `thunderjar`, with `thunderjar_migrations`, which records the schema's version. The database can hold other schemas and tables.
   - Run data is in the relational tables, one per kind of thing, e.g. `thunderjar_executions_v2`, `thunderjar_container_runs_v2`, `thunderjar_turns` and `thunderjar_measures`, and summaries in `thunderjar_execution_summaries`.
+  - Scores are in `thunderjar_metric_values`, under the hashes of the metrics in `thunderjar_metric_definitions` and the measurements in `thunderjar_measurement_definitions`. `run` writes its own runs' scores; `thunderjar rescore <task>` writes every run's.
   - `thunderjar_executions` and `thunderjar_container_runs`, one JSON record per row, are read-only since migration 4, which copied their records into the relational tables. An older thunderjar can still read them, but can't write.
 - `thunderjar db migrate` creates the schema and the tables, or brings them up to date, with the URL in `adminUrlEnv`, by default `THUNDERJAR_DB_URL_ADMIN`. Running it again is harmless. `db setup` is another name for it.
   - Other commands never create or change them. If they're missing or out of date, they and `doctor` stop, saying to run `db migrate`.
