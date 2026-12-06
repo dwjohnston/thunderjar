@@ -1,6 +1,6 @@
 // The statistics a metric can have. Apart from instruments.ts so the viewer's app can import it
 // without every instrument.
-import type { Stat } from "../api/declarations.ts";
+import type { Stat } from "../export/declarations.ts";
 import type { ScoreKind } from "./instrument.ts";
 
 /** Every statistic a metric can have, by the kind of score it combines: StatFor, at runtime. */

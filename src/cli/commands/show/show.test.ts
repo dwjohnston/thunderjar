@@ -7,7 +7,7 @@ import { $ } from "bun";
 import { Database } from "bun:sqlite";
 import { copyScenarioProject, TMP_DIR, thunderjar } from "../../../testing/cli.ts";
 import { scenario } from "../../../testing/scenario.ts";
-import { type ContainerRunRecord, type PostrunPurge, sqliteStore, storeFileIn } from "../../../store/runDataStore.ts";
+import { type ContainerRunRecord, type PostrunPurge, sqliteStore, storeFileIn } from "../../../services/RunDataStore/RunDataStore.ts";
 
 const PURGE: PostrunPurge = { purgedAt: "2026-11-19T09:00:00.000Z", from: "imageStore", reason: "held leaked keys" };
 

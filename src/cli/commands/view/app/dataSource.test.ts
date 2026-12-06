@@ -3,7 +3,7 @@ import type { ContainerRunRecord, ExecutionRecord } from "../../../../services/R
 import { containerRunRows, executionRow } from "../../../../services/RunDataStore/relational/rows.ts";
 import { richExecutions, richRuns } from "../../../../services/RunDataStore/relational/samples.ts";
 import * as T from "../../../../services/RunDataStore/relational/tables.ts";
-import { containerRunId } from "../../../../execution/containerRunId.ts";
+import { containerRunId } from "../../../../domain/containerRunId.ts";
 import { apiDataSource, cachedDataSource, SUPABASE_PAGE, supabaseDataSource, type ViewDataSource } from "./dataSource.ts";
 
 const realFetch = globalThis.fetch;

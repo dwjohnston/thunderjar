@@ -14,7 +14,7 @@
  */
 
 import { type Command, InvalidArgumentError, Option } from "commander";
-import { OVERRIDABLE, OVERRIDES, type Overrides } from "../config/overrides.ts";
+import { OVERRIDABLE, OVERRIDES, type Overrides } from "../domain/config/overrides.ts";
 
 /** A comma-separated list of names, e.g. `snerk,glurk`. */
 const names = (value: string): string[] => {

@@ -4,7 +4,7 @@
 //   FakeDocker in their place. The types each method takes and returns live here, and src/docker/
 //   re-exports them under their old names.
 // - `DockerService`, the new path: what `runNext` uses. There
-//   are two, built in src/cli/index.ts: `hostDocker` and `runtimeDocker` (see src/cli/HUMANS.md).
+//   are two, built in src/main.ts: `hostDocker` and `runtimeDocker` (see src/cli/HUMANS.md).
 
 import {
   buildImage,
@@ -20,8 +20,8 @@ import {
   removeContainer,
   removeContainersNamed,
   runContainer,
-} from "../../docker/docker.ts";
-import { openShellSession } from "../../docker/shellSession.ts";
+} from "./dockerCli.ts";
+import { openShellSession } from "./shellSession.ts";
 
 
 /** A `docker run` process started by `Docker.spawnRun`. */
@@ -141,7 +141,7 @@ export type ContainerRuns = Pick<Docker, "spawnRun" | "killContainer" | "removeC
 
 /**
  * Docker on the new path: what `runNext` asks of one daemon. There are two, built in
- * src/cli/index.ts: `hostDocker` and `runtimeDocker` (see src/cli/HUMANS.md). `checkLogin` and
+ * src/main.ts: `hostDocker` and `runtimeDocker` (see src/cli/HUMANS.md). `checkLogin` and
  * `inRegistry` are asked of the host's; everything else of the runtime's.
  */
 export interface DockerService

@@ -1,8 +1,8 @@
 import { Option } from "commander";
-import { ConfigError, FOLDER, findThunderjarRoot } from "../config/loader.ts";
-import { loadProjectConfig } from "../config/projectConfig.ts";
-import { print } from "./output.ts";
-import { postgresStore, type RunDataStore, sqliteStore, storeFileIn } from "../store/runDataStore.ts";
+import { ConfigError, FOLDER, findThunderjarRoot } from "../domain/config/loader.ts";
+import { loadProjectConfig } from "../domain/config/projectConfig.ts";
+import { print } from "../services/Displayer/output.ts";
+import { postgresStore, type RunDataStore, sqliteStore, storeFileIn } from "../services/RunDataStore/RunDataStore.ts";
 
 /** `--data-dir <dir>`: the folder holding the run data store, `runs.sqlite`, instead of the config's `runDataStore`. */
 export function dataDirOption(): Option {

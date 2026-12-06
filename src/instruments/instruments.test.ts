@@ -2,7 +2,7 @@
 // host, standing in for a measurement container.
 import { afterAll, describe, expect, test } from "bun:test";
 import { $, Glob } from "bun";
-import type { MeasurementContext, Reply, SkillsInvoked, ToolCall, ToolCalls } from "../api/declarations.ts";
+import type { MeasurementContext, Reply, SkillsInvoked, ToolCall, ToolCalls } from "../export/declarations.ts";
 import { TMP_DIR } from "../testing/cli.ts";
 import { bunTestFile, fileCreated, fileRead, grep, instruments, isInstrumentName, jsAst, replyMatches, shell, skillInvoked, STDOUT_LIMIT, toolCalled } from "./instruments.ts";
 

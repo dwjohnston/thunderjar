@@ -1,9 +1,9 @@
 import { Command } from "commander";
-import { FOLDER, findThunderjarRoot, type Problem } from "../../../config/loader.ts";
-import { painter } from "../../colour.ts";
+import { FOLDER, findThunderjarRoot, type Problem } from "../../../domain/config/loader.ts";
+import { painter } from "../../../services/Displayer/colour.ts";
 import { reportingConfigErrors } from "../../configErrors.ts";
 import { GENERATED_PATH, writeParameterNames } from "./parameterNames.ts";
-import { print, printWarning } from "../../output.ts";
+import { print, printWarning } from "../../../services/Displayer/output.ts";
 
 /** `path`, an absolute path under `dir` or a folder above it, relative to `dir`. */
 function relativeTo(dir: string, path: string): string {

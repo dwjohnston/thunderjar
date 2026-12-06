@@ -1,15 +1,15 @@
 import { Command } from "commander";
-import { findThunderjarRoot } from "../../../config/loader.ts";
-import { loadProjectConfig } from "../../../config/projectConfig.ts";
-import { DockerBuildError, DockerPullError, DockerPushError, DockerUnavailableError } from "../../../docker/docker.ts";
-import { checkImageStore, ImageStoreLoginError } from "../../../execution/imageStore.ts";
-import { probeRuntime } from "../../../execution/runtimeProbe.ts";
-import { RunDataStoreError } from "../../../store/runDataStore.ts";
+import { findThunderjarRoot } from "../../../domain/config/loader.ts";
+import { loadProjectConfig } from "../../../domain/config/projectConfig.ts";
+import { DockerBuildError, DockerPullError, DockerPushError, DockerUnavailableError } from "../../../services/Docker/dockerCli.ts";
+import { checkImageStore, ImageStoreLoginError } from "../../../domain/imageStore.ts";
+import { probeRuntime } from "../../../features/doctor/runtimeProbe.ts";
+import { RunDataStoreError } from "../../../services/RunDataStore/RunDataStore.ts";
 import { reportingConfigErrors } from "../../configErrors.ts";
 import { openStore } from "../../dataDir.ts";
 import { jsonOption } from "../../json.ts";
-import { print, printError, printJson } from "../../output.ts";
-import { type WaitingLine, waitingLine } from "../../waitingLine.ts";
+import { print, printError, printJson } from "../../../services/Displayer/output.ts";
+import { type WaitingLine, waitingLine } from "../../../services/Displayer/waitingLine.ts";
 
 const STEP_LABEL = { build: "Building", push: "Pushing", pull: "Pulling through the runtime" } as const;
 

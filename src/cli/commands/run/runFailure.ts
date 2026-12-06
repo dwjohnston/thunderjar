@@ -10,11 +10,11 @@
  */
 
 // What `run` says on stderr when it stops on an error it knows.
-import { DockerBuildError, DockerContainerError, DockerPullError, DockerPushError, DockerUnavailableError } from "../../../docker/docker.ts";
-import { ImageStoreLoginError } from "../../../execution/imageStore.ts";
-import { RuntimeHookError } from "../../../execution/runtimeHooks.ts";
-import { RunDataStoreError } from "../../../store/runDataStore.ts";
-import { pushFailure } from "../../format.ts";
+import { DockerBuildError, DockerContainerError, DockerPullError, DockerPushError, DockerUnavailableError } from "../../../services/Docker/dockerCli.ts";
+import { ImageStoreLoginError } from "../../../domain/imageStore.ts";
+import { RuntimeHookError } from "../../../features/run/runtimeHooks/runtimeHooks.ts";
+import { RunDataStoreError } from "../../../services/RunDataStore/RunDataStore.ts";
+import { pushFailure } from "../../../utils/format.ts";
 import { displayPath } from "../../dataDir.ts";
 
 /** What to say when the run data store can't be used, and what that meant for the execution. */

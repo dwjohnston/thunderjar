@@ -14,8 +14,8 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import type { ExecutionRecord } from "../../../store/runDataStore.ts";
-import { painter, unstyled } from "../../colour.ts";
+import type { ExecutionRecord } from "../../../services/RunDataStore/RunDataStore.ts";
+import { painter, unstyled } from "../../../services/Displayer/colour.ts";
 import { renderExecutions } from "./executions.ts";
 
 const record = (executionId: string, testCase: string, status: ExecutionRecord["status"]): ExecutionRecord => ({

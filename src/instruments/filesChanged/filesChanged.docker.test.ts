@@ -3,7 +3,7 @@
 // Skipped by `bun test`; run with `bun run test:docker`.
 import { $ } from "bun";
 import { afterAll, describe, expect, test } from "bun:test";
-import type { MeasurementContext } from "../../api/declarations.ts";
+import type { MeasurementContext } from "../../export/declarations.ts";
 import { pullImage } from "../../testing/pullImage.ts";
 import { filesChanged } from "./filesChanged.ts";
 

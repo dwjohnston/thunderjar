@@ -11,7 +11,7 @@
 // `capture install` and `capture uninstall`: the hook config each harness reads, written into the
 // repository or, with --user, the user's home. Claude Code's is merged into a JSON file that
 // holds other settings too; Copilot CLI's and OpenCode's are files of their own.
-import type { HarnessId } from "../../../capture/adapters.ts";
+import type { HarnessId } from "../../../features/capture/adapters.ts";
 import { opencodePlugin } from "./opencodePlugin.ts";
 
 export type Scope = "project" | "user";

@@ -19,8 +19,8 @@
 // container is named under a throwaway `--image-prefix`, and removed afterwards.
 import { $ } from "bun";
 import { afterAll, describe, expect, test } from "bun:test";
-import { abbreviateHash } from "../../../config/permutations.ts";
-import { sqliteStore } from "../../../store/runDataStore.ts";
+import { abbreviateHash } from "../../../domain/config/permutations.ts";
+import { sqliteStore } from "../../../services/RunDataStore/RunDataStore.ts";
 import { copyScenarioProject, type ProjectCopy, thunderjar } from "../../../testing/cli.ts";
 
 const PREFIX = `tj-test-${crypto.randomUUID().slice(0, 8)}`;

@@ -3,11 +3,11 @@
 // `#/executions/<ID>`, so the server only ever serves one page. Lists are paged, and hovering a
 // link loads what it leads to, so the click usually finds it loaded.
 import { Fragment, useEffect, useState } from "react";
-import type { ContainerRunRecord, ExecutionRecord, RecordedMeasure } from "../../../../store/runDataStore.ts";
-import { agentEnd, dollars, duration, knownCost, minute, plural, type RunTotals, runTotals, showStat, thousands, totalTokens } from "../../../format.ts";
-import { abbreviateHash, type Axis } from "../../../../config/permutations.ts";
-import type { AggregatedMetric } from "../../../../execution/aggregate.ts";
-import type { ExecutionSummary, PermutationSummary, Spread } from "../../../../execution/executionSummary.ts";
+import type { ContainerRunRecord, ExecutionRecord, RecordedMeasure } from "../../../../services/RunDataStore/RunDataStore.ts";
+import { agentEnd, dollars, duration, knownCost, minute, plural, type RunTotals, runTotals, showStat, thousands, totalTokens } from "../../../../utils/format.ts";
+import { abbreviateHash, type Axis } from "../../../../domain/config/permutations.ts";
+import type { AggregatedMetric } from "../../../../domain/aggregate.ts";
+import type { ExecutionSummary, PermutationSummary, Spread } from "../../../../domain/executionSummary.ts";
 import type { ExecutionPage, ExecutionsQuery, ExecutionSummary as ExecutionListItem } from "../view.ts";
 import { useDataSource, usePrefetch, type ViewDataSource } from "./dataSource.ts";
 import { parseTasksQuery, tasksHash, type TasksState } from "./tasks.ts";

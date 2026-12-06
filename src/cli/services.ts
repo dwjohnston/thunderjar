@@ -1,5 +1,5 @@
-// The services a command is given, built once, in src/cli/index.ts.
-import type { Manifest, RunSettings } from "../runNext/types.ts";
+// The services a command is given, built once, in src/main.ts.
+import type { Manifest, RunSettings } from "../features/run/types.ts";
 import type { ApplicationStateService } from "../services/ApplicationState/ApplicationState.ts";
 import type { Clock } from "../services/Clock/Clock.ts";
 import type { Displayer } from "../services/Displayer/Displayer.ts";

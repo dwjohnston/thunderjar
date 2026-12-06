@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { declareMeasurement } from "../api/declarations.ts";
+import { declareMeasurement } from "../export/declarations.ts";
 import { TMP_DIR } from "../testing/cli.ts";
 import { measure } from "./measure.ts";
 

@@ -3,13 +3,13 @@
 // Metrics are the store's: the values runs were scored with, under the metrics hash of the group
 // shown, the newest by default. A run outside that group is outdated: its metrics are blank.
 import { Command } from "commander";
-import { findThunderjarRoot } from "../../../config/loader.ts";
-import { hasOverrides, showOverrides } from "../../../config/overrides.ts";
-import { AXES, abbreviateHash } from "../../../config/permutations.ts";
-import type { ModelTokenCosts, Reply, Stat, TokenCosts } from "../../../api/declarations.ts";
+import { findThunderjarRoot } from "../../../domain/config/loader.ts";
+import { hasOverrides, showOverrides } from "../../../domain/config/overrides.ts";
+import { AXES, abbreviateHash } from "../../../domain/config/permutations.ts";
+import type { ModelTokenCosts, Reply, Stat, TokenCosts } from "../../../export/declarations.ts";
 import { STATS } from "../../../instruments/instruments.ts";
-import { containerRunId } from "../../../execution/containerRunId.ts";
-import { type ExecutionSummary, type PermutationSummary, type RunStanding, runName, runStanding, type StoredScores, summariseExecution } from "../../../execution/executionSummary.ts";
+import { containerRunId } from "../../../domain/containerRunId.ts";
+import { type ExecutionSummary, type PermutationSummary, type RunStanding, runName, runStanding, type StoredScores, summariseExecution } from "../../../domain/executionSummary.ts";
 import {
   type ContainerRunRecord,
   type ExecutionRecord,
@@ -20,12 +20,12 @@ import {
   type RunDataStore,
   RunDataStoreError,
   type RunScores,
-} from "../../../store/runDataStore.ts";
-import { type Paint, padEnd, painter, plain, visibleLength } from "../../colour.ts";
+} from "../../../services/RunDataStore/RunDataStore.ts";
+import { type Paint, padEnd, painter, plain, visibleLength } from "../../../services/Displayer/colour.ts";
 import { reportingConfigErrors } from "../../configErrors.ts";
 import { dataDirOption, displayPath, openStore } from "../../dataDir.ts";
-import { agentEnd, dollars, duration, endedCleanly, minute, paintStatus, plural, secretFiles, showResolved, showStat, showValue, thousands } from "../../format.ts";
-import { print, printError, printJson } from "../../output.ts";
+import { agentEnd, dollars, duration, endedCleanly, minute, paintStatus, plural, secretFiles, showResolved, showStat, showValue, thousands } from "../../../utils/format.ts";
+import { print, printError, printJson } from "../../../services/Displayer/output.ts";
 
 const GAP = "   ";
 

@@ -14,9 +14,9 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ExecutionSummary } from "../view.ts";
 import { useArgs } from "storybook/preview-api";
 import { CleanRuns, Execution, RunName, Status, type Tab, Tabs, Tasks } from "./App.tsx";
-import type { ContainerRunRecord, ExecutionRecord, RunScores, TaskComparison } from "../../../../store/runDataStore.ts";
-import { containerRunId } from "../../../../execution/containerRunId.ts";
-import { summariseExecution } from "../../../../execution/executionSummary.ts";
+import type { ContainerRunRecord, ExecutionRecord, RunScores, TaskComparison } from "../../../../services/RunDataStore/RunDataStore.ts";
+import { containerRunId } from "../../../../domain/containerRunId.ts";
+import { summariseExecution } from "../../../../domain/executionSummary.ts";
 import { DataSourceContext, type ViewDataSource } from "./dataSource.ts";
 import { countTasks } from "./tasks.ts";
 

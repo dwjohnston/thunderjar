@@ -10,12 +10,12 @@
 
 import { $ } from "bun";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { HARNESSES } from "../../../capture/adapters.ts";
+import { HARNESSES } from "../../../features/capture/adapters.ts";
 import { REPO_ROOT } from "../../../testing/scenario.ts";
 import { configPath } from "./install.ts";
 import { OPENCODE_VERSION } from "./opencodePlugin.ts";
 
-const CLI = `${REPO_ROOT}/src/cli/index.ts`;
+const CLI = `${REPO_ROOT}/src/main.ts`;
 
 let dir: string;
 let repo: string;

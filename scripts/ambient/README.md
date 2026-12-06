@@ -31,7 +31,7 @@ The rules are data, in [rules.ts](rules.ts). Comments are ignored.
 - `src/**/*.ts` and `*.tsx`.
 - Not checked:
   - `src/gauntlet/`: not Thunderjar code.
-  - The exempt: `src/services/`, `src/log/`, and `src/cli/index.ts` (the composition root).
+  - The exempt: `src/services/`, `src/log/`, and `src/main.ts` (the composition root).
   - Test code: `*.test.*`, `*.stories.tsx`, `*.humans.*`, `*.comprehensive.*`, `src/testing/`, `fixtures/` and `test/` folders, `*TestSupport.ts`.
 
 ## The allowlist only shrinks

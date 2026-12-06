@@ -16,12 +16,12 @@
 // read-only since migration 4, which copied Postgres's records into the relational tables. A SQLite
 // file from before it is deleted.
 import type { SQL } from "bun";
-import type { Reply, Resolved, TokenCosts } from "../../api/declarations.ts";
-import type { Overrides } from "../../config/overrides.ts";
-import type { Axis } from "../../config/permutations.ts";
-import type { ExecutionSummary } from "../../execution/executionSummary.ts";
+import type { Reply, Resolved, TokenCosts } from "../../export/declarations.ts";
+import type { Overrides } from "../../domain/config/overrides.ts";
+import type { Axis } from "../../domain/config/permutations.ts";
+import type { ExecutionSummary } from "../../domain/executionSummary.ts";
 import { moduleLogger } from "../../log/logger.ts";
-import { runTotals, type RunTotals } from "../../cli/format.ts";
+import { runTotals, type RunTotals } from "../../utils/format.ts";
 import { LATEST_VERSION, MIGRATIONS_TABLE, migratePostgres } from "./migrations.ts";
 
 export { metricsGroups, shownGroup, sortedGroups, sortedMetrics } from "./comparison.ts";

@@ -14,15 +14,15 @@
 // off for a harness, `list` shows the captures, `show` prints one, `push` shares them, and `import` copies branches into
 // refs. `prompt` and `stop` are what the hooks run, left out of --help.
 import { Command, Option } from "commander";
-import { HARNESSES, type HarnessId } from "../../../capture/adapters.ts";
-import { importBranches } from "../../../capture/branch.ts";
-import { git, repoRoot } from "../../../capture/git.ts";
-import { formatTable, listCaptures } from "../../../capture/list.ts";
-import { localStores, pushArgs, sessionPushArgs } from "../../../capture/push.ts";
-import { startedIn } from "../../../capture/store.ts";
-import { formatCapture, showCapture } from "../../../capture/show.ts";
+import { HARNESSES, type HarnessId } from "../../../features/capture/adapters.ts";
+import { importBranches } from "../../../features/capture/branch.ts";
+import { git, repoRoot } from "../../../features/capture/git.ts";
+import { formatTable, listCaptures } from "../../../features/capture/list.ts";
+import { localStores, pushArgs, sessionPushArgs } from "../../../features/capture/push.ts";
+import { startedIn } from "../../../features/capture/store.ts";
+import { formatCapture, showCapture } from "../../../features/capture/show.ts";
 import { jsonOption } from "../../json.ts";
-import { print, printError, printJson, printWarning } from "../../output.ts";
+import { print, printError, printJson, printWarning } from "../../../services/Displayer/output.ts";
 import { HOOKS, runHookCommand } from "./hook.ts";
 import { configPath, DEFAULT_COMMAND, install, type Scope, uninstall } from "./install.ts";
 

@@ -1,7 +1,7 @@
 // The built-in measuring instruments. Each one's logic runs on the host, against a
 // MeasurementContext, which does the work inside the measurement container; so each is
 // unit-testable against a fake context over a folder.
-import type { InstrumentName, InstrumentTypes } from "../api/declarations.ts";
+import type { InstrumentName, InstrumentTypes } from "../export/declarations.ts";
 import { bunTestFile } from "./bunTestFile/bunTestFile.ts";
 import { commits } from "./commits/commits.ts";
 import { fileCreated } from "./fileCreated/fileCreated.ts";

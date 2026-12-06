@@ -16,14 +16,14 @@
 // the image store, and marks each postrun image purged on its container run's record. It says
 // what it would purge and asks first. `purge` is a group: `capture` (capture.ts) is its other command.
 import { Command, Option } from "commander";
-import { findThunderjarRoot } from "../../../config/loader.ts";
-import { loadProjectConfig, registryHost } from "../../../config/projectConfig.ts";
-import { loadTestCase } from "../../../config/testCase.ts";
-import { DockerUnavailableError } from "../../../docker/docker.ts";
-import { removeLocalImage } from "../../../docker/localImages.ts";
-import { registryClient, RegistryError } from "../../../docker/registry.ts";
-import { hashPermutations } from "../../../execution/hashPermutations.ts";
-import { checkImageStore, ImageStoreLoginError } from "../../../execution/imageStore.ts";
+import { findThunderjarRoot } from "../../../domain/config/loader.ts";
+import { loadProjectConfig, registryHost } from "../../../domain/config/projectConfig.ts";
+import { loadTestCase } from "../../../domain/config/testCase.ts";
+import { DockerUnavailableError } from "../../../services/Docker/dockerCli.ts";
+import { removeLocalImage } from "../../../services/Docker/localImages.ts";
+import { registryClient, RegistryError } from "../../../services/Docker/registry.ts";
+import { hashPermutations } from "../../../domain/hashPermutations.ts";
+import { checkImageStore, ImageStoreLoginError } from "../../../domain/imageStore.ts";
 import {
   type Deleters,
   everyPrerun,
@@ -48,16 +48,16 @@ import {
   selectionProblem,
   storeDeleter,
   UnknownExecutionError,
-} from "../../../execution/purge.ts";
-import { type ExecutionRecord, RunDataStoreError } from "../../../store/runDataStore.ts";
-import { type Paint, padEnd, painter, visibleLength } from "../../colour.ts";
+} from "../../../features/purge/purge.ts";
+import { type ExecutionRecord, RunDataStoreError } from "../../../services/RunDataStore/RunDataStore.ts";
+import { type Paint, padEnd, painter, visibleLength } from "../../../services/Displayer/colour.ts";
 import { reportingConfigErrors } from "../../configErrors.ts";
 import { confirm } from "../../confirm.ts";
 import { dataDirOption, displayPath, openStore, resolvePath } from "../../dataDir.ts";
-import { minute, plural } from "../../format.ts";
+import { minute, plural } from "../../../utils/format.ts";
 import { imagePrefixOption } from "../../imagePrefix.ts";
 import { jsonOption } from "../../json.ts";
-import { print, printError, printJson, printWarning } from "../../output.ts";
+import { print, printError, printJson, printWarning } from "../../../services/Displayer/output.ts";
 import { olderThanOption } from "./age.ts";
 import { createPurgeCaptureCommand } from "./capture.ts";
 

@@ -17,8 +17,8 @@ import {
   shownGroup,
   sortedMetrics,
 } from "./RunDataStore.ts";
-import { containerRunId } from "../../execution/containerRunId.ts";
-import { measuredPass } from "../../execution/scoreRuns.ts";
+import { containerRunId } from "../../domain/containerRunId.ts";
+import { measuredPass } from "../../domain/scoreRuns.ts";
 
 export type FakeRunDataStoreSeed = {
   executions?: ExecutionRecord[];

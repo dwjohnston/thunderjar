@@ -17,9 +17,9 @@
 // as a local branch, `thunderjar/run/<test case>/<execution>/<run>`, of the agent's commits and a
 // commit of what it left uncommitted, or, with `--shell`, a shell in its postrun image.
 import { Command } from "commander";
-import { findThunderjarRoot } from "../../../config/loader.ts";
-import { loadProjectConfig } from "../../../config/projectConfig.ts";
-import { DockerContainerError, remoteRuntime } from "../../../docker/docker.ts";
+import { findThunderjarRoot } from "../../../domain/config/loader.ts";
+import { loadProjectConfig } from "../../../domain/config/projectConfig.ts";
+import { DockerContainerError, remoteRuntime } from "../../../services/Docker/dockerCli.ts";
 import {
   CheckoutError,
   checkoutBundle,
@@ -30,11 +30,11 @@ import {
   parseContainerRunId,
   runBranch,
   unavailableReason,
-} from "../../../execution/checkout.ts";
-import { remeasureRuntime } from "../../../execution/remeasure.ts";
+} from "../../../features/checkout/checkout.ts";
+import { remeasureRuntime } from "../../../domain/remeasure.ts";
 import { reportingConfigErrors } from "../../configErrors.ts";
 import { dataDirOption, openStore } from "../../dataDir.ts";
-import { print, printError } from "../../output.ts";
+import { print, printError } from "../../../services/Displayer/output.ts";
 
 type Options = { dataDir?: string; shell?: boolean };
 

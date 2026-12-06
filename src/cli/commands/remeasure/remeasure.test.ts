@@ -19,7 +19,7 @@
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import { $ } from "bun";
-import { type ContainerRunRecord, sqliteStore } from "../../../store/runDataStore.ts";
+import { type ContainerRunRecord, sqliteStore } from "../../../services/RunDataStore/RunDataStore.ts";
 import { copyScenarioProject, type ProjectCopy, thunderjar } from "../../../testing/cli.ts";
 import { type FakeDocker, fakeDocker } from "../../../testing/fakeDocker.ts";
 import { scenario } from "../../../testing/scenario.ts";

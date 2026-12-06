@@ -5,9 +5,9 @@ import { setImageStatus, setRunStatus, setUploadBacklog, updateRun, type Applica
 import { FakeApplicationState } from "../ApplicationState/FakeApplicationState";
 import { createDisplayerService } from "./Displayer";
 import { renderRun } from "./renderRun/renderRun.ts";
-import { plan } from "../../runNext/plan/plan";
-import { config } from "../../runNext/testing/fixtures";
-import type { Manifest } from "../../runNext/types";
+import { plan } from "../../features/run/plan/plan";
+import { config } from "../../features/run/testing/fixtures";
+import type { Manifest } from "../../features/run/types";
 
 /** A lower level: writes to the state, never prints. */
 async function sampleExecution(state: ApplicationStateService, clock: FakeClock): Promise<void> {

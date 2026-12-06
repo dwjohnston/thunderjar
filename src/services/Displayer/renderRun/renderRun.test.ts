@@ -10,9 +10,9 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { plan } from "../../../runNext/plan/plan.ts";
-import { config, permutation } from "../../../runNext/testing/fixtures.ts";
-import type { Manifest } from "../../../runNext/types.ts";
+import { plan } from "../../../features/run/plan/plan.ts";
+import { config, permutation } from "../../../features/run/testing/fixtures.ts";
+import type { Manifest } from "../../../features/run/types.ts";
 import { addTiming, emptyRunState, patchRun, type RunState, setImageStatus } from "../../../services/ApplicationState/ApplicationState.ts";
 import type { ContainerRunRecord } from "../../../services/RunDataStore/RunDataStore.ts";
 import { fitTo, renderRun } from "./renderRun.ts";

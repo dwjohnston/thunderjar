@@ -11,8 +11,8 @@
 // `thunderjar purge capture`: deletes captured sessions, in both stores, refs/thunderjar/capture/<session>/*
 // and the thunderjar/capture/<session> branches. Says what it would delete, and asks first.
 import { Command, Option } from "commander";
-import { repoRoot } from "../../../capture/git.ts";
-import { localCaptureRefs, VERDICTS, type Verdict } from "../../../capture/list.ts";
+import { repoRoot } from "../../../features/capture/git.ts";
+import { localCaptureRefs, VERDICTS, type Verdict } from "../../../features/capture/list.ts";
 import {
   type CaptureSelection,
   deleteLocal,
@@ -25,12 +25,12 @@ import {
   remoteCaptureRefs,
   selectionProblem,
   selectTargets,
-} from "../../../capture/purge.ts";
-import { type Paint, padEnd, painter, visibleLength } from "../../colour.ts";
+} from "../../../features/capture/purge.ts";
+import { type Paint, padEnd, painter, visibleLength } from "../../../services/Displayer/colour.ts";
 import { confirm } from "../../confirm.ts";
-import { plural } from "../../format.ts";
+import { plural } from "../../../utils/format.ts";
 import { jsonOption } from "../../json.ts";
-import { print, printError, printJson } from "../../output.ts";
+import { print, printError, printJson } from "../../../services/Displayer/output.ts";
 import { olderThanOption } from "./age.ts";
 
 type CaptureOptions = { from: PurgeFrom; remote: string; olderThan?: number; all?: boolean; verdict?: Verdict; yes?: boolean; dryRun?: boolean; json?: boolean };

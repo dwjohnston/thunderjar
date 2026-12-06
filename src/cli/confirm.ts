@@ -9,7 +9,7 @@
  */
 
 // Asking the user before doing something that can't be undone, e.g. `purge`.
-import { textOutput } from "./textOutput.ts";
+import { textOutput } from "../services/Displayer/textOutput.ts";
 
 export /** Asks `question` on the terminal, and whether the answer was yes. */
 async function confirm(question: string): Promise<boolean> {

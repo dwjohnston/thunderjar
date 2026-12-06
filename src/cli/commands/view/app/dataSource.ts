@@ -15,8 +15,8 @@ import {
 import * as T from "../../../../services/RunDataStore/relational/tables.ts";
 import { shownGroup, sortedGroups, sortedMetrics } from "../../../../services/RunDataStore/comparison.ts";
 import type { MetricDefinition, MetricValue, RunScores, TaskComparison } from "../../../../services/RunDataStore/RunDataStore.ts";
-import { summariseExecution } from "../../../../execution/executionSummary.ts";
-import type { RunTotals } from "../../../format.ts";
+import { summariseExecution } from "../../../../domain/executionSummary.ts";
+import type { RunTotals } from "../../../../utils/format.ts";
 import { countTasks } from "./tasks.ts";
 import type { ExecutionPage, ExecutionsQuery, ExecutionSummary, Page, TaskCount, TaskInfo } from "../view.ts";
 

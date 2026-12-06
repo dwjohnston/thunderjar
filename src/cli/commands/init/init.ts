@@ -1,8 +1,8 @@
 import { $ } from "bun";
 import { Command } from "commander";
 import { type Repository, scaffold } from "./scaffold.ts";
-import { painter } from "../../colour.ts";
-import { print } from "../../output.ts";
+import { painter } from "../../../services/Displayer/colour.ts";
+import { print } from "../../../services/Displayer/output.ts";
 
 const FOLDER = ".thunderjar";
 

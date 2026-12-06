@@ -9,7 +9,7 @@ import { TMP_DIR } from "../../testing/cli.ts";
 import { FakeRunDataStore } from "./FakeRunDataStore.ts";
 import { relationalPostgresStore, relationalSqliteStore } from "./relational/relationalStore.ts";
 import { richExecutions, richRuns } from "./relational/samples.ts";
-import { containerRunId } from "../../execution/containerRunId.ts";
+import { containerRunId } from "../../domain/containerRunId.ts";
 import { type ContainerRunRecord, type PostrunPurge, type RunDataStore, type RunScores, type Scoring, setupPostgres, storeFileIn } from "./RunDataStore.ts";
 
 const POSTGRES_URL = Bun.env.THUNDERJAR_POSTGRES_URL;

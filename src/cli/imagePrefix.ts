@@ -1,5 +1,5 @@
 import { InvalidArgumentError, Option } from "commander";
-import { DEFAULT_IMAGE_PREFIX, imagePrefixProblem } from "../execution/images.ts";
+import { DEFAULT_IMAGE_PREFIX, imagePrefixProblem } from "../domain/images.ts";
 
 /** `--image-prefix <name>`: what every image name starts with, instead of `thunderjar`. */
 export function imagePrefixOption(): Option {

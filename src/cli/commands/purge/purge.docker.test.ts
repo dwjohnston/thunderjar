@@ -20,7 +20,7 @@
 import { $ } from "bun";
 import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { sqliteStore } from "../../../store/runDataStore.ts";
+import { sqliteStore } from "../../../services/RunDataStore/RunDataStore.ts";
 import { copyScenarioProject, type ProjectCopy, TMP_DIR, thunderjar } from "../../../testing/cli.ts";
 import { pullImage } from "../../../testing/pullImage.ts";
 

@@ -21,7 +21,7 @@ try {
   process.exit(1);
 }
 
-const proc = Bun.spawn(["bun", `${REPO_ROOT}/src/cli/index.ts`, ...args], {
+const proc = Bun.spawn(["bun", `${REPO_ROOT}/src/main.ts`, ...args], {
   cwd: project,
   stdio: ["inherit", "inherit", "inherit"],
 });

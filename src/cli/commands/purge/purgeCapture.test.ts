@@ -12,12 +12,12 @@
 // stores, and a bare repository as its remote, `origin`.
 import { $ } from "bun";
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { git, snapshotTree, treeOf } from "../../../capture/git.ts";
-import type { StartRecord, TurnRecord } from "../../../capture/records.ts";
-import { type StoreKind, writeRecordIn } from "../../../capture/store.ts";
+import { git, snapshotTree, treeOf } from "../../../features/capture/git.ts";
+import type { StartRecord, TurnRecord } from "../../../features/capture/records.ts";
+import { type StoreKind, writeRecordIn } from "../../../features/capture/store.ts";
 import { REPO_ROOT } from "../../../testing/scenario.ts";
 
-const CLI = `${REPO_ROOT}/src/cli/index.ts`;
+const CLI = `${REPO_ROOT}/src/main.ts`;
 const DAY = 86_400_000;
 
 let dir: string;

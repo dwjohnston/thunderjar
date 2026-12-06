@@ -16,11 +16,11 @@
 // up to date, with the URL in its `adminUrlEnv`, so the URL every other command uses needs only to
 // select, insert and update. A sqliteStore creates its own tables, so there's nothing to migrate.
 import { Command } from "commander";
-import { ConfigError, findThunderjarRoot } from "../../../config/loader.ts";
-import { loadProjectConfig } from "../../../config/projectConfig.ts";
+import { ConfigError, findThunderjarRoot } from "../../../domain/config/loader.ts";
+import { loadProjectConfig } from "../../../domain/config/projectConfig.ts";
 import { type MigrateResult, migratePostgres } from "../../../services/RunDataStore/migrations.ts";
 import { reportingConfigErrors } from "../../configErrors.ts";
-import { print } from "../../output.ts";
+import { print } from "../../../services/Displayer/output.ts";
 
 function createDbMigrateCommand(): Command {
   return new Command("migrate")

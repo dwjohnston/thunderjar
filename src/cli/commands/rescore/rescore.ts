@@ -14,16 +14,16 @@
 // For a metric changed alone, e.g. mean to median. A run whose measures aren't of the task's
 // measurements as they are now needs `remeasure`, and is left as it was. Nothing rescores on its own.
 import { Command } from "commander";
-import { findThunderjarRoot } from "../../../config/loader.ts";
-import { loadMeasurements } from "../../../config/measurements.ts";
-import { loadTaskDescription } from "../../../config/taskDescription.ts";
-import { runName } from "../../../execution/executionSummary.ts";
-import { scoreRuns } from "../../../execution/scoreRuns.ts";
+import { findThunderjarRoot } from "../../../domain/config/loader.ts";
+import { loadMeasurements } from "../../../domain/config/measurements.ts";
+import { loadTaskDescription } from "../../../domain/config/taskDescription.ts";
+import { runName } from "../../../domain/executionSummary.ts";
+import { scoreRuns } from "../../../domain/scoreRuns.ts";
 import { reportingConfigErrors } from "../../configErrors.ts";
 import { dataDirOption, openStore } from "../../dataDir.ts";
-import { plural } from "../../format.ts";
+import { plural } from "../../../utils/format.ts";
 import { jsonOption } from "../../json.ts";
-import { print, printError, printJson } from "../../output.ts";
+import { print, printError, printJson } from "../../../services/Displayer/output.ts";
 
 type Options = { dataDir?: string; json?: boolean };
 

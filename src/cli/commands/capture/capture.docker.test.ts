@@ -27,8 +27,8 @@
 import { $ } from "bun";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import pkg from "../../../../package.json" with { type: "json" };
-import type { HarnessId } from "../../../capture/adapters.ts";
-import { REF_PREFIX } from "../../../capture/git.ts";
+import type { HarnessId } from "../../../features/capture/adapters.ts";
+import { REF_PREFIX } from "../../../features/capture/git.ts";
 import { exec, packThunderjar, removeContainer, requireSampleRepoImage, startContainer } from "./sampleRepoImage.ts";
 
 const ENABLED = !!Bun.env.THUNDERJAR_DOCKER_TESTS;

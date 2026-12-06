@@ -15,8 +15,8 @@
 
 // `thunderjar checkout`, through the CLI, on a copy of 0203's project, whose run data store it reads.
 import { afterEach, describe, expect, test } from "bun:test";
-import { abbreviateHash } from "../../../config/permutations.ts";
-import { type ContainerRunRecord, sqliteStore } from "../../../store/runDataStore.ts";
+import { abbreviateHash } from "../../../domain/config/permutations.ts";
+import { type ContainerRunRecord, sqliteStore } from "../../../services/RunDataStore/RunDataStore.ts";
 import { copyScenarioProject, type ProjectCopy, thunderjar } from "../../../testing/cli.ts";
 import { fakeDocker } from "../../../testing/fakeDocker.ts";
 

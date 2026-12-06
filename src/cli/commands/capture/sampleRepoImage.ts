@@ -17,7 +17,7 @@
 // Build it with `bun run di:build:sample-repo`.
 import { $, CryptoHasher, Glob } from "bun";
 import pkg from "../../../../package.json" with { type: "json" };
-import { abbreviateHash } from "../../../config/permutations.ts";
+import { abbreviateHash } from "../../../domain/config/permutations.ts";
 import { REPO_ROOT, scenarioFolder } from "../../../testing/scenario.ts";
 import { STARTER_FOLDERS } from "../init/starterHarnesses.ts";
 

@@ -11,13 +11,13 @@
 
 // What `run` shows: one frame of the run state, drawn by the displayer each second on a terminal,
 // and once at the end. Pure: the same state and time give the same frame.
-import { RUN_SCRIPT_PATH } from "../../../api/files.ts";
-import { showOverrides } from "../../../config/overrides.ts";
-import type { Manifest, PlannedPermutation, PlannedRun } from "../../../runNext/types.ts";
+import { RUN_SCRIPT_PATH } from "../../../export/files.ts";
+import { showOverrides } from "../../../domain/config/overrides.ts";
+import type { Manifest, PlannedPermutation, PlannedRun } from "../../../features/run/types.ts";
 import type { ImageBuildStatus, RunProgress, RunState } from "../../../services/ApplicationState/ApplicationState.ts";
-import { type Paint, padEnd, plain } from "../../../cli/colour.ts";
+import { type Paint, padEnd, plain } from "../colour.ts";
 import { displayPath } from "../../../cli/dataDir.ts";
-import { agentEnd, dollars, duration, envEntry, failureHint, knownCost, plural, secretFiles } from "../../../cli/format.ts";
+import { agentEnd, dollars, duration, envEntry, failureHint, knownCost, plural, secretFiles } from "../../../utils/format.ts";
 import { showMeasures } from "./showMeasures.ts";
 
 export type RenderOptions = {

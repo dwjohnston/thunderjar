@@ -11,7 +11,7 @@
 
 // A DockerService that runs nothing: it keeps the images it's told it has, and a list of what it
 // was asked to do, and each container run does what a test scripts for it.
-import { DockerPushError } from "../../docker/docker.ts";
+import { DockerPushError } from "./dockerCli.ts";
 import type { Clock } from "../Clock/Clock.ts";
 import type { ContainerStop, DockerService, ExecResult, RunContainerOptions, ShellSession } from "./Docker.ts";
 

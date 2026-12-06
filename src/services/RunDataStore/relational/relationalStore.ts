@@ -8,7 +8,7 @@
 // turn, model or measure it no longer has stays. Runs only ever gain them: measures by pass.
 import { SQL, type TransactionSQL } from "bun";
 import { Database } from "bun:sqlite";
-import { runTotals, type RunTotals } from "../../../cli/format.ts";
+import { runTotals, type RunTotals } from "../../../utils/format.ts";
 import { MIGRATIONS_TABLE, migrateSqlite } from "../migrations.ts";
 import {
   type ContainerRunRecord,

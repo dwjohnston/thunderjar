@@ -1,4 +1,4 @@
-import type { Commit } from "../../api/declarations.ts";
+import type { Commit } from "../../export/declarations.ts";
 import type { Instrument } from "../instrument.ts";
 import type { CommitsConfig, CommitsValue } from "./commits.humans.ts";
 

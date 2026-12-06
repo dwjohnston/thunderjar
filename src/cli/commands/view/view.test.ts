@@ -3,7 +3,7 @@
 // port; one starts it through the CLI, as a user would. Run it by hand with
 // `bun run fixture 0203 view`.
 import { afterEach, describe, expect, test } from "bun:test";
-import { sqliteStore, storeFileIn } from "../../../store/runDataStore.ts";
+import { sqliteStore, storeFileIn } from "../../../services/RunDataStore/RunDataStore.ts";
 import { scenario } from "../../../testing/scenario.ts";
 import { $ } from "bun";
 import { copyScenarioProject, TMP_DIR, thunderjar } from "../../../testing/cli.ts";

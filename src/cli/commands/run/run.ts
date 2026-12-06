@@ -11,21 +11,21 @@
 
 // `run`: the command line of src/runNext/.
 import { Command, InvalidArgumentError, Option } from "commander";
-import { FOLDER } from "../../../config/loader.ts";
-import type { Overrides } from "../../../config/overrides.ts";
-import { isConcurrency } from "../../../config/projectConfig.ts";
-import { runCommand } from "../../../runNext/runCommand/runCommand.ts";
-import type { Dependencies, RunOptions } from "../../../runNext/types.ts";
+import { FOLDER } from "../../../domain/config/loader.ts";
+import type { Overrides } from "../../../domain/config/overrides.ts";
+import { isConcurrency } from "../../../domain/config/projectConfig.ts";
+import { runCommand } from "../../../features/run/runCommand/runCommand.ts";
+import type { Dependencies, RunOptions } from "../../../features/run/types.ts";
 import { reportingConfigErrors } from "../../configErrors.ts";
 import { dataDirOption } from "../../dataDir.ts";
 import { imagePrefixOption } from "../../imagePrefix.ts";
 import { jsonOption } from "../../json.ts";
-import { printError } from "../../output.ts";
+import { printError } from "../../../services/Displayer/output.ts";
 import { overridesOf, withOverrideOptions } from "../../overrides.ts";
 import type { Services } from "../../services.ts";
 import { describeFailure } from "./runFailure.ts";
 
-/** The services `runNext` uses, picked from those src/cli/index.ts built. */
+/** The services `runNext` uses, picked from those src/main.ts built. */
 function dependencies(services: Services): Dependencies {
   const { io, runSettings, runDataStore, runDataStoreLocation, ...rest } = services;
   return { ...rest, settings: runSettings, runStore: runDataStore, runStoreLocation: runDataStoreLocation, stdout: io.stdout, stderr: io.stderr };

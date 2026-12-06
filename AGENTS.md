@@ -63,7 +63,7 @@ execSync("git status --short");
 
 ## Dependency injection
 
-`bun run lint` fails when a file outside `src/services`, `src/log` and `src/cli/index.ts` reaches the clock, randomness, env, files, shell, network or stdio directly. Inject the service instead. Old violators are on an allowlist that only shrinks: see [scripts/ambient/README.md](scripts/ambient/README.md).
+`bun run lint` fails when a file outside `src/services`, `src/log` and `src/main.ts` reaches the clock, randomness, env, files, shell, network or stdio directly. Inject the service instead. Old violators are on an allowlist that only shrinks: see [scripts/ambient/README.md](scripts/ambient/README.md).
 
 ## Output and logging
 

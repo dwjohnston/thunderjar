@@ -19,27 +19,27 @@
 // test case's, of every past execution of it. Nothing is carried forward: the new pass becomes the
 // run's `result`, stamped with its harness's collectors version; earlier passes are kept beside it,
 // in `earlierResults`. Each run remeasured is then scored, at its new pass.
-import { saveSummary } from "../../../execution/saveSummary.ts";
-import { scoreAndRecord } from "../../../execution/recordScores.ts";
-import { loadTaskDescription } from "../../../config/taskDescription.ts";
+import { saveSummary } from "../../../domain/saveSummary.ts";
+import { scoreAndRecord } from "../../../domain/recordScores.ts";
+import { loadTaskDescription } from "../../../domain/config/taskDescription.ts";
 import { Command } from "commander";
-import type { HarnessDeclaration } from "../../../api/declarations.ts";
-import { PARAMETERS } from "../../../config/folders.ts";
-import { findThunderjarRoot, loadDeclaration, type Problem } from "../../../config/loader.ts";
-import { loadMeasurements } from "../../../config/measurements.ts";
-import { loadProjectConfig } from "../../../config/projectConfig.ts";
-import { remoteRuntime } from "../../../docker/docker.ts";
-import type { Collectors } from "../../../execution/measurementContext.ts";
-import { remeasureContainerRun, remeasureRuntime, skipReason, withNewResult } from "../../../execution/remeasure.ts";
-import { runName } from "../../../execution/executionSummary.ts";
+import type { HarnessDeclaration } from "../../../export/declarations.ts";
+import { PARAMETERS } from "../../../domain/config/folders.ts";
+import { findThunderjarRoot, loadDeclaration, type Problem } from "../../../domain/config/loader.ts";
+import { loadMeasurements } from "../../../domain/config/measurements.ts";
+import { loadProjectConfig } from "../../../domain/config/projectConfig.ts";
+import { remoteRuntime } from "../../../services/Docker/dockerCli.ts";
+import type { Collectors } from "../../../domain/measurementContext.ts";
+import { remeasureContainerRun, remeasureRuntime, skipReason, withNewResult } from "../../../domain/remeasure.ts";
+import { runName } from "../../../domain/executionSummary.ts";
 import { moduleLogger } from "../../../log/logger.ts";
-import type { RecordedMeasure } from "../../../store/runDataStore.ts";
+import type { RecordedMeasure } from "../../../services/RunDataStore/RunDataStore.ts";
 import { reportingConfigErrors } from "../../configErrors.ts";
 import { dataDirOption, openStore } from "../../dataDir.ts";
-import { plural } from "../../format.ts";
+import { plural } from "../../../utils/format.ts";
 import { imagePrefixOption } from "../../imagePrefix.ts";
 import { jsonOption } from "../../json.ts";
-import { print, printError, printJson } from "../../output.ts";
+import { print, printError, printJson } from "../../../services/Displayer/output.ts";
 
 const log = moduleLogger("remeasure");
 

@@ -25,7 +25,7 @@ HUMANS.md                         @dwjohnston
 describe("protectedFiles", () => {
   test("lists the changed files that match a CODEOWNERS rule, with their owners", () => {
     const changed = [
-      "src/cli/index.ts",
+      "src/main.ts",
       "docs/cli/plan.md",
       "project-md/human-safe-space/conventions/tags-and-refs.md",
       "CONTRIBUTORS.md",

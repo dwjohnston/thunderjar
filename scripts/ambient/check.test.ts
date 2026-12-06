@@ -72,7 +72,7 @@ describe(inScope, () => {
     for (const path of [
       "src/services/Clock/Clock.ts",
       "src/log/logger.ts",
-      "src/cli/index.ts",
+      "src/main.ts",
       "src/greet.test.ts",
       "src/Button.stories.tsx",
       "src/greet.humans.test.ts",

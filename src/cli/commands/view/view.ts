@@ -2,17 +2,17 @@
 // JSON API from the store, and serves a client-rendered React app that reads it. The store is
 // read afresh on each request, so a reload shows runs recorded since the page opened.
 import { Command, Option } from "commander";
-import { ConfigError, findThunderjarRoot } from "../../../config/loader.ts";
-import { type ExecutionSummary as Summary, summariseExecution } from "../../../execution/executionSummary.ts";
+import { ConfigError, findThunderjarRoot } from "../../../domain/config/loader.ts";
+import { type ExecutionSummary as Summary, summariseExecution } from "../../../domain/executionSummary.ts";
 import { storedScoresOf } from "../show/show.ts";
-import { type ContainerRunRecord, type ExecutionRecord, type RunDataStore, RunDataStoreError } from "../../../store/runDataStore.ts";
-import { painter } from "../../colour.ts";
+import { type ContainerRunRecord, type ExecutionRecord, type RunDataStore, RunDataStoreError } from "../../../services/RunDataStore/RunDataStore.ts";
+import { painter } from "../../../services/Displayer/colour.ts";
 import { reportingConfigErrors } from "../../configErrors.ts";
-import type { RunTotals } from "../../format.ts";
+import type { RunTotals } from "../../../utils/format.ts";
 import { dataDirOption, openStore } from "../../dataDir.ts";
 import app from "./app/index.html";
-import { print } from "../../output.ts";
-import { loadProjectConfig } from "../../../config/projectConfig.ts";
+import { print } from "../../../services/Displayer/output.ts";
+import { loadProjectConfig } from "../../../domain/config/projectConfig.ts";
 import { viewerSchema } from "../../../services/RunDataStore/migrations.ts";
 import type { SupabaseConfig, ViewConfig } from "./app/dataSource.ts";
 import { countTasks } from "./app/tasks.ts";

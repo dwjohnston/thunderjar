@@ -9,8 +9,8 @@
 
 import { Glob } from "bun";
 import { openStore } from "../../src/cli/dataDir.ts";
-import { findThunderjarRoot } from "../../src/config/loader.ts";
-import type { ContainerRunRecord } from "../../src/store/runDataStore.ts";
+import { findThunderjarRoot } from "../../src/domain/config/loader.ts";
+import type { ContainerRunRecord } from "../../src/services/RunDataStore/RunDataStore.ts";
 
 /** The parts appended to a pair, by the start of its harness folder: each agent's default effort. */
 export const DEFAULT_PARTS: Record<string, string[]> = {

@@ -93,7 +93,7 @@ export function inScope(path: string): boolean {
   if (!/^src\/.*\.tsx?$/.test(path)) return false;
   if (path.startsWith("src/gauntlet/")) return false;
   // Exempt: the services, the logger and the composition root.
-  if (path.startsWith("src/services/") || path.startsWith("src/log/") || path === "src/cli/index.ts") return false;
+  if (path.startsWith("src/services/") || path.startsWith("src/log/") || path === "src/main.ts") return false;
   // Test code.
   if (/\.(test|stories)\.tsx?$/.test(path)) return false;
   if (/\.(humans|comprehensive)\./.test(path)) return false;

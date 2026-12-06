@@ -20,7 +20,7 @@
 // copy's own, so `show` reads its measurements as they are now.
 import { $ } from "bun";
 import { afterAll, describe, expect, test } from "bun:test";
-import { sqliteStore } from "../../../store/runDataStore.ts";
+import { sqliteStore } from "../../../services/RunDataStore/RunDataStore.ts";
 import { copyScenarioProject, type ProjectCopy, thunderjar } from "../../../testing/cli.ts";
 
 const PREFIX = `tj-test-${crypto.randomUUID().slice(0, 8)}`;

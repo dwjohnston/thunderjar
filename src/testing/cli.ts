@@ -5,7 +5,7 @@ import { FIXTURES_DIR, REPO_ROOT, scenario } from "./scenario.ts";
 
 export { applyPlaceholders, type PathPlaceholders } from "./placeholders.ts";
 
-const CLI = `${REPO_ROOT}/src/cli/index.ts`;
+const CLI = `${REPO_ROOT}/src/main.ts`;
 // Copies of scenario projects and other temporary files. Inside fixtures/, so copies resolve
 // `thunderjar` through fixtures/node_modules, as scenarios do.
 export const TMP_DIR = `${FIXTURES_DIR}/.tmp`;

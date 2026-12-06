@@ -10,7 +10,7 @@
 
 // `--older-than <age>`, which `purge image` and `purge capture` both take.
 import { InvalidArgumentError, Option } from "commander";
-import { parseAge } from "../../../execution/purge.ts";
+import { parseAge } from "../../../features/purge/purge.ts";
 
 /** `--older-than <age>`, in ms, picking `what` by when they started. */
 export const olderThanOption = (what: string) =>

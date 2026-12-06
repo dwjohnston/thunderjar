@@ -14,13 +14,13 @@ import { createRunCommand } from "./commands/run/run.ts";
 import type { Services } from "./services.ts";
 import { createShowCommand } from "./commands/show/show.ts";
 import { createViewCommand } from "./commands/view/view.ts";
-import { ConfigError, findThunderjarRoot } from "../config/loader.ts";
+import { ConfigError, findThunderjarRoot } from "../domain/config/loader.ts";
 import { configureLog, DEFAULT_LOG_LEVEL, LOG_LEVELS, type LogLevel, moduleLogger } from "../log/logger.ts";
 import { resolvePath } from "./dataDir.ts";
-import { textToStderr } from "./textOutput.ts";
+import { textToStderr } from "../services/Displayer/textOutput.ts";
 
 const log = moduleLogger("cli");
-import { painter } from "./colour.ts";
+import { painter } from "../services/Displayer/colour.ts";
 
 // Colour for `--help`. Commander strips it again when its output shouldn't be coloured: not a
 // terminal, or NO_COLOR set.

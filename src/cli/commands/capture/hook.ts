@@ -9,11 +9,11 @@
  */
 
 // `thunderjar capture prompt|stop --harness <x>`: what the hooks run, twice a turn in any repository
-// with capture installed. src/cli/index.ts runs it straight from the command line, without loading
+// with capture installed. src/main.ts runs it straight from the command line, without loading
 // the rest of the CLI, so it stays fast. It reads the hook's JSON on stdin, prints nothing on stdout,
 // which a harness may add to the agent's context, and always exits 0.
-import { isHarness } from "../../../capture/adapters.ts";
-import { runHook } from "../../../capture/capture.ts";
+import { isHarness } from "../../../features/capture/adapters.ts";
+import { runHook } from "../../../features/capture/capture.ts";
 
 export const HOOKS = ["prompt", "stop"] as const;
 export type Hook = (typeof HOOKS)[number];

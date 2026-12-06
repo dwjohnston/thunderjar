@@ -1,13 +1,13 @@
 import { Command } from "commander";
-import { FOLDER } from "../../../config/loader.ts";
-import { hasOverrides, showOverrides } from "../../../config/overrides.ts";
-import { type ExecutionRecord, RunDataStoreError } from "../../../store/runDataStore.ts";
-import { type Paint, padEnd, painter, plain } from "../../colour.ts";
+import { FOLDER } from "../../../domain/config/loader.ts";
+import { hasOverrides, showOverrides } from "../../../domain/config/overrides.ts";
+import { type ExecutionRecord, RunDataStoreError } from "../../../services/RunDataStore/RunDataStore.ts";
+import { type Paint, padEnd, painter, plain } from "../../../services/Displayer/colour.ts";
 import { reportingConfigErrors } from "../../configErrors.ts";
 import { dataDirOption, displayPath, openStore } from "../../dataDir.ts";
-import { minute, paintStatus, plural } from "../../format.ts";
+import { minute, paintStatus, plural } from "../../../utils/format.ts";
 import { jsonOption } from "../../json.ts";
-import { print, printError, printJson } from "../../output.ts";
+import { print, printError, printJson } from "../../../services/Displayer/output.ts";
 
 /**
  * One line per execution, in the order given: its ID, test case, when it started, its matrix and
