@@ -3,7 +3,7 @@
 // can't say goes in a container run's `detail`.
 import type { Reply, Resolved, TokenCosts } from "../../../api/declarations.ts";
 import type { Axis } from "../../../config/permutations.ts";
-import { containerRunId } from "../../../execution/checkout.ts";
+import { containerRunId } from "../../../execution/containerRunId.ts";
 import type { ContainerRunRecord, ExecutionRecord, Execution, FoundSecret, PostrunPurge, RecordedMeasure } from "../RunDataStore.ts";
 
 /** A JSON column's value: anything JSON can hold, null included, or undefined for SQL's NULL. */
@@ -402,6 +402,31 @@ export function containerRunFromRows(rows: ContainerRunRows): ContainerRunRecord
     ...present("secretsFound", detail.secretsFound),
     ...present("secretSearchFailed", detail.secretSearchFailed),
   };
+}
+
+/** The rows of some container runs, as their tables give them. */
+export type RunTables = {
+  runs: ContainerRunRow[];
+  permutations: PermutationRow[];
+  parameters: ParameterRow[];
+  turns: TurnRow[];
+  tokenCosts: TokenCostRow[];
+  measures: MeasureRow[];
+};
+
+/** The container runs of one execution, from their rows; `runs` in the order they're given back. */
+export function containerRunsFromTables(tables: RunTables): ContainerRunRecord[] {
+  return tables.runs.map((run) => {
+    const ofRun = <R extends { container_run_id: string }>(rows: R[]) => rows.filter((row) => row.container_run_id === run.container_run_id);
+    return containerRunFromRows({
+      run,
+      permutation: tables.permutations.find((p) => p.permutation === run.permutation)!,
+      parameters: tables.parameters.filter((p) => p.permutation === run.permutation),
+      turns: ofRun(tables.turns),
+      tokenCosts: ofRun(tables.tokenCosts),
+      measures: ofRun(tables.measures),
+    });
+  });
 }
 
 export type { Axis };

@@ -90,20 +90,20 @@ describe("0203 recorded executions", () => {
     expect(exitCode).toBe(0);
   });
 
-  test("a record that isn't JSON is an error naming the store and the record", async () => {
+  test("a store written by an older thunderjar is deleted, saying so in one line", async () => {
     const data = dataDir();
-    await $`mkdir -p ${data} && cp ${scenario("0203")}/.thunderjar/.data/runs.sqlite ${data}/`.quiet();
+    await $`mkdir -p ${data}`.quiet();
     const db = new Database(`${data}/runs.sqlite`);
-    db.run(`UPDATE executions SET record = '{ "executionId": ' WHERE execution_id = '01m3ygz4g89aqh8yey8em0twpq'`);
+    db.run("CREATE TABLE executions (execution_id TEXT PRIMARY KEY, record TEXT NOT NULL)");
+    db.run(`INSERT INTO executions VALUES ('01m3ygz4g89aqh8yey8em0twpq', '{}')`);
     db.close();
 
-    const { stdout, stderr, exitCode } = await thunderjar(scenario("0203"), ["executions", "--data-dir", data], {
-      paths: { "<DATA>": data },
+    expect(await thunderjar(scenario("0203"), ["executions", "--data-dir", data], { paths: { "<DATA>": data } })).toEqual({
+      stdout: "Deleted the run data store at <DATA>/runs.sqlite: it was written by an older thunderjar, in a format this one doesn't read.\nNo executions recorded.\n",
+      stderr: "",
+      exitCode: 0,
     });
-
-    expect(stdout).toBe("");
-    expect(stderr).toMatch(/^Error: Can't read <DATA>\/runs\.sqlite: execution <ULID>: .+\n$/);
-    expect(exitCode).toBe(1);
+    expect(await Bun.file(`${data}/runs.sqlite`).exists()).toBe(false);
   });
 
   test("extra arguments are a usage error", async () => {

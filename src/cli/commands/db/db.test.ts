@@ -66,7 +66,7 @@ describe.skipIf(!POSTGRES_URL)("db migrate with a postgresStore", () => {
     const result = await thunderjar(copy.dir, ["db", "migrate"], { env: { THUNDERJAR_DB_URL_ADMIN: POSTGRES_URL! } });
 
     expect(result).toEqual({
-      stdout: `Applied 1: executions and container runs tables\nApplied 2: execution summaries table, and read-only views in the viewer schema\nApplied 3: relational tables, beside the record tables\n✅ The run data store's tables in the ${schema} schema of Postgres at $THUNDERJAR_DB_URL_ADMIN are at version 3.\n`,
+      stdout: `Applied 1: executions and container runs tables\nApplied 2: execution summaries table, and read-only views in the viewer schema\nApplied 3: relational tables, beside the record tables\nApplied 4: records copied into the relational tables, record tables made read-only, viewer views rebuilt over the new tables\n✅ The run data store's tables in the ${schema} schema of Postgres at $THUNDERJAR_DB_URL_ADMIN are at version 4.\n`,
       stderr: "",
       exitCode: 0,
     });
@@ -86,7 +86,7 @@ describe.skipIf(!POSTGRES_URL)("db migrate with a postgresStore", () => {
     await thunderjar(copy.dir, ["db", "migrate"], { env });
 
     expect(await thunderjar(copy.dir, ["db", "migrate"], { env })).toEqual({
-      stdout: `✅ The run data store's tables in the ${schema} schema of Postgres at $THUNDERJAR_DB_URL_ADMIN are up to date, at version 3.\n`,
+      stdout: `✅ The run data store's tables in the ${schema} schema of Postgres at $THUNDERJAR_DB_URL_ADMIN are up to date, at version 4.\n`,
       stderr: "",
       exitCode: 0,
     });
@@ -100,7 +100,7 @@ describe.skipIf(!POSTGRES_URL)("db migrate with a postgresStore", () => {
     const { stdout, exitCode } = await thunderjar(copy.dir, ["db", "setup"], { env: { THUNDERJAR_DB_URL_ADMIN: POSTGRES_URL! } });
 
     expect({ stdout, exitCode }).toEqual({
-      stdout: `Applied 1: executions and container runs tables\nApplied 2: execution summaries table, and read-only views in the viewer schema\nApplied 3: relational tables, beside the record tables\n✅ The run data store's tables in the ${schema} schema of Postgres at $THUNDERJAR_DB_URL_ADMIN are at version 3.\n`,
+      stdout: `Applied 1: executions and container runs tables\nApplied 2: execution summaries table, and read-only views in the viewer schema\nApplied 3: relational tables, beside the record tables\nApplied 4: records copied into the relational tables, record tables made read-only, viewer views rebuilt over the new tables\n✅ The run data store's tables in the ${schema} schema of Postgres at $THUNDERJAR_DB_URL_ADMIN are at version 4.\n`,
       exitCode: 0,
     });
   });

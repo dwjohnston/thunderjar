@@ -34,7 +34,7 @@ describe("migration 3 on SQLite", () => {
     migrateSqlite(db, before3);
     db.run("INSERT INTO executions VALUES ('01A', '{}')");
 
-    expect(migrateSqlite(db).applied.map((m) => m.id)).toEqual([3]);
+    expect(migrateSqlite(db, migrations.filter((m) => m.id <= 3)).applied.map((m) => m.id)).toEqual([3]);
     const tables = (db.query("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((t) => t.name);
     expect(NAMES.filter((name) => !tables.includes(name))).toEqual([]);
     expect(db.query("SELECT execution_id FROM executions").all()).toEqual([{ execution_id: "01A" }]);
@@ -68,7 +68,7 @@ describe.skipIf(!POSTGRES_URL)("migration 3 on Postgres", () => {
     schemas.push(schema);
     await migratePostgres(POSTGRES_URL!, schema, before3);
 
-    expect((await migratePostgres(POSTGRES_URL!, schema)).applied.map((m) => m.id)).toEqual([3]);
+    expect((await migratePostgres(POSTGRES_URL!, schema, migrations.filter((m) => m.id <= 3))).applied.map((m) => m.id)).toEqual([3]);
     const sql = new SQL(POSTGRES_URL!);
     const tables = (await sql`SELECT table_name FROM information_schema.tables WHERE table_schema = ${schema}`).map((t: { table_name: string }) => t.table_name);
     const [{ indexes }] = await sql`SELECT count(*)::int AS indexes FROM pg_indexes WHERE schemaname = ${schema} AND indexname LIKE 'thunderjar\\_%' AND indexname NOT LIKE '%\\_pkey' AND indexname NOT LIKE '%\\_key'`;

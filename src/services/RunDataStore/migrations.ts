@@ -7,6 +7,7 @@
 // has it applied won't run it again. Fix a mistake with a new migration.
 import { SQL, type TransactionSQL } from "bun";
 import type { Database } from "bun:sqlite";
+import { backfillPostgres } from "./relational/relationalStore.ts";
 import { createStatements, TABLES } from "./relational/tables.ts";
 
 type Transaction = TransactionSQL;
@@ -77,6 +78,58 @@ const migration3: Migration = {
   },
 };
 
+/** The record tables, which migration 4 makes read-only. */
+const RECORD_TABLES = ["executions", "container_runs"];
+
+const READ_ONLY_MESSAGE = "is read-only: since migration 4, run data is in the relational tables. Upgrade thunderjar.";
+
+const migration4: Migration = {
+  id: 4,
+  name: "records copied into the relational tables, record tables made read-only, viewer views rebuilt over the new tables",
+  up: async (tx, schema, name) => {
+    await backfillPostgres(tx, schema);
+
+    // A statement trigger refuses every change, whoever makes it: the writer's grants stay as they are.
+    await tx.unsafe(`CREATE FUNCTION ${schema}.thunderjar_read_only() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION '% ${READ_ONLY_MESSAGE}', TG_TABLE_NAME; END $$`);
+    for (const table of RECORD_TABLES) {
+      await tx.unsafe(`CREATE TRIGGER thunderjar_read_only BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON ${schema}.thunderjar_${table}
+        FOR EACH STATEMENT EXECUTE FUNCTION ${schema}.thunderjar_read_only()`);
+    }
+
+    // The views the viewer reads, over the relational tables, each named for its table, with each
+    // container run's rows by execution. A dropped view loses its grants, so whoever could read the
+    // old views, e.g. Supabase's anon role, is granted every view again.
+    const viewer = quoted(viewerSchema(name));
+    const readers = (
+      (await tx`SELECT DISTINCT a.grantee::regrole::text AS grantee FROM pg_class c, aclexplode(c.relacl) a
+        WHERE c.relnamespace = to_regnamespace(${viewer}) AND c.relname IN ('executions', 'container_runs')
+          AND a.privilege_type = 'SELECT' AND a.grantee <> 0 AND a.grantee <> c.relowner`) as { grantee: string }[]
+    ).map((row) => row.grantee);
+    await tx.unsafe(`DROP VIEW ${viewer}.executions, ${viewer}.container_runs`);
+    const t = (table: string) => `${schema}.thunderjar_${table}`;
+    await tx.unsafe(`CREATE VIEW ${viewer}.executions AS
+      SELECT e.*, s.totals FROM ${t("executions_v2")} e LEFT JOIN ${t("execution_summaries")} s USING (execution_id)`);
+    await tx.unsafe(`CREATE VIEW ${viewer}.container_runs AS SELECT * FROM ${t("container_runs_v2")}`);
+    await tx.unsafe(`CREATE VIEW ${viewer}.permutations AS SELECT * FROM ${t("permutations")}`);
+    await tx.unsafe(`CREATE VIEW ${viewer}.permutation_parameters AS SELECT * FROM ${t("permutation_parameters")}`);
+    for (const table of ["turns", "token_costs", "measures"]) {
+      await tx.unsafe(`CREATE VIEW ${viewer}.${table} AS
+        SELECT r.execution_id, x.* FROM ${t(table)} x JOIN ${t("container_runs_v2")} r USING (container_run_id)`);
+    }
+    for (const reader of readers) await tx.unsafe(`GRANT SELECT ON ALL TABLES IN SCHEMA ${viewer} TO ${reader}`);
+  },
+  // A file older than this is deleted, not migrated (relationalStore.ts), so there's nothing to copy.
+  sqlite: (db) => {
+    for (const table of RECORD_TABLES) {
+      for (const change of ["INSERT", "UPDATE", "DELETE"]) {
+        db.run(`CREATE TRIGGER ${table}_read_only_${change.toLowerCase()} BEFORE ${change} ON ${table}
+          BEGIN SELECT RAISE(ABORT, '${table} ${READ_ONLY_MESSAGE}'); END`);
+      }
+    }
+  },
+};
+
 export const migrations: readonly Migration[] = [
   {
     id: 1,
@@ -106,6 +159,7 @@ export const migrations: readonly Migration[] = [
   },
   migration2,
   migration3,
+  migration4,
 ];
 
 /** The version this thunderjar needs: its last migration's id. */

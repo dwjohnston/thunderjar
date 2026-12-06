@@ -420,7 +420,7 @@ export default declareTestCase({
 
     const listed = await thunderjar(copy.dir, ["executions"], { env });
     expect(listed.stdout).toMatch(/^<ULID>  two-harnesses  \d{4}-\d\d-\d\d \d\d:\d\d  2 permutations × 1 iteration  complete\n$/);
-    const [{ executionId }] = (await new SQL(database.url)`SELECT execution_id AS "executionId" FROM thunderjar_executions`) as [{ executionId: string }];
+    const [{ executionId }] = (await new SQL(database.url)`SELECT execution_id AS "executionId" FROM thunderjar_executions_v2`) as [{ executionId: string }];
     const shown = await thunderjar(copy.dir, ["show", executionId, "2-1"], { env });
     expect(shown.stdout).toStartWith("Container run  2-1\n");
     expect(shown.exitCode).toBe(0);

@@ -135,7 +135,7 @@ describe("remeasure", () => {
   test("a run whose container never started has no postrun image: it's skipped, and listed as skipped", async () => {
     const copy = await project();
     const db = new Database(`${copy.dir}/.thunderjar/.data/runs.sqlite`, { strict: true });
-    db.query("UPDATE container_runs SET record = json_set(record, '$.execution.failedToStart', 'no such image') WHERE execution_id = $id AND permutation = 2").run({ id: TWO_HARNESSES });
+    db.query("UPDATE container_runs_v2 SET ended = 'failedToStart', detail = json_set(detail, '$.failedToStart', 'no such image') WHERE execution_id = $id AND permutation = 2").run({ id: TWO_HARNESSES });
     db.close();
     const fake = await docker([postrun(TWO_HARNESSES, "1-1")]);
 

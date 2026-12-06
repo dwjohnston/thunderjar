@@ -270,3 +270,20 @@ export function createStatements(t: Table, dialect: Dialect, schema?: string): s
     ...(t.indexes ?? []).map((index) => `CREATE INDEX ${bare}_${index.join("_")} ON ${name} (${index.join(", ")})`),
   ];
 }
+
+/** A row of any table, by column. */
+export type Row = Record<string, unknown>;
+
+/** A row as it's read: JSON parsed, SQL's NULL in JSON undefined, and Postgres's BIGINTs numbers. */
+export function decode(table: Table, row: Row): Row {
+  return Object.fromEntries(
+    Object.entries(row).map(([column, value]) => {
+      // A column of no table, e.g. a count, as it came.
+      if (!(column in table.columns)) return [column, value];
+      const type = typeOf(table, column);
+      if (type === "json") return [column, value === null ? undefined : JSON.parse(value as string)];
+      if ((type === "bigint" || type === "real") && value !== null) return [column, Number(value)];
+      return [column, value];
+    }),
+  );
+}

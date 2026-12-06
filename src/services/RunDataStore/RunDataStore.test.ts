@@ -16,6 +16,7 @@ import {
   storeFileIn,
 } from "./RunDataStore.ts";
 import { TABLES } from "./relational/tables.ts";
+import { migratePostgres, migrateSqlite, migrations } from "./migrations.ts";
 
 const dirs: string[] = [];
 const dataDir = () => {
@@ -146,18 +147,56 @@ describe("sqliteStore", () => {
     ]);
   });
 
-  test("a record that isn't JSON is a RunDataStoreError naming the file and the record", async () => {
+  test("a file from before the relational tables is deleted on first use, saying so once, and the store starts empty", async () => {
     const file = storeFileIn(dataDir());
-    const store = sqliteStore(file);
-    const id = "01kfa1bgz0aaaaaaaaaaaaaaaa";
-    await store.recordExecution(execution(id));
-    await store.recordContainerRun(containerRun(id, 1, 1));
-    const db = new Database(file);
-    db.exec("UPDATE executions SET record = '{'; UPDATE container_runs SET record = '';");
-    db.close();
+    await $`mkdir -p ${file.slice(0, file.lastIndexOf("/"))}`.quiet();
+    const old = new Database(file);
+    migrateSqlite(old, migrations.filter((m) => m.id < 4));
+    old.run("INSERT INTO executions (execution_id, record) VALUES ('01kfa1bgz0aaaaaaaaaaaaaaaa', '{}')");
+    old.close();
+    const deleted: string[] = [];
+    const store = sqliteStore(file, { onDeleted: (path) => deleted.push(path) });
 
-    expect(await sqliteStore(file).listExecutions().catch(errorOf)).toEqual({ path: file, message: expect.stringMatching(new RegExp(`^execution ${id}: `)) });
-    expect(await sqliteStore(file).containerRunsOf(id).catch(errorOf)).toEqual({ path: file, message: expect.stringMatching(new RegExp(`^container run ${id} 1-1: `)) });
+    expect(await store.listExecutions()).toEqual([]);
+    expect(await Bun.file(file).exists()).toBe(false);
+    await store.recordExecution(execution("01kfa1bgz1aaaaaaaaaaaaaaaa"));
+    expect(await store.listExecutions()).toEqual([execution("01kfa1bgz1aaaaaaaaaaaaaaaa")]);
+    expect(deleted).toEqual([file]);
+  });
+
+  test("a file written before migrations, with only the record tables, is deleted too", async () => {
+    const file = storeFileIn(dataDir());
+    await $`mkdir -p ${file.slice(0, file.lastIndexOf("/"))}`.quiet();
+    const old = new Database(file);
+    old.run("CREATE TABLE executions (execution_id TEXT PRIMARY KEY, record TEXT NOT NULL)");
+    old.close();
+    const deleted: string[] = [];
+
+    await sqliteStore(file, { onDeleted: (path) => deleted.push(path) }).check();
+
+    expect(deleted).toEqual([file]);
+  });
+
+  test("a file at the latest version is kept", async () => {
+    const file = storeFileIn(dataDir());
+    await sqliteStore(file).recordExecution(execution("01kfa1bgz0aaaaaaaaaaaaaaaa"));
+    const deleted: string[] = [];
+
+    expect(await sqliteStore(file, { onDeleted: (path) => deleted.push(path) }).listExecutions()).toEqual([execution("01kfa1bgz0aaaaaaaaaaaaaaaa")]);
+    expect(deleted).toEqual([]);
+  });
+
+  test("the record tables can no longer be written to", async () => {
+    const file = storeFileIn(dataDir());
+    await sqliteStore(file).recordExecution(execution("01kfa1bgz0aaaaaaaaaaaaaaaa"));
+    const db = new Database(file);
+
+    try {
+      expect(() => db.run("INSERT INTO executions (execution_id, record) VALUES ('x', '{}')")).toThrow(/read-only/);
+      expect(() => db.run("INSERT INTO container_runs (execution_id, permutation, iteration, record) VALUES ('x', 1, 1, '{}')")).toThrow(/read-only/);
+    } finally {
+      db.close();
+    }
   });
 
   test("marks an execution's postrun images purged, all or only some, leaving other executions and the rest of each record as they were", async () => {
@@ -243,7 +282,7 @@ describe.skipIf(!POSTGRES_URL)("postgresStore", () => {
     expect(tables).toEqual({ executions: true, container_runs: true });
   });
 
-  test("a role granted only the viewer schema reads the executions, summaries and container runs, but not the tables", async () => {
+  test("a role granted only the viewer schema reads the executions, summaries, container runs and their rows, but not the tables", async () => {
     const schema = `tj_test_${crypto.randomUUID().replaceAll("-", "")}`;
     schemas.push(schema);
     await setupPostgres(POSTGRES_URL!, schema);
@@ -267,9 +306,17 @@ describe.skipIf(!POSTGRES_URL)("postgresStore", () => {
           return [...(await tx.unsafe(query))];
         });
 
-      expect(await asReader(`SELECT record, totals FROM ${schema}_viewer.executions`)).toEqual([{ record: execution(id), totals }]);
+      const [listed] = await asReader(`SELECT execution_id, task, status, totals FROM ${schema}_viewer.executions`);
+      expect(listed).toEqual({ execution_id: id, task: "is-prime", status: "complete", totals });
       expect(await asReader(`SELECT execution_id, summary FROM ${schema}_viewer.execution_summaries`)).toEqual([{ execution_id: id, summary: { note: "saved" } }]);
-      expect(await asReader(`SELECT record FROM ${schema}_viewer.container_runs`)).toEqual([{ record: containerRun(id, 1, 1) }]);
+      expect(await asReader(`SELECT container_run_id, permutation, iteration FROM ${schema}_viewer.container_runs`)).toEqual([
+        { container_run_id: `${id}-h11111111-i00`, permutation: 1, iteration: 1 },
+      ]);
+      expect(await asReader(`SELECT execution_id, axis FROM ${schema}_viewer.permutation_parameters WHERE axis = 'promptSet'`)).toEqual([{ execution_id: id, axis: "promptSet" }]);
+      expect(await asReader(`SELECT execution_id, permutation_hash FROM ${schema}_viewer.permutations`)).toEqual([{ execution_id: id, permutation_hash: "1".repeat(64) }]);
+      expect(await asReader(`SELECT execution_id, turn FROM ${schema}_viewer.turns`)).toEqual([{ execution_id: id, turn: 1 }]);
+      expect(await asReader(`SELECT execution_id FROM ${schema}_viewer.token_costs`)).toEqual([]);
+      expect(await asReader(`SELECT execution_id FROM ${schema}_viewer.measures`)).toEqual([]);
       expect(await asReader(`SELECT * FROM ${schema}.thunderjar_executions`).catch((e: Error) => e.message)).toContain("permission denied");
     } finally {
       await admin.unsafe(`DROP SCHEMA IF EXISTS ${schema}, ${schema}_viewer CASCADE`);
@@ -311,7 +358,7 @@ describe.skipIf(!POSTGRES_URL)("postgresStore", () => {
     await postgresStore(POSTGRES_URL!, "test db", { schema }).recordExecution(execution(id));
 
     const admin = new SQL(POSTGRES_URL!);
-    const rows = await admin.unsafe(`SELECT execution_id FROM "${schema}".thunderjar_executions`);
+    const rows = await admin.unsafe(`SELECT execution_id FROM "${schema}".thunderjar_executions_v2`);
     await admin.close();
     expect(rows.map((row: { execution_id: string }) => row.execution_id)).toEqual([id]);
   });
@@ -332,23 +379,21 @@ describe.skipIf(!POSTGRES_URL)("postgresStore", () => {
     expect(tables).toBe(0);
   });
 
-  test("a store set up before migrations existed is brought up to date by setupPostgres, keeping its records", async () => {
+  test("a store set up before migrations existed is brought up to date by setupPostgres, its records copied into the relational tables", async () => {
     const schema = `tj_test_${crypto.randomUUID().replaceAll("-", "")}`;
     schemas.push(schema);
-    await setupPostgres(POSTGRES_URL!, schema);
     const id = "01kfa1bgz0aaaaaaaaaaaaaaaa";
-    await postgresStore(POSTGRES_URL!, "test db", { schema }).recordExecution(execution(id));
     const admin = new SQL(POSTGRES_URL!);
     // As it was before migrations: only the first migration's tables.
-    const later = ["migrations", "execution_summaries", ...TABLES.map((t) => t.name)].map((t) => `"${schema}".thunderjar_${t}`);
-    await admin.unsafe(`DROP TABLE ${later.join(", ")} CASCADE`);
-    await admin.unsafe(`DROP SCHEMA "${schema}_viewer" CASCADE`);
+    await migratePostgres(POSTGRES_URL!, schema, migrations.filter((m) => m.id === 1));
+    await admin.unsafe(`DROP TABLE "${schema}".thunderjar_migrations`);
+    await admin.unsafe(`INSERT INTO "${schema}".thunderjar_executions (execution_id, record) VALUES ($1, $2::text::jsonb)`, [id, JSON.stringify(execution(id))]);
     expect(await postgresStore(POSTGRES_URL!, "test db", { schema, retryDelaysMs: [] }).check().catch(errorOf)).toMatchObject({ message: expect.stringContaining("before migrations") });
 
     await setupPostgres(POSTGRES_URL!, schema);
 
     await admin.close();
-    expect((await postgresStore(POSTGRES_URL!, "test db", { schema }).listExecutions()).map((e) => e.executionId)).toEqual([id]);
+    expect(await postgresStore(POSTGRES_URL!, "test db", { schema }).listExecutions()).toEqual([execution(id)]);
   });
 
   test("a store migrated by a newer thunderjar can still be read", async () => {

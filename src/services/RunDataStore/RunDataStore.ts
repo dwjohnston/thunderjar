@@ -6,25 +6,29 @@
 //   postgresStore  a shared Postgres database, by `Bun.sql`, so CI and developers see the same runs;
 //                  its tables are created and updated by `db migrate` (migrations.ts), never on first use
 //
-// Both have the same tables (Postgres's prefixed `thunderjar_`), made by one list of migrations
-// (migrations.ts): SQLite's applied by the store as it first writes, Postgres's by `db migrate`:
+// Both are the relational store (relational/relationalStore.ts): one table per kind of thing, e.g.
+// executions, container runs, turns, token costs and measures (relational/tables.ts), the same in
+// both, made by one list of migrations (migrations.ts): SQLite's applied by the store as it first
+// writes, Postgres's by `db migrate`. Records are split into rows as they're written, and put back
+// together as they're read.
 //
-//   executions      (execution_id PRIMARY KEY, record)                      its ExecutionRecord
-//   container_runs  (execution_id, permutation, iteration PRIMARY KEY, record)  a ContainerRunRecord each
-//
-// Each record is a JSON column, so a record's shape can grow without a migration, e.g. a
-// container run's `postrunPurge`, which older records simply don't have; the keys
-// beside it are only for lookups and order. Each write is one statement, so it's atomic.
-// Reads open the file read-only, so reading never creates or changes it.
-import { SQL } from "bun";
-import { Database } from "bun:sqlite";
+// The record tables that came before, one JSON record per execution or container run, are
+// read-only since migration 4, which copied Postgres's records into the relational tables. A SQLite
+// file from before it is deleted.
+import type { SQL } from "bun";
 import type { Reply, Resolved, TokenCosts } from "../../api/declarations.ts";
 import type { Overrides } from "../../config/overrides.ts";
 import type { Axis } from "../../config/permutations.ts";
 import type { ExecutionSummary } from "../../execution/executionSummary.ts";
 import { moduleLogger } from "../../log/logger.ts";
 import { runTotals, type RunTotals } from "../../cli/format.ts";
-import { LATEST_VERSION, MIGRATIONS_TABLE, migratePostgres, migrateSqlite } from "./migrations.ts";
+import { LATEST_VERSION, MIGRATIONS_TABLE, migratePostgres } from "./migrations.ts";
+
+export {
+  relationalPostgresStore as postgresStore,
+  relationalSqliteStore as sqliteStore,
+  type SqliteStoreOptions,
+} from "./relational/relationalStore.ts";
 
 const log = moduleLogger("store");
 
@@ -289,113 +293,6 @@ export class RunDataStoreError extends Error {
 
 
 /**
- * The SQLite store in the file at `path`. Reading a missing file is an empty store, and doesn't
- * create it; the first write creates it, and its folder. Throws a RunDataStoreError for a file
- * that isn't a store, or a record that isn't JSON.
- */
-export function sqliteStore(path: string): RunDataStore {
-  let writer: Database | undefined;
-
-  const fail = (error: unknown, what?: string): never => {
-    const message = error instanceof Error ? error.message : String(error);
-    throw new RunDataStoreError(path, what === undefined ? message : `${what}: ${message}`);
-  };
-
-  /** The store, opened to write, created with its folder if it doesn't exist. */
-  const forWriting = async (): Promise<Database> => {
-    if (writer) return writer;
-    await Bun.$`mkdir -p ${path.slice(0, path.lastIndexOf("/")) || "/"}`.quiet();
-    try {
-      const db = new Database(path, { create: true, strict: true });
-      migrateSqlite(db);
-      writer = db;
-      return db;
-    } catch (error) {
-      return fail(error);
-    }
-  };
-
-  /** The rows of `sql`, read-only, or none if there's no store yet. Never writes the file. */
-  const read = async <T>(sql: string, params: Record<string, string> = {}): Promise<T[]> => {
-    if (!writer && !(await Bun.file(path).exists())) return [];
-    let db: Database | undefined;
-    try {
-      db = writer ?? new Database(path, { readonly: true, strict: true });
-      return db.query(sql).all(params) as T[];
-    } catch (error) {
-      return fail(error);
-    } finally {
-      if (db && db !== writer) db.close();
-    }
-  };
-
-  const parse = <T>(what: string, record: string): T => {
-    try {
-      return JSON.parse(record) as T;
-    } catch (error) {
-      return fail(error, what);
-    }
-  };
-
-  return {
-    async recordExecution(record) {
-      (await forWriting())
-        .query("INSERT OR REPLACE INTO executions (execution_id, record) VALUES ($id, $record)")
-        .run({ id: record.executionId, record: JSON.stringify(record) });
-    },
-    async recordContainerRun(record) {
-      (await forWriting())
-        .query(
-          "INSERT OR REPLACE INTO container_runs (execution_id, permutation, iteration, record) VALUES ($id, $permutation, $iteration, $record)",
-        )
-        .run({ id: record.executionId, permutation: record.permutation, iteration: record.iteration, record: JSON.stringify(record) });
-    },
-    async recordSummary(executionId, saved) {
-      (await forWriting())
-        .query("INSERT OR REPLACE INTO execution_summaries (execution_id, saved) VALUES ($id, $saved)")
-        .run({ id: executionId, saved: JSON.stringify(saved) });
-    },
-    async check() {
-      await read("SELECT 1 FROM executions LIMIT 1");
-    },
-    async listExecutions() {
-      // ULIDs sort by time.
-      const rows = await read<{ execution_id: string; record: string }>("SELECT execution_id, record FROM executions ORDER BY execution_id DESC");
-      return rows.map((row) => parse<ExecutionRecord>(`execution ${row.execution_id}`, row.record));
-    },
-    async getExecution(executionId) {
-      const [row] = await read<{ record: string }>("SELECT record FROM executions WHERE execution_id = $id", { id: executionId });
-      return row === undefined ? undefined : parse<ExecutionRecord>(`execution ${executionId}`, row.record);
-    },
-    async executionsPage(query) {
-      return pageOf(await this.listExecutions(), query, (id) => this.containerRunsOf(id));
-    },
-    async containerRunsOf(executionId) {
-      const rows = await read<{ permutation: number; iteration: number; record: string }>(
-        "SELECT permutation, iteration, record FROM container_runs WHERE execution_id = $id ORDER BY permutation, iteration",
-        { id: executionId },
-      );
-      return rows.map((row) => parse<ContainerRunRecord>(`container run ${executionId} ${row.permutation}-${row.iteration}`, row.record));
-    },
-    async markPostrunsPurged(executionId, purge, runs) {
-      // No file is no runs to mark: don't create one.
-      if (!writer && !(await Bun.file(path).exists())) return [];
-      const db = await forWriting();
-      const select = db.query("SELECT permutation, iteration, record FROM container_runs WHERE execution_id = $id ORDER BY permutation, iteration");
-      const update = db.query("UPDATE container_runs SET record = $record WHERE execution_id = $id AND permutation = $permutation AND iteration = $iteration");
-      // Read and rewritten in one transaction, so a run recorded meanwhile isn't overwritten.
-      return db.transaction(() => {
-        const rows = select.all({ id: executionId }) as { permutation: number; iteration: number; record: string }[];
-        const records = rows.map((row) => parse<ContainerRunRecord>(`container run ${executionId} ${row.permutation}-${row.iteration}`, row.record));
-        const marked = markedRuns(records, purge, runs);
-        for (const run of marked) update.run({ id: executionId, permutation: run.permutation, iteration: run.iteration, record: JSON.stringify(run) });
-        return marked;
-      })();
-    },
-  };
-}
-
-/**
  * Creates `schema`, if it's missing, and brings its tables up to date: what `db migrate` does, with
  * a URL that may. Safe to run again.
  */
@@ -458,85 +355,6 @@ export function postgresRunner(
         await Bun.sleep(delay);
       }
     }
-  };
-}
-
-/**
- * The Postgres store at `url`, named `label` in errors, e.g. `Postgres at $THUNDERJAR_DB_URL`, so
- * the URL and its password are never printed. Its tables, prefixed `thunderjar_` to share a
- * database, are in `schema`: it never creates or changes them, `db migrate` does, so its URL needs
- * no right to. It checks that its database has had every migration this thunderjar knows. Throws a RunDataStoreError if the database can't be reached,
- * after trying again once for each of `retryDelaysMs`.
- */
-export function postgresStore(url: string, label: string, { schema, adminUrlEnv = "THUNDERJAR_DB_URL_ADMIN", retryDelaysMs = [500, 2000] }: PostgresStoreOptions = {}): RunDataStore {
-  // A short idle timeout, so a command's process can exit once its queries are done.
-  const sql = new SQL(url, { max: 4, idleTimeout: 1 });
-  // Without a schema, the tables of the connection's search_path.
-  const executions = schema === undefined ? "thunderjar_executions" : `${schema}.thunderjar_executions`;
-  const containerRuns = schema === undefined ? "thunderjar_container_runs" : `${schema}.thunderjar_container_runs`;
-  const summaries = schema === undefined ? "thunderjar_execution_summaries" : `${schema}.thunderjar_execution_summaries`;
-  const run = postgresRunner(sql, label, { schema, adminUrlEnv, retryDelaysMs });
-
-  return {
-    async check() {
-      await run(async () => {});
-    },
-    async recordExecution(record) {
-      await run(
-        () => sql`INSERT INTO ${sql(executions)} (execution_id, record) VALUES (${record.executionId}, ${record})
-          ON CONFLICT (execution_id) DO UPDATE SET record = EXCLUDED.record`,
-      );
-    },
-    async recordContainerRun(record) {
-      await run(
-        () => sql`INSERT INTO ${sql(containerRuns)} (execution_id, permutation, iteration, record)
-          VALUES (${record.executionId}, ${record.permutation}, ${record.iteration}, ${record})
-          ON CONFLICT (execution_id, permutation, iteration) DO UPDATE SET record = EXCLUDED.record`,
-      );
-    },
-    async recordSummary(executionId, { summary, totals }) {
-      await run(
-        () => sql`INSERT INTO ${sql(summaries)} (execution_id, summary, totals) VALUES (${executionId}, ${summary}, ${totals})
-          ON CONFLICT (execution_id) DO UPDATE SET summary = EXCLUDED.summary, totals = EXCLUDED.totals`,
-      );
-    },
-    async listExecutions() {
-      // ULIDs sort by time.
-      const rows = await run(() => sql`SELECT record FROM ${sql(executions)} ORDER BY execution_id DESC`);
-      return (rows as { record: ExecutionRecord }[]).map((row) => row.record);
-    },
-    async getExecution(executionId) {
-      const [row] = (await run(() => sql`SELECT record FROM ${sql(executions)} WHERE execution_id = ${executionId}`)) as { record: ExecutionRecord }[];
-      return row?.record;
-    },
-    async executionsPage(query) {
-      return pageOf(await this.listExecutions(), query, (id) => this.containerRunsOf(id));
-    },
-    async containerRunsOf(executionId) {
-      const rows = await run(
-        () => sql`SELECT record FROM ${sql(containerRuns)} WHERE execution_id = ${executionId} ORDER BY permutation, iteration`,
-      );
-      return (rows as { record: ContainerRunRecord }[]).map((row) => row.record);
-    },
-    async markPostrunsPurged(executionId, purge, runs) {
-      // Read, locked, and rewritten in one transaction, so a run recorded meanwhile isn't overwritten.
-      return run(() =>
-        sql.begin(async (tx) => {
-          const rows = (await tx`SELECT record FROM ${tx(containerRuns)} WHERE execution_id = ${executionId}
-            ORDER BY permutation, iteration FOR UPDATE`) as { record: ContainerRunRecord }[];
-          const marked = markedRuns(
-            rows.map((row) => row.record),
-            purge,
-            runs,
-          );
-          for (const record of marked) {
-            await tx`UPDATE ${tx(containerRuns)} SET record = ${record}
-              WHERE execution_id = ${executionId} AND permutation = ${record.permutation} AND iteration = ${record.iteration}`;
-          }
-          return marked;
-        }),
-      );
-    },
   };
 }
 

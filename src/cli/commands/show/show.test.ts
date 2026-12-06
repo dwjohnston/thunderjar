@@ -7,7 +7,7 @@ import { $ } from "bun";
 import { Database } from "bun:sqlite";
 import { copyScenarioProject, TMP_DIR, thunderjar } from "../../../testing/cli.ts";
 import { scenario } from "../../../testing/scenario.ts";
-import { type PostrunPurge, sqliteStore, storeFileIn } from "../../../store/runDataStore.ts";
+import { type ContainerRunRecord, type PostrunPurge, sqliteStore, storeFileIn } from "../../../store/runDataStore.ts";
 
 const PURGE: PostrunPurge = { purgedAt: "2026-11-19T09:00:00.000Z", from: "imageStore", reason: "held leaked keys" };
 
@@ -35,6 +35,12 @@ function changeStore(dataDir: string, sql: string, params: Record<string, string
   const db = new Database(`${dataDir}/runs.sqlite`, { strict: true });
   db.query(sql).run(params);
   db.close();
+}
+
+/** Records again, changed by `change`, the container runs of permutation `permutation` of execution `id` in the store in `dataDir`. */
+async function changeRuns(dataDir: string, id: string, permutation: number, change: (run: ContainerRunRecord) => ContainerRunRecord) {
+  const store = sqliteStore(storeFileIn(dataDir));
+  for (const run of await store.containerRunsOf(id)) if (run.permutation === permutation) await store.recordContainerRun(change(run));
 }
 
 afterEach(async () => {
@@ -318,7 +324,7 @@ Measures
 
   test("--data-dir reads the store there; a permutation without container runs says so, and with none varying, every parameter shows", async () => {
     const data = await copyOfStore();
-    changeStore(data, "DELETE FROM container_runs WHERE execution_id = $id AND permutation = 1 AND iteration = 1", { id: TWO_HARNESSES });
+    changeStore(data, "DELETE FROM container_runs_v2 WHERE execution_id = $id AND permutation = 1 AND iteration = 1", { id: TWO_HARNESSES });
 
     const { stdout, exitCode } = await thunderjar(scenario("0203"), ["show", TWO_HARNESSES, "--data-dir", data]);
 
@@ -343,10 +349,7 @@ Measures
   test("a run that exited non-zero shows why: the last line of its stderr below the table, and its stderr's tail on its own", async () => {
     const data = await copyOfStore();
     const stderr = [...Array.from({ length: 24 }, (_, i) => `retrying ${i + 1}`), "Error: unknown model fake-model-large", ""].join("\n");
-    changeStore(data, "UPDATE container_runs SET record = json_set(record, '$.harnessStderr', $stderr) WHERE execution_id = $id AND permutation = 2", {
-      id: TWO_HARNESSES,
-      stderr,
-    });
+    await changeRuns(data, TWO_HARNESSES, 2, (run) => ({ ...run, harnessStderr: stderr }));
 
     const table = await thunderjar(scenario("0203"), ["show", TWO_HARNESSES, "--data-dir", data]);
     const run = await thunderjar(scenario("0203"), ["show", TWO_HARNESSES, "2-1", "--data-dir", data]);
@@ -428,11 +431,7 @@ Ran at         2026-10-01 10:32
 
   test("<container run> recorded with its test case's env and secretEnv shows them, values for env, names only for secretEnv; one recorded before shows neither", async () => {
     const data = await copyOfStore();
-    changeStore(
-      data,
-      "UPDATE container_runs SET record = json_set(record, '$.env', json($env), '$.secretEnv', json('[\"DATABASE_URL\"]')) WHERE execution_id = $id AND permutation = 2",
-      { id: TWO_HARNESSES, env: JSON.stringify({ NODE_ENV: "test", GREETING: "hello, world" }) },
-    );
+    await changeRuns(data, TWO_HARNESSES, 2, (run) => ({ ...run, env: { NODE_ENV: "test", GREETING: "hello, world" }, secretEnv: ["DATABASE_URL"] }));
 
     const withEnv = await thunderjar(scenario("0203"), ["show", TWO_HARNESSES, "2-1", "--data-dir", data]);
     const before = await thunderjar(scenario("0203"), ["show", TWO_HARNESSES, "1-1", "--data-dir", data]);
@@ -455,9 +454,7 @@ Harness      fake-harness-beta 1.0.0
 
   test("<container run> recorded with the variables its harness gave its agent shows their names only", async () => {
     const data = await copyOfStore();
-    changeStore(data, "UPDATE container_runs SET record = json_set(record, '$.harnessEnv', json('[\"CLAUDE_CODE_OAUTH_TOKEN\"]')) WHERE execution_id = $id AND permutation = 2", {
-      id: TWO_HARNESSES,
-    });
+    await changeRuns(data, TWO_HARNESSES, 2, (run) => ({ ...run, harnessEnv: ["CLAUDE_CODE_OAUTH_TOKEN"] }));
 
     const { stdout } = await thunderjar(scenario("0203"), ["show", TWO_HARNESSES, "2-1", "--data-dir", data]);
 
@@ -475,10 +472,7 @@ Harness      fake-harness-beta 1.0.0
       { name: "OPENROUTER_API_KEY", files: 4, paths: ["/root/.bash_history", "/workspace/.env", "/workspace/agent.log", "/workspace/notes.md"] },
       { name: "DATABASE_URL", files: 1, paths: ["/workspace/.env"] },
     ];
-    changeStore(data, "UPDATE container_runs SET record = json_set(record, '$.secretsFound', json($found)) WHERE execution_id = $id AND permutation = 2", {
-      id: TWO_HARNESSES,
-      found: JSON.stringify(found),
-    });
+    await changeRuns(data, TWO_HARNESSES, 2, (run) => ({ ...run, secretsFound: found }));
 
     const withSecrets = await thunderjar(scenario("0203"), ["show", TWO_HARNESSES, "2-1", "--data-dir", data]);
     const without = await thunderjar(scenario("0203"), ["show", TWO_HARNESSES, "1-1", "--data-dir", data]);
@@ -497,9 +491,7 @@ Harness      fake-harness-beta 1.0.0
 
   test("<container run> whose postrun image couldn't be searched for secrets says so, and why", async () => {
     const data = await copyOfStore();
-    changeStore(data, "UPDATE container_runs SET record = json_set(record, '$.secretSearchFailed', 'it took longer than 120s') WHERE execution_id = $id AND permutation = 2", {
-      id: TWO_HARNESSES,
-    });
+    await changeRuns(data, TWO_HARNESSES, 2, (run) => ({ ...run, secretSearchFailed: "it took longer than 120s" }));
 
     const { stdout } = await thunderjar(scenario("0203"), ["show", TWO_HARNESSES, "2-1", "--data-dir", data]);
 
@@ -514,10 +506,7 @@ Harness      fake-harness-beta 1.0.0
   test("<execution> with secrets found in a postrun image says which, in which run, and --json carries them", async () => {
     const data = await copyOfStore();
     const found = [{ name: "OPENROUTER_API_KEY", files: 1, paths: ["/workspace/.env"] }];
-    changeStore(data, "UPDATE container_runs SET record = json_set(record, '$.secretsFound', json($found)) WHERE execution_id = $id AND permutation = 2", {
-      id: TWO_HARNESSES,
-      found: JSON.stringify(found),
-    });
+    await changeRuns(data, TWO_HARNESSES, 2, (run) => ({ ...run, secretsFound: found }));
 
     const table = await thunderjar(scenario("0203"), ["show", TWO_HARNESSES, "--data-dir", data]);
     const json = JSON.parse((await thunderjar(scenario("0203"), ["show", TWO_HARNESSES, "--data-dir", data, "--json"])).stdout);
@@ -568,16 +557,16 @@ Harness      fake-harness-beta 1.0.0
     expect(permutations.map(({ measures }) => measures.isPrimeTests?.metrics.allPassed?.value)).toEqual([0, 1]);
   });
 
-  test("a record that isn't JSON is an error naming the store and the record", async () => {
+  test("a row that can't be read is an error naming the store", async () => {
     const data = await copyOfStore();
-    changeStore(data, "UPDATE container_runs SET record = '{ \"executionId\": ' WHERE execution_id = $id AND permutation = 1 AND iteration = 1", { id: TWO_HARNESSES });
+    changeStore(data, "UPDATE container_runs_v2 SET detail = '{ \"env\": ' WHERE execution_id = $id AND permutation = 1 AND iteration = 1", { id: TWO_HARNESSES });
 
     const { stdout, stderr, exitCode } = await thunderjar(scenario("0203"), ["show", TWO_HARNESSES, "--data-dir", data], {
       paths: { "<DATA>": data },
     });
 
     expect(stdout).toBe("");
-    expect(stderr).toMatch(/^Error: Can't read <DATA>\/runs\.sqlite: container run <ULID> 1-1: .+\n$/);
+    expect(stderr).toMatch(/^Error: Can't read <DATA>\/runs\.sqlite: .+\n$/);
     expect(exitCode).toBe(1);
   });
 });
