@@ -16,7 +16,7 @@
 // read-only since migration 4, which copied Postgres's records into the relational tables. A SQLite
 // file from before it is deleted.
 import type { SQL } from "bun";
-import type { Reply, Resolved, TokenCosts } from "../../export/declarations.ts";
+import type { Reply, Resolved, TokenCosts } from "../../domain/declarations.ts";
 import type { Overrides } from "../../domain/config/overrides.ts";
 import type { Axis } from "../../domain/config/permutations.ts";
 import type { ExecutionSummary } from "../../domain/executionSummary.ts";

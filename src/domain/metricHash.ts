@@ -22,7 +22,7 @@
 // code: types, comments and spacing don't count. What it calls, e.g. a helper or a list in the same
 // file, isn't followed.
 import { CryptoHasher } from "bun";
-import type { Metric } from "../export/declarations.ts";
+import type { Metric } from "./declarations.ts";
 
 const sha256 = (data: string) => new CryptoHasher("sha256").update(data).digest("hex");
 

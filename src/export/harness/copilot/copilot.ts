@@ -20,7 +20,7 @@
 // statistics to a file, and appends them to the result file as one more line:
 // {"type":"thunderjar.usage","data":<the usage file>}.
 import type { Copilot } from "./copilot.humans.ts";
-import { declareHarness, type HarnessModels, type ModelTokenCosts, type SkillsInvokedCollector, type TokenCosts, type ToolCall, type ToolCallsCollector } from "../../declarations.ts";
+import { declareHarness, type HarnessModels, type ModelTokenCosts, type SkillsInvokedCollector, type TokenCosts, type ToolCall, type ToolCallsCollector } from "../../../domain/declarations.ts";
 import { toolCallOf, type ToolShape } from "../../toolCalls.ts";
 import { writeModel, writeRunScript } from "../../files.ts";
 import { COMMAND_PATHS, type CommandContext, type CommandPaths, type CommandProvider, envAssignments, envRef, type WireApi, withoutV1 } from "../../harnessOptions.ts";

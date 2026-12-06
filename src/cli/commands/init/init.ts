@@ -1,3 +1,4 @@
+import type { Services } from "../../services.ts";
 import { $ } from "bun";
 import { Command } from "commander";
 import { type Repository, scaffold } from "./scaffold.ts";
@@ -62,7 +63,7 @@ export async function init(projectDir: string): Promise<InitResult> {
   return result;
 }
 
-export function createInitCommand(): Command {
+export function createInitCommand(services: Services): Command {
   return new Command("init")
     .description(
       "Scaffold the .thunderjar/ configuration folder in the current directory, with two test cases, one comparing models and one comparing harnesses, and starter prompt sets and harnesses to copy. Existing files are left as they are.",

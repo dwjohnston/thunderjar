@@ -1,9 +1,9 @@
-import type { Resolved } from "../export/declarations.ts";
+import type { Resolved } from "../domain/declarations.ts";
 import { registryHost } from "../domain/config/projectConfig.ts";
 import type { ContainerRunRecord, ExecutionRecord, FoundSecret } from "../services/RunDataStore/RunDataStore.ts";
 import { endedCleanly, knownCost, totalTokens } from "../domain/runFacts.ts";
 import { type Paint, plain } from "../services/Displayer/colour.ts";
-import type { Stat } from "../export/declarations.ts";
+import type { Stat } from "../domain/declarations.ts";
 
 export { agentEnd, endedCleanly, failureHint, knownCost, tokensOf, totalTokens } from "../domain/runFacts.ts";
 

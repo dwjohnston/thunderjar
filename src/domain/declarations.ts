@@ -7,7 +7,7 @@ import type {
   InitialPromptNamesByTask,
   PromptSetNames,
   TaskNames,
-} from "./parameterNames.ts";
+} from "../export/parameterNames.ts";
 
 // Each declareX() marks what it returns with its own name, so the config loader can tell a wrapped
 // default export from a bare one. Symbol.for, so the mark is recognised even when the user's

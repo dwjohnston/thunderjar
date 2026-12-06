@@ -10,7 +10,7 @@
  */
 
 // The shapes `runNext` passes between its levels. See project-md/human-safe-space/refactor-work/architecture-plan.md.
-import type { BuildOptions, ImageStore, TestCaseDeclaration } from "../../export/declarations.ts";
+import type { BuildOptions, ImageStore, TestCaseDeclaration } from "../../domain/declarations.ts";
 import type { Measurement } from "../../domain/config/measurements.ts";
 import type { Overrides } from "../../domain/config/overrides.ts";
 import type { Axis } from "../../domain/config/permutations.ts";
@@ -27,7 +27,9 @@ import type { Random } from "../../services/Random/Random.ts";
 import type { ContainerRunRecord, RunDataStore } from "../../services/RunDataStore/RunDataStore.ts";
 import type { Tracer } from "../../services/Tracer/Tracer.ts";
 
-export type { OutputFormat };
+import type { RunSettings } from "../../services/Services.ts";
+
+export type { OutputFormat, RunSettings };
 
 /** What `thunderjar run` is given on the command line. */
 export type RunOptions = Overrides & {
@@ -71,18 +73,6 @@ export type TestCaseConfig = TestCaseDeclaration & {
   measurements: Measurement[];
   /** The task's description, recorded with its runs' scores. Absent if it has none. */
   taskDescription?: string;
-};
-
-/** Settings from the environment that `runNext` needs. Open: whether these move onto `Env`. */
-export type RunSettings = {
-  /** The most containers running at once: THUNDERJAR_CONCURRENCY. Unset, the runtime's, or 1. */
-  concurrency?: number;
-  /** New runs wait while more committed images than this are still waiting to upload. */
-  uploadBacklogCap: number;
-  /** How many committed images upload at once. */
-  uploadConcurrency: number;
-  /** How long the first iteration of a permutation gets to write the prompt cache before the rest start. */
-  cacheWarmupMs: number;
 };
 
 /** Every service `runNext` uses, built once at the entry point. */

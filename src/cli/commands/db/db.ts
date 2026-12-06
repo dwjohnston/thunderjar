@@ -15,6 +15,7 @@
 // `thunderjar db migrate` (alias `db setup`): creates a postgresStore's schema and brings its tables
 // up to date, with the URL in its `adminUrlEnv`, so the URL every other command uses needs only to
 // select, insert and update. A sqliteStore creates its own tables, so there's nothing to migrate.
+import type { Services } from "../../services.ts";
 import { Command } from "commander";
 import { ConfigError, findThunderjarRoot } from "../../../domain/config/loader.ts";
 import { loadProjectConfig } from "../../../domain/config/projectConfig.ts";
@@ -60,6 +61,6 @@ function createDbMigrateCommand(): Command {
     );
 }
 
-export function createDbCommand(): Command {
+export function createDbCommand(services: Services): Command {
   return new Command("db").description("Set up and migrate the run data store.").addCommand(createDbMigrateCommand());
 }

@@ -3,7 +3,7 @@
 // statistic. Nothing is zero-filled: an iteration whose measure has no value (skipped, or errored
 // while measuring) is left out of every metric of it, and one whose value doesn't apply, failed, or
 // is missing is left out of that metric. Each is counted, with why.
-import type { Better, Stat } from "../export/declarations.ts";
+import type { Better, Stat } from "./declarations.ts";
 import type { ScoreKind } from "../instruments/instrument.ts";
 import type { ContainerRunRecord, MetricValue } from "../services/RunDataStore/RunDataStore.ts";
 

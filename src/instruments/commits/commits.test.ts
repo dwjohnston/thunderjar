@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { $ } from "bun";
-import type { Commit, MeasurementContext } from "../../export/declarations.ts";
+import type { Commit, MeasurementContext } from "../../domain/declarations.ts";
 import { TMP_DIR } from "../../testing/cli.ts";
 import { commits, parseGitLog } from "./commits.ts";
 

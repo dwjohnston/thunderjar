@@ -1,3 +1,4 @@
+import type { Services } from "../../services.ts";
 import { Command } from "commander";
 import { FOLDER, findThunderjarRoot, type Problem } from "../../../domain/config/loader.ts";
 import { painter } from "../../../services/Displayer/colour.ts";
@@ -26,7 +27,7 @@ export async function generate(cwd: string): Promise<{ path: string; problems: P
   return { path: `${root}/${GENERATED_PATH}`, problems };
 }
 
-export function createGenerateCommand(): Command {
+export function createGenerateCommand(services: Services): Command {
   return new Command("generate")
     .description(
       `Write the names declared under ${FOLDER}/parameters/ to ${FOLDER}/${GENERATED_PATH}, so a test case that names an undeclared parameter is a type error.`,

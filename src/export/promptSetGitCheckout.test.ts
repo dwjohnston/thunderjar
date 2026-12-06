@@ -1,7 +1,7 @@
 // 🤖 This file was created with AI. Humans: add your notes here.
 import { $ } from "bun";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { declaredBy } from "./declarations.ts";
+import { declaredBy } from "../domain/declarations.ts";
 import { PROMPT_FILE_PATTERN, promptSetGitCheckout, promptSetGitCheckoutScript } from "./promptSetGitCheckout.ts";
 
 const repo = "https://github.com/dwjohnston/thunderjar.git";

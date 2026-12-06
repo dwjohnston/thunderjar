@@ -2,7 +2,7 @@
  * Maintained by humans: the claudeCode preset's signature and its docs. Don't change this file; change
  * claudeCode.ts, which must match it.
  */
-import type { HarnessDeclaration } from "../../declarations.ts";
+import type { HarnessDeclaration } from "../../../domain/declarations.ts";
 import type { HelperOptions } from "../../harnessOptions.ts";
 
 export type ClaudeCodeOptions = HelperOptions;

@@ -93,7 +93,7 @@ export function inScope(path: string): boolean {
   if (!/^src\/.*\.tsx?$/.test(path)) return false;
   if (path.startsWith("src/gauntlet/")) return false;
   // Exempt: the services, the logger and the composition root.
-  if (path.startsWith("src/services/") || path.startsWith("src/log/") || path === "src/main.ts") return false;
+  if (path.startsWith("src/services/") || path.startsWith("src/log/") || path === "src/main.ts" || path === "src/measureTesting/index.ts") return false;
   // Test code.
   if (/\.(test|stories)\.tsx?$/.test(path)) return false;
   if (/\.(humans|comprehensive)\./.test(path)) return false;
@@ -124,4 +124,20 @@ export function violations(path: string, source: string, rules: Rule[] = RULES):
     }
   });
   return found;
+}
+
+/**
+ * Synchronous IO: banned everywhere in src/, the services included. `bun:sqlite` has no
+ * asynchronous API, so the SQLite store is the one exception.
+ */
+export const SYNC_RULE: Rule = {
+  kind: "synchronous IO",
+  patterns: [/\b(scan|spawn|readFile|writeFile|exists|stat|lstat|mkdir|readdir|rm|unlink|copyFile|rename|exec|execFile|sleep|appendFile|realpath|access)Sync\(/, /(?<![.\w$])require\(/],
+};
+
+/** Whether the synchronous IO rule applies to `path`: all of src/ but test code and src/gauntlet. */
+export function inSyncScope(path: string): boolean {
+  if (!/^src\/.*\.tsx?$/.test(path) || path.startsWith("src/gauntlet/")) return false;
+  if (/\.(test|stories)\.tsx?$/.test(path) || path.endsWith("TestSupport.ts") || path.startsWith("src/testing/") || /\/(fixtures|test|testing)\//.test(path)) return false;
+  return true;
 }

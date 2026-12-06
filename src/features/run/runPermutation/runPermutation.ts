@@ -10,7 +10,7 @@
  */
 
 // One run: start → secrets → agent → wait → commit, then measure and upload in parallel.
-import type { Reply } from "../../../export/declarations.ts";
+import type { Reply } from "../../../domain/declarations.ts";
 import { AXES, parsePair } from "../../../domain/config/permutations.ts";
 import { agentOutput, head, storedStderr } from "../../../domain/agentOutput.ts";
 import { parseExecution } from "../../../domain/containerRun.ts";

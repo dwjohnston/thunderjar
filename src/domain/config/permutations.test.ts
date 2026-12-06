@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { TestCaseDeclaration } from "../../export/declarations.ts";
+import type { TestCaseDeclaration } from "../declarations.ts";
 import { abbreviateHash, expandPermutations, matrixShape } from "./permutations.ts";
 
 const ONE: TestCaseDeclaration = {

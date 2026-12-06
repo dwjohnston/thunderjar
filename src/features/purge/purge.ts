@@ -20,7 +20,7 @@
 // From the image store, an image is deleted through the registry's standard API. Once the
 // registry refuses a delete, the rest go straight to the store's `deleteCommand`, if it has one;
 // without one, they stay, and their runs aren't marked as purged from the store.
-import type { ImageStore } from "../../export/declarations.ts";
+import type { ImageStore } from "../../domain/declarations.ts";
 import { imagesIn } from "../../services/Docker/dockerCli.ts";
 import type { LocalRemoval } from "../../services/Docker/localImages.ts";
 import { type RegistryClient, RegistryError } from "../../services/Docker/registry.ts";

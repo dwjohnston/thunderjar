@@ -5,7 +5,7 @@ import {
   declareHarness,
   declareInitialPrompt,
   declarePromptSet,
-} from "../export/declarations.ts";
+} from "./declarations.ts";
 import { ConfigError } from "./config/loader.ts";
 import { PARAMETER_DIRS, type PrerunParameters, renderPrerun } from "./prerunDockerfile.ts";
 

@@ -86,19 +86,19 @@ export function createProgram(services: Services): Command {
       configureLog({ path, level: options.verbose ? "debug" : (options.logLevel ?? DEFAULT_LOG_LEVEL) });
       log.debug({ command: command.name(), args: command.args, options: command.opts(), version: pkg.version, cwd: process.cwd() }, "command started");
     })
-    .addCommand(createInitCommand())
-    .addCommand(createGenerateCommand())
+    .addCommand(createInitCommand(services))
+    .addCommand(createGenerateCommand(services))
     .addCommand(createRunCommand(services))
-    .addCommand(createDoctorCommand())
-    .addCommand(createDbCommand())
-    .addCommand(createExecutionsCommand())
-    .addCommand(createShowCommand())
-    .addCommand(createViewCommand())
-    .addCommand(createRemeasureCommand())
-    .addCommand(createRescoreCommand())
-    .addCommand(createCheckoutCommand())
-    .addCommand(createPurgeCommand())
-    .addCommand(createCaptureCommand());
+    .addCommand(createDoctorCommand(services))
+    .addCommand(createDbCommand(services))
+    .addCommand(createExecutionsCommand(services))
+    .addCommand(createShowCommand(services))
+    .addCommand(createViewCommand(services))
+    .addCommand(createRemeasureCommand(services))
+    .addCommand(createRescoreCommand(services))
+    .addCommand(createCheckoutCommand(services))
+    .addCommand(createPurgeCommand(services))
+    .addCommand(createCaptureCommand(services));
   // Commands made on their own and added don't inherit the program's help settings.
   for (const command of [program, ...program.commands, ...program.commands.flatMap((c) => c.commands)]) command.configureHelp(HELP_STYLES);
   return program;

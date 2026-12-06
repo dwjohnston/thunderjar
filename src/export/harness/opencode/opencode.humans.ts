@@ -2,7 +2,7 @@
  * Maintained by humans: the opencode preset's signature and its docs. Don't change this file; change
  * opencode.ts, which must match it.
  */
-import type { HarnessDeclaration } from "../../declarations.ts";
+import type { HarnessDeclaration } from "../../../domain/declarations.ts";
 import type { HelperOptions } from "../../harnessOptions.ts";
 import type { OpenCodeModelConfig, OpenCodeModels } from "./opencode.ts";
 

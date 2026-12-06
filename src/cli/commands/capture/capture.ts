@@ -13,6 +13,7 @@
 // thunderjar/capture/<session>, to triage and replay as evals. `install` and `uninstall` turn it on and
 // off for a harness, `list` shows the captures, `show` prints one, `push` shares them, and `import` copies branches into
 // refs. `prompt` and `stop` are what the hooks run, left out of --help.
+import type { Services } from "../../services.ts";
 import { Command, Option } from "commander";
 import { HARNESSES, type HarnessId } from "../../../features/capture/adapters.ts";
 import { importBranches } from "../../../features/capture/branch.ts";
@@ -70,7 +71,7 @@ function hookCommand(hook: (typeof HOOKS)[number]): Command {
     .action(async (options: { harness: HarnessId }) => runHookCommand(hook, options.harness));
 }
 
-export function createCaptureCommand(): Command {
+export function createCaptureCommand(services: Services): Command {
   const capture = new Command("capture").description(
     "Record every coding-agent session in this repository as git refs under refs/thunderjar/capture/, for Claude Code, Copilot CLI and OpenCode: each prompt's starting code, and each turn's result. With THUNDERJAR_CAPTURE_STORE=branch, the default in Claude Code cloud sessions (CLAUDE_CODE_REMOTE=true), each session is a branch instead, thunderjar/capture/<session>, one commit per record, for remotes that take only branches.",
   );

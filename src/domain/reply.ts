@@ -1,5 +1,5 @@
 // The agent's final reply: read from the text of its result file by its harness's `collectReply`.
-import type { HarnessDeclaration, Reply } from "../export/declarations.ts";
+import type { HarnessDeclaration, Reply } from "./declarations.ts";
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 

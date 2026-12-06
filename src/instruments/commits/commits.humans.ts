@@ -2,7 +2,7 @@
  * Maintained by humans: the `commits` instrument's config, value and docs. Don't change this
  * file; change the instrument, which must match it.
  */
-import type { Commit } from "../../export/declarations.ts";
+import type { Commit } from "../../domain/declarations.ts";
 
 /**
  * @docs

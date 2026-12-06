@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { MeasurementDeclaration } from "../export/declarations.ts";
+import type { MeasurementDeclaration } from "./declarations.ts";
 import type { Measurement } from "./config/measurements.ts";
 import { measureContainerRun, withCollectorsVersion } from "./measure.ts";
 import type { RecordedMeasure } from "../services/RunDataStore/RunDataStore.ts";

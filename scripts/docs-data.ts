@@ -11,7 +11,7 @@ export type CommandData = { name: string; description: string; help: string };
 export type DocsData = {
   program: { name: string; description: string; help: string };
   commands: CommandData[];
-  /** The declaration reference as Markdown, from the `@docs` comments in src/export/declarations.ts. */
+  /** The declaration reference as Markdown, from the `@docs` comments in src/domain/declarations.ts. */
   declarationReference?: string;
   /** Each `@kind heading` section of it on its own, by heading name, e.g. `declareBaseImage`. */
   declarationSections?: Record<string, string>;
@@ -49,7 +49,7 @@ export async function docsData(root: string): Promise<DocsData> {
   const data: DocsData = { program: describe(program), commands: program.commands.map(describe) };
 
   // Older releases may have no declarations, or no generator for them.
-  const declarations = file(`${root}/src/export/declarations.ts`);
+  const declarations = file(`${root}/src/domain/declarations.ts`);
   const docgenPath = `${root}/scripts/docgen.ts`;
   if ((await declarations.exists()) && (await file(docgenPath).exists())) {
     const docgen = (await import(docgenPath)) as typeof import("./docgen.ts");

@@ -1,4 +1,4 @@
-import type { MeasurementContext } from "../../export/declarations.ts";
+import type { MeasurementContext } from "../../domain/declarations.ts";
 import { type Instrument, checkString, show } from "../instrument.ts";
 import type { BunTestFileConfig, BunTestFileValue } from "./bunTestFile.humans.ts";
 

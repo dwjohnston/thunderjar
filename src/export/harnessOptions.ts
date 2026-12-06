@@ -13,7 +13,7 @@
  */
 // The options every out-of-the-box harness helper shares: `provider`, where the harness sends its
 // requests, and `command`, a function of `CommandContext` that gives the run script's command.
-import type { SettingValue } from "./declarations.ts";
+import type { SettingValue } from "../domain/declarations.ts";
 import { MODEL_PATH, PROMPT_PATH, RESULT_PATH, USAGE_PATH } from "./files.ts";
 
 /** A model provider other than the harness's own: its API's address, and the variable that holds its key. */

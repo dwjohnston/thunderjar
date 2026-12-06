@@ -12,7 +12,7 @@
  *
  */
 import { describe, expect, test } from "bun:test";
-import type { TestCaseDeclaration } from "../../export/declarations.ts";
+import type { TestCaseDeclaration } from "../declarations.ts";
 import { envOf, secretEnvOf, testCaseEnvProblems } from "./testCaseEnv.ts";
 
 describe("testCaseEnvProblems", () => {

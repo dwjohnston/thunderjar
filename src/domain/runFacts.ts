@@ -1,6 +1,6 @@
 // Facts about a recorded container run that both the summary of an execution and the CLI's output
 // read: how its agent ended, and its tokens and cost.
-import type { ModelTokenCosts, TokenCosts } from "../export/declarations.ts";
+import type { ModelTokenCosts, TokenCosts } from "./declarations.ts";
 import type { Execution } from "../services/RunDataStore/RunDataStore.ts";
 
 /**

@@ -3,7 +3,7 @@
 // `docker run -e NAME`. A harness's entry can be `{ oneOf: [...] }`, any one of several, e.g. a
 // subscription token or an API key: the first that's set is the one passed, so an agent that
 // prefers one when given both never sees the other.
-import type { HarnessDeclaration, RequiredEnv, TestCaseDeclaration } from "../../export/declarations.ts";
+import type { HarnessDeclaration, RequiredEnv, TestCaseDeclaration } from "../declarations.ts";
 import { ENV_NAME } from "./envName.ts";
 import { PARAMETERS } from "./folders.ts";
 import { ConfigError, loadDeclaration, type Problem, problemsError } from "./loader.ts";

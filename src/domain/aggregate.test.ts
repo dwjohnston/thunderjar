@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { Stat } from "../export/declarations.ts";
+import type { Stat } from "./declarations.ts";
 import type { ContainerRunRecord, MetricValue, RecordedOutcome } from "../services/RunDataStore/RunDataStore.ts";
 import { type AggregatedMetric, aggregateScored, combine } from "./aggregate.ts";
 import { scoreOf } from "./scoreOf.ts";

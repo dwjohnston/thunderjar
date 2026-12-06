@@ -10,7 +10,7 @@
  */
 
 // What runNext's own tests start from: a resolved config, and every dependency as a fake.
-import type { HarnessDeclaration } from "../../../export/declarations.ts";
+import type { HarnessDeclaration } from "../../../domain/declarations.ts";
 import { AXES, type HashedPermutation } from "../../../domain/config/permutations.ts";
 import { NOT_REPORTED } from "../../../domain/planExecution.ts";
 import { FakeApplicationState } from "../../../services/ApplicationState/FakeApplicationState.ts";

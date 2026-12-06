@@ -29,7 +29,7 @@ import type {
   ResolveCtx,
   SettingValue,
   TestCaseDeclaration,
-} from "../export/declarations.ts";
+} from "./declarations.ts";
 import { FILES, PARAMETERS } from "./config/folders.ts";
 import { ConfigError, existsIn, loadDeclaration, type Problem, problemsError } from "./config/loader.ts";
 import { AXES, type Axis, expandPermutations, type HashedPermutation, parsePair } from "./config/permutations.ts";

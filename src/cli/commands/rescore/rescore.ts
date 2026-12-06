@@ -13,6 +13,7 @@
 // metrics as they are on disk now, and records the scores under their hashes, with no container.
 // For a metric changed alone, e.g. mean to median. A run whose measures aren't of the task's
 // measurements as they are now needs `remeasure`, and is left as it was. Nothing rescores on its own.
+import type { Services } from "../../services.ts";
 import { Command } from "commander";
 import { findThunderjarRoot } from "../../../domain/config/loader.ts";
 import { loadMeasurements } from "../../../domain/config/measurements.ts";
@@ -65,7 +66,7 @@ async function rescore(cwd: string, task: string, { dataDir, json = false }: Opt
   if (json) printJson({ metricsHash, rescored, notRescored });
 }
 
-export function createRescoreCommand(): Command {
+export function createRescoreCommand(services: Services): Command {
   return new Command("rescore")
     .description(
       "Score the stored measures of every recorded run of a task by its metrics as they are on disk now, with no container, e.g. after changing a metric from mean to median. Runs whose measurements have changed since are left as they were: remeasure them.",

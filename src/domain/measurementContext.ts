@@ -1,7 +1,7 @@
 // The measurement context over a measurement container: one started from a postrun image, for
 // a container run's measurements, and removed once they're taken. The instrument's logic runs on the host; what it
 // asks of the context runs in the container, so nothing it writes reaches the postrun image.
-import type { MeasurementContext, SkillsInvoked, SkillsInvokedCollector, SkillsInvokedCtx, ToolCall, ToolCalls, ToolCallsCollector, ToolCallsCtx } from "../export/declarations.ts";
+import type { MeasurementContext, SkillsInvoked, SkillsInvokedCollector, SkillsInvokedCtx, ToolCall, ToolCalls, ToolCallsCollector, ToolCallsCtx } from "./declarations.ts";
 import { TOOL_KINDS } from "../export/toolCalls.ts";
 import { type DockerRuntime, isRuntime, localRuntime } from "../services/Docker/dockerCli.ts";
 import { openShellSession } from "../services/Docker/shellSession.ts";

@@ -19,11 +19,12 @@
 // test case's, of every past execution of it. Nothing is carried forward: the new pass becomes the
 // run's `result`, stamped with its harness's collectors version; earlier passes are kept beside it,
 // in `earlierResults`. Each run remeasured is then scored, at its new pass.
+import type { Services } from "../../services.ts";
 import { saveSummary } from "../../../domain/saveSummary.ts";
 import { scoreAndRecord } from "../../../domain/recordScores.ts";
 import { loadTaskDescription } from "../../../domain/config/taskDescription.ts";
 import { Command } from "commander";
-import type { HarnessDeclaration } from "../../../export/declarations.ts";
+import type { HarnessDeclaration } from "../../../domain/declarations.ts";
 import { PARAMETERS } from "../../../domain/config/folders.ts";
 import { findThunderjarRoot, loadDeclaration, type Problem } from "../../../domain/config/loader.ts";
 import { loadMeasurements } from "../../../domain/config/measurements.ts";
@@ -132,7 +133,7 @@ async function remeasure(cwd: string, target: string, { dataDir, imagePrefix, js
   if (json) printJson({ remeasured, skipped, failed });
 }
 
-export function createRemeasureCommand(): Command {
+export function createRemeasureCommand(services: Services): Command {
   return new Command("remeasure")
     .description(
       "Take a new pass of every one of the task's measurements, as they are on disk now, of past container runs, without running their agents again: each run is measured in a new measurement container from its postrun image, with its harness's collectors as they are now, and scored. Nothing is carried forward: the new pass is what `show` shows; earlier passes are kept beside it.",

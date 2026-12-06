@@ -14,7 +14,7 @@
 
 // A test case's own environment variables: `env`, with values written in the test case, and
 // `secretEnv`, names only, whose values stay in the shell that runs Thunderjar.
-import type { TestCaseDeclaration } from "../../export/declarations.ts";
+import type { TestCaseDeclaration } from "../declarations.ts";
 import { ENV_NAME } from "./envName.ts";
 import { envNamesProblem } from "./requiredEnv.ts";
 

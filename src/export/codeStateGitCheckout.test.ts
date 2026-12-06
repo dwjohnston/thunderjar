@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { codeStateGitCheckout } from "./codeStateGitCheckout.ts";
-import { declaredBy } from "./declarations.ts";
+import { declaredBy } from "../domain/declarations.ts";
 
 const repo = "https://github.com/dwjohnston/thunderjar.git";
 const SHA = "530f47780718b56122d2fce6a8d87011632cf546";

@@ -2,7 +2,7 @@
 // a stale generated file or an ignored type error is still caught. Only the declarations the test
 // case names are loaded, so a broken one stops only the test cases naming it.
 import { RUN_SCRIPT_PATH } from "../../export/files.ts";
-import type { HarnessModels, TestCaseDeclaration } from "../../export/declarations.ts";
+import type { HarnessModels, TestCaseDeclaration } from "../declarations.ts";
 import { foldersIn, PARAMETERS } from "./folders.ts";
 import { ConfigError, existsIn, FOLDER, loadDeclaration, type Problem, problemsError } from "./loader.ts";
 import { modelsProblem, splitPair } from "./harnessModels.ts";

@@ -7,7 +7,7 @@ const [command, hook, ...rest] = process.argv.slice(2);
 if (command === "capture" && isHook(hook)) {
   await runHookCommand(hook, harnessArg(rest));
 } else {
-  const [{ createProgram }, { createClockService }, { createEnvService }, { createIoService }, { createDockerService }, { findThunderjarRoot, ConfigError }, { loadProjectConfig }, { dataDirFromArgs, openStore }, { lazyRunDataStore }, { createRandomService }, { createFsService }, { createApplicationStateService }, { createDisplayerService }, { renderRun, fitTo }, { painter }, { createInterrupts }] =
+  const [{ createProgram }, { createClockService }, { createEnvService }, { createIoService }, { createDockerService }, { findThunderjarRoot, ConfigError }, { loadProjectConfig }, { dataDirFromArgs, openStore }, { lazyRunDataStore }, { createRandomService }, { createFsService }, { createApplicationStateService }, { createDisplayerService }, { renderRun, fitTo }, { painter }, { createInterrupts }, { createProcessService }, { createHttpService }] =
     await Promise.all([
       import("./cli/program.ts"),
       import("./services/Clock/Clock.ts"),
@@ -25,6 +25,8 @@ if (command === "capture" && isHook(hook)) {
       import("./services/Displayer/renderRun/renderRun.ts"),
       import("./services/Displayer/colour.ts"),
       import("./services/Interrupts/Interrupts.ts"),
+      import("./services/Process/Process.ts"),
+      import("./services/Http/Http.ts"),
     ]);
   /**
    * The runtime's command, from the config of the project in `cwd`. Null with no runtime, or no
@@ -93,6 +95,8 @@ if (command === "capture" && isHook(hook)) {
     runDataStoreLocation: async () => (await openOnce()).where,
     random: createRandomService(clock),
     fs: createFsService(),
+    process: createProcessService(),
+    http: createHttpService(),
     state,
     displayer,
     tracer,

@@ -1,3 +1,4 @@
+import type { Services } from "../../services.ts";
 import { Command } from "commander";
 import { findThunderjarRoot } from "../../../domain/config/loader.ts";
 import { loadProjectConfig } from "../../../domain/config/projectConfig.ts";
@@ -108,7 +109,7 @@ async function doctor(cwd: string, json = false): Promise<void> {
   }
 }
 
-export function createDoctorCommand(): Command {
+export function createDoctorCommand(services: Services): Command {
   return new Command("doctor")
     .description(
       "Check the project's setup: that thunderjar.config.ts loads, that Docker has a login for the image store's registry, and, with a runtime, that it can pull from the image store: a tiny probe image is built and pushed locally, then pulled through the runtime.",

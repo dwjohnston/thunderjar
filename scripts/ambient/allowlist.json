@@ -42,5 +42,6 @@
   "src/features/run/runtimeHooks/runtimeHooks.ts",
   "src/features/run/secretSearch/secretSearch.ts",
   "src/instruments/bunTestFile/bunTestFile.ts",
-  "src/measureTesting/measure.ts"
+  "src/measureTesting/measure.ts",
+  "src/services/Fs/Fs.ts"
 ]

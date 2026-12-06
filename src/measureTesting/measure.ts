@@ -1,7 +1,7 @@
 // `measure()`: takes a measurement against fixture files, on the host, for a project's own
 // `bun test` tests of its measurements. It ships in the package, as `thunderjar/testing`.
 import { $, Glob } from "bun";
-import type { DeclaredMeasurement, MeasurementContext, Metric, Reply, ToolCall } from "../export/declarations.ts";
+import type { DeclaredMeasurement, MeasurementContext, Metric, Reply, ToolCall } from "../domain/declarations.ts";
 import { scoreOf } from "../domain/scoreOf.ts";
 import { type Instrument, instruments } from "../instruments/instruments.ts";
 

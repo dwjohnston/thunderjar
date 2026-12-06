@@ -8,7 +8,7 @@ import {
   declareInitialPrompt,
   declareMeasurement,
   declarePromptSet,
-} from "./declarations.ts";
+} from "../domain/declarations.ts";
 import { claudeCode } from "./harness/claudeCode/claudeCode.ts";
 import { writeModel, writeRunScript } from "./files.ts";
 import { OPENROUTER } from "./harnessOptions.ts";

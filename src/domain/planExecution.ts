@@ -7,7 +7,7 @@ import type {
   InitialPromptDeclaration,
   TestCaseDeclaration,
   TokenCostCollector,
-} from "../export/declarations.ts";
+} from "./declarations.ts";
 import { PARAMETERS } from "./config/folders.ts";
 import { loadDeclaration, type Problem, problemsError } from "./config/loader.ts";
 import { type HashedPermutation, parsePair } from "./config/permutations.ts";

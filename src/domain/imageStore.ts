@@ -3,7 +3,7 @@
 //
 // Pushing needs the user's `docker login` for the registry. It's checked before anything is built
 // or run, so a missing login fails in seconds, not after the agents have run.
-import type { ImageStore } from "../export/declarations.ts";
+import type { ImageStore } from "./declarations.ts";
 import { registryHost } from "./config/projectConfig.ts";
 import { checkLogin, DockerLoginError, type DockerRuntime, localRuntime, pullImage, pushImage } from "../services/Docker/dockerCli.ts";
 

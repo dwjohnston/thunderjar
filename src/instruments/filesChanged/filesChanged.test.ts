@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { $ } from "bun";
-import type { FileChanges, MeasurementContext } from "../../export/declarations.ts";
+import type { FileChanges, MeasurementContext } from "../../domain/declarations.ts";
 import { TMP_DIR } from "../../testing/cli.ts";
 import { filesChanged, filterByGlob, parseNameStatus, parseUntracked } from "./filesChanged.ts";
 

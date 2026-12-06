@@ -1,6 +1,7 @@
 // `thunderjar view`: a local web page for browsing the run data store. A Bun server answers a small
 // JSON API from the store, and serves a client-rendered React app that reads it. The store is
 // read afresh on each request, so a reload shows runs recorded since the page opened.
+import type { Services } from "../../services.ts";
 import { Command, Option } from "commander";
 import { ConfigError, findThunderjarRoot } from "../../../domain/config/loader.ts";
 import { type ExecutionSummary as Summary, summariseExecution } from "../../../domain/executionSummary.ts";
@@ -163,7 +164,7 @@ async function view(cwd: string, port: number, dataDir?: string, supabase = fals
   print(`${paint.dim("Open")} ${paint.bold(paint.cyan(String(server.url)))}`);
 }
 
-export function createViewCommand(): Command {
+export function createViewCommand(services: Services): Command {
   return new Command("view")
     .description("Start a local web page for browsing the executions and container runs in the run data store. Runs until stopped.")
     .addOption(dataDirOption())

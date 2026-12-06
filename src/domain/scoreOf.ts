@@ -1,6 +1,6 @@
 // How one metric scores a value of its instrument: shared by a run's aggregation and by
 // `measure()`, the test helper, which ships in the package, so it imports only the api and instruments.
-import type { Metric } from "../export/declarations.ts";
+import type { Metric } from "./declarations.ts";
 import { type Instrument, instruments, STATS } from "../instruments/instruments.ts";
 
 const show = (value: unknown) => (typeof value === "number" ? String(value) : (JSON.stringify(value) ?? String(value)));

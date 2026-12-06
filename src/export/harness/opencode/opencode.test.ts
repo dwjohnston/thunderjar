@@ -1,6 +1,6 @@
 // The OpenCode readers, against an `opencode run --format json` result: JSON lines, one event each.
 import { describe, expect, test } from "bun:test";
-import { declaredBy } from "../../declarations.ts";
+import { declaredBy } from "../../../domain/declarations.ts";
 import { ANTHROPIC, OPENROUTER } from "../../harnessOptions.ts";
 import { collectOpenCodeSkillsInvoked, collectOpenCodeToolCalls, opencode, opencodeReply, opencodeSkillsInvoked, opencodeTokenCosts, opencodeToolCalls } from "./opencode.ts";
 

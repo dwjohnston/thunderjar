@@ -2,7 +2,7 @@
  * Maintained by humans: the options every harness preset takes, and their docs. Don't change this
  * file; change the presets, which must match it.
  */
-import type { HarnessModels, RequiredEnv, SettingValue } from "./declarations.ts";
+import type { HarnessModels, RequiredEnv, SettingValue } from "../domain/declarations.ts";
 import type { CommandContext, Provider } from "./harnessOptions.ts";
 
 /**

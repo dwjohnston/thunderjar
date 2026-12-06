@@ -2,7 +2,7 @@
 // 2.1.316 run on DeepSeek's Anthropic-compatible API, whose model its price table doesn't know.
 import { describe, expect, test } from "bun:test";
 import { CLAUDE_CODE_COMMAND, CLAUDE_CODE_EFFORTS, claudeCode, claudeCodeReply, claudeCodeSkillsInvoked, claudeCodeTokenCosts, claudeCodeToolCalls, collectClaudeCodeSkillsInvoked, collectClaudeCodeToolCalls } from "./claudeCode.ts";
-import { declaredBy } from "../../declarations.ts";
+import { declaredBy } from "../../../domain/declarations.ts";
 import { ANTHROPIC, OPENROUTER } from "../../harnessOptions.ts";
 
 const REAL = await Bun.file(`${import.meta.dir}/claudeCode.deepseek.result.json`).text();

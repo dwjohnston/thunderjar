@@ -2,7 +2,7 @@
 // with the usage line the run script appended.
 import { describe, expect, test } from "bun:test";
 import { collectCopilotSkillsInvoked, collectCopilotToolCalls, copilot, copilotReply, copilotSkillsInvoked, copilotTokenCosts, copilotToolCalls } from "./copilot.ts";
-import { declaredBy } from "../../declarations.ts";
+import { declaredBy } from "../../../domain/declarations.ts";
 import { ANTHROPIC, OPENROUTER } from "../../harnessOptions.ts";
 
 const RESULT = await Bun.file(`${import.meta.dir}/copilot.result.jsonl`).text();

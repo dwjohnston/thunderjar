@@ -6,7 +6,7 @@
 // Commands can go to a runtime instead: a command that takes the `docker` CLI's arguments, e.g.
 // `docker --context cloud`. With one, images are built on its daemon too, and pushed from there.
 import { $ } from "bun";
-import type { BuildOptions } from "../../export/declarations.ts";
+import type { BuildOptions } from "../../domain/declarations.ts";
 import { moduleLogger } from "../../log/logger.ts";
 import { type Clock, createClockService, type TimerHandle } from "../Clock/Clock.ts";
 import type { ContainerRunner } from "../ContainerRunner/ContainerRunner.ts";

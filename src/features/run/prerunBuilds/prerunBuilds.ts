@@ -9,7 +9,7 @@
 //                          Its index.ts, and anything else beside files/, is never copied.
 import type { DockerService } from "../../../services/Docker/Docker.ts";
 import { $ } from "bun";
-import type { BuildOptions } from "../../../export/declarations.ts";
+import type { BuildOptions } from "../../../domain/declarations.ts";
 import { FILES, PARAMETERS } from "../../../domain/config/folders.ts";
 import { existsIn } from "../../../domain/config/loader.ts";
 import { type HashedPermutation, parsePair } from "../../../domain/config/permutations.ts";

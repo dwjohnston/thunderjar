@@ -2,11 +2,12 @@
 // permutation with each metric aggregated across its iterations, or one container run's record.
 // Metrics are the store's: the values runs were scored with, under the metrics hash of the group
 // shown, the newest by default. A run outside that group is outdated: its metrics are blank.
+import type { Services } from "../../services.ts";
 import { Command } from "commander";
 import { findThunderjarRoot } from "../../../domain/config/loader.ts";
 import { hasOverrides, showOverrides } from "../../../domain/config/overrides.ts";
 import { AXES, abbreviateHash } from "../../../domain/config/permutations.ts";
-import type { ModelTokenCosts, Reply, Stat, TokenCosts } from "../../../export/declarations.ts";
+import type { ModelTokenCosts, Reply, Stat, TokenCosts } from "../../../domain/declarations.ts";
 import { STATS } from "../../../instruments/instruments.ts";
 import { containerRunId } from "../../../domain/containerRunId.ts";
 import { type ExecutionSummary, type PermutationSummary, type RunStanding, runName, runStanding, type StoredScores, summariseExecution } from "../../../domain/executionSummary.ts";
@@ -447,7 +448,7 @@ async function show(cwd: string, executionId: string, containerRun: string | und
   print(renderContainerRun(record, painter(), metrics));
 }
 
-export function createShowCommand(): Command {
+export function createShowCommand(services: Services): Command {
   return new Command("show")
     .description(
       "Show an execution's recorded results: a row per permutation, with each metric aggregated across its iterations by its statistic, from the scores in the store, of the task's newest group of runs that compare. Runs outside it are outdated: their metrics are left out. Given a container run, show that one iteration instead: its parameters, how the agent ran, each measure's stored value, and each metric's score.",

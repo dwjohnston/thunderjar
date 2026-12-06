@@ -27,7 +27,7 @@ import type {
   SettingValue,
   InitialPromptDeclaration,
   PromptSetDeclaration,
-} from "../export/declarations.ts";
+} from "./declarations.ts";
 import { type Problem, problemsError } from "./config/loader.ts";
 
 /** The parameters copied into the build context as folders. */

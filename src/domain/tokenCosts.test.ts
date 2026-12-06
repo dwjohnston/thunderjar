@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { TokenCostCollector, TokenCosts } from "../export/declarations.ts";
+import type { TokenCostCollector, TokenCosts } from "./declarations.ts";
 import { collectTokenCosts } from "./tokenCosts.ts";
 
 const CTX = { version: "1.0.0", modelId: "fake-model-small-001" };

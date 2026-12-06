@@ -12,7 +12,7 @@
 // command is read word by word, for a program that prints or searches a file followed by the file.
 // So it misses a read it can't see, e.g. a script that opens the file, or a glob such as `cat *.md`:
 // a file not found is "no read Thunderjar recognises", not "never read".
-import type { ToolCall } from "../../export/declarations.ts";
+import type { ToolCall } from "../../domain/declarations.ts";
 import { type Instrument, show } from "../instrument.ts";
 import type { FileReadConfig, FileReadValue } from "./fileRead.humans.ts";
 

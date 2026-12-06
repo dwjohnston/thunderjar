@@ -11,7 +11,7 @@
 // Turning a harness's own tool calls into Thunderjar's `ToolCall`s: each keeps the harness's name
 // for its tool, and gets a kind from a vocabulary every harness shares, so a measurement can ask
 // "how many shell commands" of any harness, or "how many `view` calls" of Copilot alone.
-import type { ToolCall, ToolKind } from "./declarations.ts";
+import type { ToolCall, ToolKind } from "../domain/declarations.ts";
 
 /** Every kind of tool call, as `ToolKind` lists them. */
 export const TOOL_KINDS = ["read", "edit", "search", "shell", "web", "skill", "subagent", "other"] as const satisfies readonly ToolKind[];

@@ -8,7 +8,7 @@
 // The ref is pinned to a commit by `resolve`, as for `codeStateGitCheckout`, so a moved branch
 // changes the hash and a stale image is never reused.
 import { resolveGitCheckout } from "./codeStateGitCheckout.ts";
-import { declarePromptSet, type PromptSetDeclaration } from "./declarations.ts";
+import { declarePromptSet, type PromptSetDeclaration } from "../domain/declarations.ts";
 
 /**
  * The paths that are prompt files, as an extended regex over paths from the repository's root.

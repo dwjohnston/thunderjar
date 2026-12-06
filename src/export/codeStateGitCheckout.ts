@@ -11,7 +11,7 @@
 // that no branch holds any more (squash-merged) still works, on hosts that allow it (GitHub does).
 // By default only that commit is fetched, and .thunderjar/ is removed, so the agent can't read
 // the experiment from the clone: `noHistory: false` and `removeThunderjar: false` turn those off.
-import { declareCodeState, type CodeStateDeclaration } from "./declarations.ts";
+import { declareCodeState, type CodeStateDeclaration } from "../domain/declarations.ts";
 
 /** A bare `ref` string would be ambiguous (`abc123` could be a branch), so there are three keys, one at a time. */
 /**

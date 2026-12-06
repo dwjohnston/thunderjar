@@ -10,6 +10,7 @@
 
 // `thunderjar purge capture`: deletes captured sessions, in both stores, refs/thunderjar/capture/<session>/*
 // and the thunderjar/capture/<session> branches. Says what it would delete, and asks first.
+import type { Services } from "../../services.ts";
 import { Command, Option } from "commander";
 import { repoRoot } from "../../../features/capture/git.ts";
 import { localCaptureRefs, VERDICTS, type Verdict } from "../../../features/capture/list.ts";
@@ -121,7 +122,7 @@ async function purgeCapture(cwd: string, sessions: string[], options: CaptureOpt
   report(targets);
 }
 
-export function createPurgeCaptureCommand(): Command {
+export function createPurgeCaptureCommand(services: Services): Command {
   return new Command("capture")
     .description("Delete captured sessions, from both stores: refs/thunderjar/capture/<session>/* and the thunderjar/capture/<session> branches. Says what it would delete, and asks first.")
     .argument("[sessions...]", "the full IDs of the sessions to delete, as `capture list` shows them")

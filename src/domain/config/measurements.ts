@@ -2,7 +2,7 @@
 // instrument. A file whose name has a further dot, such as `isPrime.test.ts`, is a file
 // that comes with a measurement, not a measurement.
 import { CryptoHasher } from "bun";
-import type { InstrumentName, MeasurementDeclaration, Stat } from "../../export/declarations.ts";
+import type { InstrumentName, MeasurementDeclaration, Stat } from "../declarations.ts";
 import { instruments, isInstrumentName, isStat, STATS } from "../../instruments/instruments.ts";
 import { PARAMETERS, tsFilesIn } from "./folders.ts";
 import { existsIn, FOLDER, loadDeclaration, type Problem, problemsError } from "./loader.ts";

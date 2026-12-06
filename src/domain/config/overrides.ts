@@ -15,7 +15,7 @@
 
 // Parameter overrides: lists given on the command line, each replacing one of a test case's lists
 // for one execution, without editing its file.
-import type { TestCaseDeclaration } from "../../export/declarations.ts";
+import type { TestCaseDeclaration } from "../declarations.ts";
 import { foldersIn, PARAMETERS, tsFilesIn } from "./folders.ts";
 import { ConfigError } from "./loader.ts";
 import { type Axis, parsePair } from "./permutations.ts";

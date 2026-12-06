@@ -12,7 +12,7 @@
 // The hashes of the issue's table: which edits change a measurement's hash, its metrics' hashes,
 // and the complete metrics hash. https://github.com/dwjohnston/thunderjar/issues/368
 import { describe, expect, test } from "bun:test";
-import type { Metric } from "../export/declarations.ts";
+import type { Metric } from "./declarations.ts";
 import { measurementHash } from "./config/measurements.ts";
 import { completeMetricsHash, metricHash, metricHashes, scoreSource } from "./metricHash.ts";
 

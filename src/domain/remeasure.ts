@@ -15,7 +15,7 @@
 
 // Remeasuring a past container run: its task's measurements, as they are now, taken in a new
 // measurement container from its postrun image, as `run` took them, without running its agent again.
-import type { Reply } from "../export/declarations.ts";
+import type { Reply } from "./declarations.ts";
 import type { Measurement } from "./config/measurements.ts";
 import { type DockerRuntime, localRuntime } from "../services/Docker/dockerCli.ts";
 import type { ContainerRunRecord, RecordedMeasure } from "../services/RunDataStore/RunDataStore.ts";

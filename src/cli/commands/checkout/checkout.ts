@@ -16,6 +16,7 @@
 // `thunderjar checkout <run>`: brings a container run's end state back, to inspect what happened:
 // as a local branch, `thunderjar/run/<test case>/<execution>/<run>`, of the agent's commits and a
 // commit of what it left uncommitted, or, with `--shell`, a shell in its postrun image.
+import type { Services } from "../../services.ts";
 import { Command } from "commander";
 import { findThunderjarRoot } from "../../../domain/config/loader.ts";
 import { loadProjectConfig } from "../../../domain/config/projectConfig.ts";
@@ -70,7 +71,7 @@ async function checkout(cwd: string, runId: string, { dataDir, shell = false }: 
   print(`Checked out ${branch}`);
 }
 
-export function createCheckoutCommand(): Command {
+export function createCheckoutCommand(services: Services): Command {
   return new Command("checkout")
     .description(
       "Bring a container run's end state back, to inspect what happened: a local branch, thunderjar/run/<test case>/<execution>/<run>, of the agent's commits and a commit of anything it left uncommitted. --shell opens a shell in its postrun image instead, on the configured runtime.",

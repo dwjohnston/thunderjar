@@ -14,7 +14,7 @@
  *
  */
 import { $ } from "bun";
-import { inScope, violations, type Violation } from "./rules";
+import { inScope, inSyncScope, SYNC_RULE, violations, type Violation } from "./rules";
 
 const REPO_ROOT = Bun.fileURLToPath(new URL("../..", import.meta.url)).replace(/\/$/, "");
 const ALLOWLIST_PATH = Bun.fileURLToPath(new URL("allowlist.json", import.meta.url));
@@ -41,7 +41,7 @@ if (import.meta.main) {
     process.exit(0);
   }
   const out = await $`git ls-files --cached --others --exclude-standard -- 'src/*.ts' 'src/*.tsx'`.cwd(REPO_ROOT).text();
-  const paths = out.split("\n").filter(inScope);
+  const paths = out.split("\n").filter((p) => inScope(p) || inSyncScope(p));
   const sources = new Map(await Promise.all(paths.map(async (p) => [p, await Bun.file(`${REPO_ROOT}/${p}`).text()] as const)));
   const allowlist: string[] = await Bun.file(ALLOWLIST_PATH).json();
   const result = main(sources, allowlist);
@@ -56,7 +56,10 @@ export type CheckResult = { ok: boolean; message: string; newViolations: Violati
 /** Checks `sources` (path to source) against `allowlist`. */
 export function main(sources: Map<string, string>, allowlist: string[]): CheckResult {
   const allowed = new Set(allowlist);
-  const all = [...sources].flatMap(([path, source]) => (inScope(path) ? violations(path, source) : []));
+  const all = [...sources].flatMap(([path, source]) => [
+    ...(inScope(path) ? violations(path, source) : []),
+    ...(inSyncScope(path) ? violations(path, source, [SYNC_RULE]) : []),
+  ]);
   const violators = new Set(all.map((v) => v.path));
   const newViolations = all.filter((v) => !allowed.has(v.path));
   const stale = allowlist.filter((p) => !violators.has(p));

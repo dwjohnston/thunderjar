@@ -1,6 +1,6 @@
 // Taking a task's measurements of one container run. The run is reached only through the
 // measurement contexts it's given, so measuring a fresh run and a past one is the same.
-import type { MeasurementResult } from "../export/declarations.ts";
+import type { MeasurementResult } from "./declarations.ts";
 import type { Measurement } from "./config/measurements.ts";
 import { type Instrument, instruments } from "../instruments/instruments.ts";
 import type { RecordedMeasure, RecordedOutcome } from "../services/RunDataStore/RunDataStore.ts";

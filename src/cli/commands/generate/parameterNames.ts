@@ -1,6 +1,6 @@
 // Reads the names declared under `.thunderjar/parameters/`, and renders them as the
 // global types of `_generated/parameterNames.d.ts`.
-import type { HarnessDeclaration } from "../../../export/declarations.ts";
+import type { HarnessDeclaration } from "../../../domain/declarations.ts";
 import { foldersIn, PARAMETERS as P, tsFilesIn } from "../../../domain/config/folders.ts";
 import { modelVariants } from "../../../domain/config/harnessModels.ts";
 import { loadDeclaration, type Problem } from "../../../domain/config/loader.ts";

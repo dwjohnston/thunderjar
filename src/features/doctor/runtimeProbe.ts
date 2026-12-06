@@ -1,6 +1,6 @@
 // Checking that a runtime can run images from the image store, before a long run finds out it
 // can't: a tiny probe image is built and pushed locally, then pulled through the runtime.
-import type { ImageStore, RuntimeConfig } from "../../export/declarations.ts";
+import type { ImageStore, RuntimeConfig } from "../../domain/declarations.ts";
 import { buildImage, pullImage, pushImage, remoteRuntime } from "../../services/Docker/dockerCli.ts";
 
 /** The local image the probe is built as. */

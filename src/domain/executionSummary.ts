@@ -5,7 +5,7 @@
 // still counted. `show` prints it, as a table or as JSON, and `view` renders it, so the two always
 // agree. It holds only plain data, so it serialises as JSON, and needs no project code.
 import { AXES, type Axis } from "./config/permutations.ts";
-import type { Better, Stat, TokenCosts } from "../export/declarations.ts";
+import type { Better, Stat, TokenCosts } from "./declarations.ts";
 import type { ContainerRunRecord, ExecutionRecord, FoundSecret, MetricsGroup, PostrunPurge, RunScores, TaskComparison } from "../services/RunDataStore/RunDataStore.ts";
 import type { ScoreKind } from "../instruments/instrument.ts";
 import { STATS } from "../instruments/stats.ts";

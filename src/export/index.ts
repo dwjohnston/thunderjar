@@ -47,7 +47,7 @@ export {
   declareTestCase,
   postgresStore,
   sqliteStore,
-} from "./declarations.ts";
+} from "../domain/declarations.ts";
 export type {
   Better,
   ApplyParameterCtx,
@@ -93,5 +93,5 @@ export type {
   ToolCallsCollector,
   ToolCallsCtx,
   ToolKind,
-} from "./declarations.ts";
+} from "../domain/declarations.ts";
 export { TOOL_KINDS, toolCallOf, type ToolShape } from "./toolCalls.ts";

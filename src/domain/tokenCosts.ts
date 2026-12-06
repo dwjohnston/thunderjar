@@ -1,6 +1,6 @@
 // A container run's token costs: each turn's result file read by its harness's
 // `collectTokenCosts`, and summed per model. Collected for every run, not declared (PRD 087).
-import type { ModelTokenCosts, TokenCostCollector, TokenCosts } from "../export/declarations.ts";
+import type { ModelTokenCosts, TokenCostCollector, TokenCosts } from "./declarations.ts";
 import { moduleLogger } from "../log/logger.ts";
 
 const log = moduleLogger("tokenCosts");

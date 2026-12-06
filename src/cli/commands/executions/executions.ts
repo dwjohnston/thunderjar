@@ -1,3 +1,4 @@
+import type { Services } from "../../services.ts";
 import { Command } from "commander";
 import { FOLDER } from "../../../domain/config/loader.ts";
 import { hasOverrides, showOverrides } from "../../../domain/config/overrides.ts";
@@ -57,7 +58,7 @@ async function executions(cwd: string, testCase?: string, dataDir?: string, json
   }
 }
 
-export function createExecutionsCommand(): Command {
+export function createExecutionsCommand(services: Services): Command {
   return new Command("executions")
     .description(
       "List past executions from the run data store, newest first: each one's ID, its test case, when it started (in UTC), its permutations and iterations, and whether it's running, complete or failed.",

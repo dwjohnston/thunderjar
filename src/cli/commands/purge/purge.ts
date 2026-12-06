@@ -15,6 +15,7 @@
 // `thunderjar purge image`: deletes the images executions left, from the local Docker daemon and
 // the image store, and marks each postrun image purged on its container run's record. It says
 // what it would purge and asks first. `purge` is a group: `capture` (capture.ts) is its other command.
+import type { Services } from "../../services.ts";
 import { Command, Option } from "commander";
 import { findThunderjarRoot } from "../../../domain/config/loader.ts";
 import { loadProjectConfig, registryHost } from "../../../domain/config/projectConfig.ts";
@@ -246,7 +247,7 @@ async function purgeImage(cwd: string, executionIds: string[], options: ImageOpt
   }
 }
 
-export function createPurgeImageCommand(): Command {
+export function createPurgeImageCommand(services: Services): Command {
   return new Command("image")
     .description(
       "Delete the images executions left, from the local Docker daemon and the image store, and mark each postrun image purged in the run data store: its run's measures stay. Says what it would purge, and asks first.",
@@ -273,6 +274,6 @@ export function createPurgeImageCommand(): Command {
     );
 }
 
-export function createPurgeCommand(): Command {
-  return new Command("purge").description("Delete what executions left behind, and record that it's gone.").addCommand(createPurgeImageCommand()).addCommand(createPurgeCaptureCommand());
+export function createPurgeCommand(services: Services): Command {
+  return new Command("purge").description("Delete what executions left behind, and record that it's gone.").addCommand(createPurgeImageCommand(services)).addCommand(createPurgeCaptureCommand(services));
 }

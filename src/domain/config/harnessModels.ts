@@ -1,5 +1,5 @@
 // A harness's declared models, and the pair names they make: `<harness>/<model ID>/<variant part>…`.
-import type { HarnessModels, ModelSetting, SettingValue } from "../../export/declarations.ts";
+import type { HarnessModels, ModelSetting, SettingValue } from "../declarations.ts";
 
 /** One name a model makes: the model ID with its variant parts, and its settings with each variant's value chosen. */
 export type ModelVariant = { name: string; modelId: string; model: Record<string, SettingValue> };

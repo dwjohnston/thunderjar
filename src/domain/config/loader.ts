@@ -1,5 +1,5 @@
 // Finds a project's `.thunderjar/` folder and loads the declarations in it.
-import { declaredBy } from "../../export/declarations.ts";
+import { declaredBy } from "../declarations.ts";
 
 export const FOLDER = ".thunderjar";
 

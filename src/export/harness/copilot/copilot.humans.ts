@@ -2,7 +2,7 @@
  * Maintained by humans: the copilot preset's signature and its docs. Don't change this file; change
  * copilot.ts, which must match it.
  */
-import type { HarnessDeclaration } from "../../declarations.ts";
+import type { HarnessDeclaration } from "../../../domain/declarations.ts";
 import type { HelperOptions } from "../../harnessOptions.ts";
 
 /** What `copilot` gets. */
