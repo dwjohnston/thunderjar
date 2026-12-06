@@ -26,14 +26,95 @@
     ".agents/skills",
     ".claude/skills"
   ],
+  // thunderjar/no-ambient-nondeterminism (scripts/oxlint/thunderjarPlugin.js): on for src/, then
+  // off for the code allowed to reach the outside, then off for the files that do so today.
+  // Don't add to the last list: inject a service instead, and remove a file once it's fixed.
   "overrides": [
     {
       "files": [
         "src/**"
       ],
       "rules": {
-        "no-console": "error"
+        "no-console": "error",
+        "thunderjar/no-ambient-nondeterminism": "error"
+      }
+    },
+    {
+      "files": [
+        "src/services/**",
+        "src/log/**",
+        "src/cli/index.ts",
+        "src/testing/**",
+        "**/*.test.ts",
+        "**/*.test.tsx"
+      ],
+      "rules": {
+        "thunderjar/no-ambient-nondeterminism": "off"
+      }
+    },
+    {
+      "files": [
+        "src/capture/adapters.ts",
+        "src/capture/capture.ts",
+        "src/capture/files.ts",
+        "src/capture/git.ts",
+        "src/capture/purge.ts",
+        "src/cli/colour.ts",
+        "src/cli/commands/capture/capture.ts",
+        "src/cli/commands/capture/hook.ts",
+        "src/cli/commands/capture/install.ts",
+        "src/cli/commands/capture/sampleRepoImage.ts",
+        "src/cli/commands/checkout/checkout.ts",
+        "src/cli/commands/db/db.ts",
+        "src/cli/commands/doctor/doctor.ts",
+        "src/cli/commands/executions/executions.ts",
+        "src/cli/commands/generate/generate.ts",
+        "src/cli/commands/generate/parameterNames.ts",
+        "src/cli/commands/init/init.ts",
+        "src/cli/commands/purge/capture.ts",
+        "src/cli/commands/purge/purge.ts",
+        "src/cli/commands/remeasure/remeasure.ts",
+        "src/cli/commands/rescore/rescore.ts",
+        "src/cli/commands/run/runTestSupport.ts",
+        "src/cli/commands/show/show.ts",
+        "src/cli/commands/view/app/dataSource.ts",
+        "src/cli/commands/view/app/main.tsx",
+        "src/cli/commands/view/view.ts",
+        "src/cli/confirm.ts",
+        "src/cli/dataDir.ts",
+        "src/cli/liveRows.ts",
+        "src/cli/output.ts",
+        "src/cli/program.ts",
+        "src/cli/textOutput.ts",
+        "src/cli/waitingLine.ts",
+        "src/config/loader.ts",
+        "src/config/measurements.ts",
+        "src/config/projectConfig.ts",
+        "src/config/requiredEnv.ts",
+        "src/config/taskDescription.ts",
+        "src/docker/docker.ts",
+        "src/docker/localImages.ts",
+        "src/docker/registry.ts",
+        "src/docker/shellSession.ts",
+        "src/execution/checkout.ts",
+        "src/execution/hashPermutations.ts",
+        "src/execution/measure.ts",
+        "src/execution/prerunBuilds.ts",
+        "src/execution/purge.ts",
+        "src/execution/runtimeHooks.ts",
+        "src/execution/runtimeProbe.ts",
+        "src/execution/secretSearch.ts",
+        "src/execution/timings.ts",
+        "src/execution/ulid.ts",
+        "src/instruments/bunTestFile/bunTestFile.ts",
+        "src/measureTesting/measure.ts"
+      ],
+      "rules": {
+        "thunderjar/no-ambient-nondeterminism": "off"
       }
     }
+  ],
+  "jsPlugins": [
+    "./scripts/oxlint/thunderjarPlugin.js"
   ]
 }

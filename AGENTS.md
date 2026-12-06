@@ -75,6 +75,20 @@ print(`${built.length} built`);
 console.log(`docker failed: ${stderr}`);
 ```
 
+## No ambient non-determinism
+
+Code in `src/` can't reach the clock, randomness, env, files, shell, network or stdio directly. It takes an injected service from `src/services` instead. The `thunderjar/no-ambient-nondeterminism` lint rule (`scripts/oxlint/thunderjarPlugin.js`) enforces it.
+
+```ts
+// ✅ Do
+function stamp(deps: Pick<Dependencies, "clock">) { return deps.clock.now(); }
+// ❌ Don't
+function stamp() { return Date.now(); }
+```
+
+- Exempt: `src/services`, `src/log`, `src/cli/index.ts`, `src/testing` and test files.
+- Files that broke it when the rule landed are listed in `.oxlintrc.json`'s last override. Never add to that list; remove a file once it's fixed.
+
 ## Versioning while in 0.x
 
 While the package is below 1.0.0, shift every changeset bump down one level.
