@@ -32,7 +32,7 @@ const sha256 = (data: string | ArrayBuffer) => new CryptoHasher("sha256").update
  * A measurement's hash: of its instrument, that instrument's version, its config, and the hashes of
  * the files its instrument brings, by config key. What decides its measures' data.
  */
-export const measurementHash = (parts: { instrument: string; version: number | string; config: unknown; files: Record<string, string> }) =>
+export const measurementHash = (parts: { instrument: string; version: number | string; config: unknown; files: Record<string, string | string[]> }) =>
   sha256(JSON.stringify({ instrument: parts.instrument, version: parts.version, config: parts.config, files: parts.files }));
 
 /** `path`, a `/`-separated path, with its `.` and `..` segments resolved. */
