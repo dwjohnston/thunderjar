@@ -61,6 +61,23 @@ import { execSync } from "node:child_process";
 execSync("git status --short");
 ```
 
+## Ambient non-determinism
+
+Outside `src/services`, `src/log`, `src/testing` and `src/cli/index.ts`, code in `src/` takes an injected service instead of reaching the clock, randomness, the environment, files, shell, network or stdio itself. Test files are exempt.
+
+- e.g.
+  ```ts
+  // ✅ Do
+  const now = clock.now();
+
+  // ❌ Don't
+  const now = Date.now();
+  ```
+
+The `no-restricted-properties`, `no-restricted-globals` and `no-restricted-imports` rules in `.oxlintrc.json` ban these. Files that violate them today are listed as exceptions in `.oxlintrc.json`, so the lint fails only on new violations. Remove a file from the list once you fix it.
+
+Known gap: `new Date()` with no arguments isn't caught, because oxlint can't restrict `new` expressions.
+
 ## Output and logging
 
 Never use `console` in `src/`. The `no-console` lint rule bans it.
