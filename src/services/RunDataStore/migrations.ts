@@ -7,6 +7,7 @@
 // has it applied won't run it again. Fix a mistake with a new migration.
 import { SQL, type TransactionSQL } from "bun";
 import type { Database } from "bun:sqlite";
+import { createStatements, TABLES } from "./relational/tables.ts";
 
 type Transaction = TransactionSQL;
 
@@ -63,6 +64,19 @@ const migration2: Migration = {
   sqlite: (db) => db.run("CREATE TABLE IF NOT EXISTS execution_summaries (execution_id TEXT PRIMARY KEY, saved TEXT NOT NULL)"),
 };
 
+const migration3: Migration = {
+  id: 3,
+  name: "relational tables, beside the record tables",
+  // See relational/tables.ts. Created as the schema's owner, so its default privileges grant the
+  // writer role what it has on the record tables.
+  up: async (tx, schema) => {
+    for (const table of TABLES) for (const statement of createStatements(table, "postgres", schema)) await tx.unsafe(statement);
+  },
+  sqlite: (db) => {
+    for (const table of TABLES) for (const statement of createStatements(table, "sqlite")) db.run(statement);
+  },
+};
+
 export const migrations: readonly Migration[] = [
   {
     id: 1,
@@ -91,6 +105,7 @@ export const migrations: readonly Migration[] = [
     },
   },
   migration2,
+  migration3,
 ];
 
 /** The version this thunderjar needs: its last migration's id. */

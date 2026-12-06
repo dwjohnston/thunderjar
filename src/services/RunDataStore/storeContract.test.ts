@@ -1,0 +1,182 @@
+// What every RunDataStore does, run against each: the fake, the record stores and the relational
+// stores, on SQLite, and on Postgres when THUNDERJAR_POSTGRES_URL names one it may create and drop
+// schemas and roles in. The relational Postgres store connects as a role that may only select,
+// insert and update, as the shared database's writer may.
+import { $, SQL } from "bun";
+import { afterEach, describe, expect, test } from "bun:test";
+import { TMP_DIR } from "../../testing/cli.ts";
+import { FakeRunDataStore } from "./FakeRunDataStore.ts";
+import { relationalPostgresStore, relationalSqliteStore } from "./relational/relationalStore.ts";
+import { richExecutions, richRuns } from "./relational/samples.ts";
+import { type ContainerRunRecord, type PostrunPurge, postgresStore, type RunDataStore, setupPostgres, sqliteStore, storeFileIn } from "./RunDataStore.ts";
+
+const POSTGRES_URL = Bun.env.THUNDERJAR_POSTGRES_URL;
+
+const dirs: string[] = [];
+const schemas: string[] = [];
+const roles: string[] = [];
+afterEach(async () => {
+  for (const dir of dirs.splice(0)) await $`rm -rf ${dir}`.quiet();
+  if (schemas.length === 0 && roles.length === 0) return;
+  const admin = new SQL(POSTGRES_URL!);
+  for (const schema of schemas.splice(0)) await admin.unsafe(`DROP SCHEMA IF EXISTS ${schema}, ${schema}_viewer CASCADE`);
+  for (const role of roles.splice(0)) await admin.unsafe(`DROP ROLE IF EXISTS ${role}`);
+  await admin.close();
+});
+
+const sqliteFile = () => {
+  const dir = `${TMP_DIR}/data-${crypto.randomUUID()}`;
+  dirs.push(dir);
+  return storeFileIn(dir);
+};
+
+const freshSchema = async () => {
+  const schema = `tj_test_${crypto.randomUUID().replaceAll("-", "")}`;
+  schemas.push(schema);
+  await setupPostgres(POSTGRES_URL!, schema);
+  return schema;
+};
+
+/** A URL for a new role that may only select, insert and update the tables of `schema`. */
+async function writerUrl(schema: string): Promise<string> {
+  const role = `${schema}_writer`;
+  roles.push(role);
+  const admin = new SQL(POSTGRES_URL!);
+  await admin.unsafe(`CREATE ROLE ${role} LOGIN PASSWORD 'writer'`);
+  await admin.unsafe(`GRANT USAGE ON SCHEMA ${schema} TO ${role}`);
+  await admin.unsafe(`GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA ${schema} TO ${role}`);
+  await admin.close();
+  const url = new URL(POSTGRES_URL!);
+  url.username = role;
+  url.password = "writer";
+  return url.toString();
+}
+
+type Kind = "fake" | "sqlite" | "postgres";
+const stores: [string, Kind, () => Promise<RunDataStore>][] = [
+  ["FakeRunDataStore", "fake", async () => new FakeRunDataStore()],
+  ["sqliteStore", "sqlite", async () => sqliteStore(sqliteFile())],
+  ["relationalSqliteStore", "sqlite", async () => relationalSqliteStore(sqliteFile())],
+  ...(POSTGRES_URL === undefined
+    ? []
+    : ([
+        ["postgresStore", "postgres", async () => postgresStore(POSTGRES_URL, "test database", { schema: await freshSchema(), retryDelaysMs: [] })],
+        [
+          "relationalPostgresStore",
+          "postgres",
+          async () => {
+            const schema = await freshSchema();
+            return relationalPostgresStore(await writerUrl(schema), "test database", { schema, retryDelaysMs: [] });
+          },
+        ],
+      ] as [string, Kind, () => Promise<RunDataStore>][])),
+];
+
+const PURGE: PostrunPurge = { purgedAt: "2026-11-19T09:00:00.000Z", from: "imageStore", reason: "held leaked keys" };
+const EXECUTION_ID = richExecutions[0]!.executionId;
+const runs = Object.values(richRuns) as ContainerRunRecord[];
+const key = (run: ContainerRunRecord) => [run.permutation, run.iteration];
+
+for (const [name, kind, create] of stores) {
+  describe(`${name}`, () => {
+    test("gives back every shape of execution and container run as it was recorded", async () => {
+      const store = await create();
+      for (const record of richExecutions) await store.recordExecution(record);
+      for (const record of runs) await store.recordContainerRun(record);
+
+      expect(await store.listExecutions()).toEqual([...richExecutions].reverse());
+      expect(await store.getExecution(EXECUTION_ID)).toEqual(richExecutions[0]);
+      const byKey = [...runs].sort((a, b) => a.permutation - b.permutation || a.iteration - b.iteration);
+      expect(await store.containerRunsOf(EXECUTION_ID)).toEqual(byKey);
+    });
+
+    test("recording a container run again replaces it: a remeasure adds a pass, a new status replaces the old", async () => {
+      const store = await create();
+      const unmeasured = { ...richRuns.plain, result: {} };
+      await store.recordContainerRun(unmeasured);
+      await store.recordContainerRun(richRuns.plain);
+      const remeasured = { ...richRuns.plain, result: { tests: richRuns.remeasured.result.tests }, earlierResults: [richRuns.plain.result] };
+      await store.recordContainerRun(remeasured);
+      await store.recordExecution({ ...richExecutions[0]!, status: "running" });
+      await store.recordExecution(richExecutions[0]!);
+
+      expect(await store.containerRunsOf(EXECUTION_ID)).toEqual([remeasured]);
+      expect(await store.listExecutions()).toEqual([richExecutions[0]!]);
+    });
+
+    test("recording a container run again with fewer turns or models drops the ones it no longer has", async () => {
+      const store = await create();
+      const several = richRuns.severalTurns;
+      await store.recordContainerRun(several);
+      await store.recordContainerRun(richRuns.plain);
+      const lastTurn = several.turns!.at(-1)!;
+      const oneTurn = { ...several, turns: [lastTurn], execution: { ...several.execution, turns: several.execution.turns!.slice(0, 1) } };
+      const collected = richRuns.plain.tokenCosts as Extract<NonNullable<ContainerRunRecord["tokenCosts"]>, { outcome: "collected" }>;
+      const oneModel = { ...richRuns.plain, tokenCosts: { ...collected, models: collected.models.slice(1) } };
+      await store.recordContainerRun(oneTurn);
+      await store.recordContainerRun(oneModel);
+
+      expect(await store.containerRunsOf(EXECUTION_ID)).toEqual([oneModel, oneTurn].sort((x, y) => x.permutation - y.permutation || x.iteration - y.iteration));
+    });
+
+    test("an execution's container runs are its own, by permutation then iteration", async () => {
+      const store = await create();
+      const other = "01KCCCCCCCCCCCCCCCCCCCCCCC";
+      for (const [p, i] of [[2, 2], [1, 10], [2, 1], [1, 2]] as const) {
+        await store.recordContainerRun({ ...richRuns.plain, permutation: p, permutationHash: `${p}`.repeat(64), iteration: i });
+      }
+      await store.recordContainerRun({ ...richRuns.plain, executionId: other });
+
+      expect((await store.containerRunsOf(EXECUTION_ID)).map(key)).toEqual([
+        [1, 2],
+        [1, 10],
+        [2, 1],
+        [2, 2],
+      ]);
+      expect(await store.containerRunsOf("01KZZZZZZZZZZZZZZZZZZZZZZZ")).toEqual([]);
+    });
+
+    test("container runs recorded at once are all kept", async () => {
+      const store = await create();
+
+      await Promise.all(Array.from({ length: 8 }, (_, i) => store.recordContainerRun({ ...richRuns.plain, iteration: i + 1 })));
+
+      expect((await store.containerRunsOf(EXECUTION_ID)).map((run) => run.iteration)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    });
+
+    test("marks some, then all, of an execution's postrun images purged, merging purges, and leaves the rest of each record", async () => {
+      const store = await create();
+      const [a, b] = [richRuns.plain, { ...richRuns.plain, iteration: 2 }];
+      await store.recordContainerRun(a);
+      await store.recordContainerRun(b);
+
+      expect(await store.markPostrunsPurged(EXECUTION_ID, PURGE, [{ permutation: 1, iteration: 2 }, { permutation: 9, iteration: 9 }])).toEqual([{ ...b, postrunPurge: PURGE }]);
+      expect(await store.containerRunsOf(EXECUTION_ID)).toEqual([a, { ...b, postrunPurge: PURGE }]);
+
+      const later = { purgedAt: "2026-11-20T00:00:00.000Z", from: "daemon" } as const;
+      await store.markPostrunsPurged(EXECUTION_ID, later);
+      expect((await store.containerRunsOf(EXECUTION_ID)).map((run) => run.postrunPurge)).toEqual([later, { ...PURGE, from: "both" }]);
+    });
+
+    test("saves an execution's summary, and checks it can be used", async () => {
+      const store = await create();
+      await store.recordSummary(EXECUTION_ID, { summary: { permutations: [] } as never, totals: { runs: 0, clean: 0, withTokens: 0, withCost: 0 } });
+
+      expect(await store.check()).toBeUndefined();
+    });
+
+    if (kind === "sqlite") {
+      test("reading a missing file is an empty store, and doesn't create it", async () => {
+        const file = sqliteFile();
+        const store = name === "sqliteStore" ? sqliteStore(file) : relationalSqliteStore(file);
+
+        expect(await store.listExecutions()).toEqual([]);
+        expect(await store.containerRunsOf(EXECUTION_ID)).toEqual([]);
+        expect(await store.executionsPage({ offset: 0, limit: 5 })).toEqual({ items: [], total: 0 });
+        expect(await store.markPostrunsPurged(EXECUTION_ID, PURGE)).toEqual([]);
+        await store.check();
+        expect(await Bun.file(file).exists()).toBe(false);
+      });
+    }
+  });
+}
