@@ -1,0 +1,1 @@
+Add a lint check that bans ambient non-determinism (clock, randomness, env, files, shell, network, stdio) outside the injected services. From PR #378, whose first commit rolled its own checker script instead of extending oxlint, which the project already uses.
