@@ -37,7 +37,8 @@ Thunderjar comes with skills that teach your coding agent to set up experiments.
 ```bash
 npx skills add dwjohnston/thunderjar --skill \
   tj-general tj-config tj-test-case tj-base-image \
-  tj-codestate tj-promptset tj-harness-model tj-measurements
+  tj-codestate tj-promptset tj-harness-model tj-measurements \
+  tj-inspect-run
 ```
 
 ## Captures
