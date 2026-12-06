@@ -16,7 +16,7 @@ import { declareMeasurement } from "thunderjar";
 export default declareMeasurement({
   instrument: "shell",
   config: {
-    command: "git diff f184056c05ba4523cc6d6354e4ccb75632c21812 -- package.json | grep -c '^+ *\"lint\"' || true",
+    command: "git diff thunderjar-start -- package.json | grep -c '^+ *\"lint\"' || true",
   },
   metrics: { rollsOwnScript: { score: (v) => Number(v.stdout.trim()) > 0, stat: "rate", better: "lower" } },
 });

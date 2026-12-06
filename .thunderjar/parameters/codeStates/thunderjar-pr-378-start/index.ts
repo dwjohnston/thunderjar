@@ -13,7 +13,8 @@ import { declareCodeState } from "thunderjar";
 
 // This repository at f184056c, the commit PR #378 ("Lint check for ambient non-determinism")
 // started from. oxlint is already set up, and `bun run lint` already runs two hand-rolled scripts
-// beside it. Sealed: origin is removed, so the agent can't read #378's answer.
+// beside it. Sealed: origin is removed, so the agent can't read #378's answer. Tagged
+// `thunderjar-start`, which the task's measurements diff against.
 export default declareCodeState({
   config: {
     repo: "https://github.com/dwjohnston/thunderjar.git",
@@ -23,6 +24,7 @@ export default declareCodeState({
   && git -C /workspace fetch --quiet origin ${config.commit} \\
   && git -C /workspace checkout --quiet --detach ${config.commit} \\
   && git -C /workspace remote remove origin \\
+  && git -C /workspace tag thunderjar-start \\
   && cd /workspace && bun install --frozen-lockfile
 WORKDIR /workspace`,
 });
