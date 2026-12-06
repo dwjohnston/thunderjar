@@ -11,7 +11,6 @@
  *
  *
  */
-/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 
 // Removing images from the local Docker daemon, one tag at a time, for `purge image`.
 import { $ } from "bun";

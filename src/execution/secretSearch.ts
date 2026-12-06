@@ -11,7 +11,6 @@
  *
  *
  */
-/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 
 // Looking for a run's secret values in the files of its postrun image, before it's pushed.
 //

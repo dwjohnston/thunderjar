@@ -1,4 +1,3 @@
-/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 import { createRoot } from "react-dom/client";
 import type { ViewConfig } from "./dataSource.ts";
 import { ErrorBoundary, Failure } from "./ErrorBoundary.tsx";

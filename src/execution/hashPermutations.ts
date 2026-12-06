@@ -18,7 +18,6 @@
 // The prerun image hash is of what the image is built from alone: its
 // Dockerfile, with the harness's fragment rendered with the pair's model, and each folder
 // parameter's `files/`.
-/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 import { $, CryptoHasher, Glob } from "bun";
 import type {
   BaseImageDeclaration,

@@ -1,6 +1,5 @@
 // Taking a task's measurements of one container run. The run is reached only through the
 // measurement contexts it's given, so measuring a fresh run and a past one is the same.
-/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 import type { MeasurementResult } from "../api/declarations.ts";
 import type { Measurement } from "../config/measurements.ts";
 import { type Instrument, instruments } from "../instruments/instruments.ts";

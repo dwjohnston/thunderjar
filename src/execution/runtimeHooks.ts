@@ -1,7 +1,6 @@
 // A runtime's `beforeExecution` and `afterExecution` commands: run once around an execution, e.g.
 // to start a remote runtime and size it for the execution, then release it. Each is told about the
 // execution through variables.
-/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 
 /** Thrown when a runtime hook exits non-zero, or can't be started: the message is its reason. */
 export class RuntimeHookError extends Error {

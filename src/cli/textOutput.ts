@@ -11,7 +11,6 @@
  *
  *
  */
-/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 
 // Where a command's text goes: its progress and its human-readable results. Stdout, unless
 // `--json` sends it to stderr, so that stdout holds only the JSON. Errors and warnings always go

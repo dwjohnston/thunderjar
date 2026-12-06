@@ -1,6 +1,5 @@
 // Loads `.thunderjar/thunderjar.config.ts`: where images are pushed, if anywhere, and what prerun
 // builds are given beside their build context.
-/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 import type { BuildOptions, ConfigDeclaration, ImageStore, RuntimeConfig } from "../api/declarations.ts";
 import { ConfigError, loadDeclaration, type Problem, problemsError } from "./loader.ts";
 import { ENV_NAME } from "./envName.ts";

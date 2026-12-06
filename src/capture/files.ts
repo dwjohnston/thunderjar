@@ -7,7 +7,6 @@
  *
  * Humans: add your notes here
  */
-/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 
 // Pending prompts, the capture log, and Claude Code's transcript: the files a hook reads and writes
 // besides the refs.

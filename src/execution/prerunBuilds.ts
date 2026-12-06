@@ -7,7 +7,6 @@
 //   Dockerfile
 //   parameters/<role>/     each folder parameter's files/ folder, at its ctx.dir: see PARAMETER_DIRS.
 //                          Its index.ts, and anything else beside files/, is never copied.
-/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 import type { DockerService } from "../services/Docker/Docker.ts";
 import { $ } from "bun";
 import type { BuildOptions } from "../api/declarations.ts";

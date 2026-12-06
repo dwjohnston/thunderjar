@@ -7,7 +7,6 @@
  *
  * Humans: add your notes here
  */
-/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 
 // `thunderjar capture`: record every coding-agent session in a repository as git refs, under
 // refs/thunderjar/capture/<session>/ or, with THUNDERJAR_CAPTURE_STORE=branch, on the branch

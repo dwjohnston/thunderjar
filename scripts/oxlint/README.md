@@ -50,28 +50,18 @@ $ bun run lint
 src/greet.ts:12:17: error thunderjar(no-ambient-nondeterminism): Ambient non-determinism (clock): `Date.now`. Inject the service from src/services instead (e.g. Clock, Random, Fs), and take it as a dependency.
 ```
 
-### The allowlist only shrinks
+### The allowlist
 
-The files that broke the rule when it was added start with a disable comment:
-
-```ts
-/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
-```
+The files that broke the rule when it was added are listed in the last override of [.oxlintrc.json](../../.oxlintrc.json), which turns the rule off for them.
 
 - A new file that breaks the rule fails lint.
-- `bun run lint` runs oxlint with `--report-unused-disable-directives-severity=error`, so a disable comment in a file that no longer breaks the rule fails lint too:
-
-  ```text
-  src/greet.ts:1:1: error: Unused oxlint-disable directive (no problems were reported).
-  ```
-
-- List the files still on it with `git grep -l "oxlint-disable thunderjar/no-ambient-nondeterminism" src`.
+- Nothing fails when a listed file stops breaking the rule, so take it off the list when you fix it.
 
 ### Shrinking the allowlist
 
-1. Pick a file with the disable comment.
-2. Replace each banned call with a service from `src/services`, e.g. `deps.clock.now()` for `Date.now()`. Delete the comment to see what's left.
-3. Run `bun run lint` until it passes without the comment.
+1. Pick a file from the list.
+2. Replace each banned call with a service from `src/services`, e.g. `deps.clock.now()` for `Date.now()`.
+3. Take the file off the list, and run `bun run lint` until it passes.
 
 ## Writing a rule
 

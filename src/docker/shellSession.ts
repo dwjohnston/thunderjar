@@ -8,7 +8,6 @@
  *
  * Humans: add your notes here
  */
-/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 
 // A shell session in a container: one `docker run --interactive`, whose shell then runs each
 // command it's sent, one after another, over that one connection. For a runtime far away, where

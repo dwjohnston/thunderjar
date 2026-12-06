@@ -7,7 +7,6 @@
  *
  * Humans: add your notes here
  */
-/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 
 // What the hooks do: on a prompt, snapshot the working tree as the session's `start` record, or keep the
 // prompt for the turn; at the end of a turn, snapshot it as `turn-<n>`. The records go into one of two

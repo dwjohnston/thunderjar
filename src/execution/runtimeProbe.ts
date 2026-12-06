@@ -1,6 +1,5 @@
 // Checking that a runtime can run images from the image store, before a long run finds out it
 // can't: a tiny probe image is built and pushed locally, then pulled through the runtime.
-/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 import type { ImageStore, RuntimeConfig } from "../api/declarations.ts";
 import { buildImage, pullImage, pushImage, remoteRuntime } from "../docker/docker.ts";
 

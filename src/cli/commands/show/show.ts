@@ -2,7 +2,6 @@
 // permutation with each metric aggregated across its iterations, or one container run's record.
 // Metrics are the store's: the values runs were scored with, under the metrics hash of the group
 // shown, the newest by default. A run outside that group is outdated: its metrics are blank.
-/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 import { Command } from "commander";
 import { findThunderjarRoot } from "../../../config/loader.ts";
 import { hasOverrides, showOverrides } from "../../../config/overrides.ts";

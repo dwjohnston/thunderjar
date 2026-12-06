@@ -7,7 +7,6 @@
  *
  * Humans: add your notes here
  */
-/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 
 // One adapter per harness, each turning the JSON its hook passes on stdin into a `CaptureEvent`.
 //

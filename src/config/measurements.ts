@@ -1,7 +1,6 @@
 // Loads a task's measurements, `tasks/<task>/measurements/*.ts`, and checks each against its
 // instrument. A file whose name has a further dot, such as `isPrime.test.ts`, is a file
 // that comes with a measurement, not a measurement.
-/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 import { CryptoHasher } from "bun";
 import type { InstrumentName, MeasurementDeclaration, Stat } from "../api/declarations.ts";
 import { instruments, isInstrumentName, isStat, STATS } from "../instruments/instruments.ts";

@@ -1,7 +1,6 @@
 // Lines at the bottom of a terminal that are rewritten in place, e.g. one for each container run
 // going at once, each counting how long its current step has taken. Only for a terminal: what's
 // piped or written to a file can't be rewritten, so callers write lines one after another there.
-/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 
 import { painter } from "./colour.ts";
 import { textOutput } from "./textOutput.ts";

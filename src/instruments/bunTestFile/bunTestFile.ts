@@ -1,4 +1,3 @@
-/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 import type { MeasurementContext } from "../../api/declarations.ts";
 import { type Instrument, checkString, show } from "../instrument.ts";
 import type { BunTestFileConfig, BunTestFileValue } from "./bunTestFile.humans.ts";

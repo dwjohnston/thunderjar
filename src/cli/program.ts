@@ -1,4 +1,3 @@
-/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 import { Command, Option } from "commander";
 import pkg from "../../package.json" with { type: "json" };
 import { createCaptureCommand } from "./commands/capture/capture.ts";

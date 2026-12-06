@@ -7,7 +7,6 @@
  *
  * Humans: add your notes here
  */
-/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 
 // Deleting captured sessions, in both stores, here or on a remote: what `purge capture` does. Only
 // refs are deleted, never objects, so a tag a test case put on a snapshot commit keeps it, and git's

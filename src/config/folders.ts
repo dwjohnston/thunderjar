@@ -1,5 +1,4 @@
 // Lists what is declared in a folder of `.thunderjar/`.
-/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 import { Glob } from "bun";
 import { ConfigError, existsIn, FOLDER } from "./loader.ts";
 

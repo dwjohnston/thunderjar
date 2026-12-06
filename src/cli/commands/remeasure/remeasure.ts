@@ -12,7 +12,6 @@
  *
  *
  */
-/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 
 // `thunderjar remeasure <test case | execution>`: takes a new pass of every one of the task's
 // measurements, as they are on disk now, of past container runs, each in a new measurement

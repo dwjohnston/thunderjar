@@ -12,7 +12,6 @@
  *
  *
  */
-/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 
 // Checking out a past container run: its end state, from its postrun image, as a local branch, or
 // a shell in that image.

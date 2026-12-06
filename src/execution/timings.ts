@@ -8,7 +8,6 @@
  *
  * Humans: add your notes here
  */
-/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 
 // How long each phase of an execution took, summed over everything that went through it: its
 // builds, pushes, pulls, agents, commits and measurements. Logged when the execution ends, and

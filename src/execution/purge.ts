@@ -11,7 +11,6 @@
  *
  *
  */
-/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 
 // What `purge image` deletes, and deleting it: the postrun images of chosen executions, and
 // prerun images, from the local Docker daemon and the image store. Each postrun image purged is
