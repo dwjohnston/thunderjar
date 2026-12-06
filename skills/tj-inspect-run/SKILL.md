@@ -24,9 +24,16 @@ A run ID is `<execution>-h<permutation hash>-i<iteration>`, e.g. `01K4X9J2E8MQZ3
 
 ```sh
 thunderjar executions                 # find the execution
-thunderjar show <execution>           # its permutations and runs
-thunderjar show <execution> 1-1       # one run: parameters, measures, scores
+thunderjar show <execution>           # its permutations, and each one's results
 ```
+
+`show` doesn't list run IDs yet: see [#382](https://github.com/dwjohnston/thunderjar/issues/382). Until it does, take them from the run log of the machine that ran the execution:
+
+```sh
+grep -ho 'e<execution>-h[0-9a-f]*-i[0-9]*' .thunderjar/logs/*-run.log | sort -u
+```
+
+Drop the leading `e` before passing one to `checkout`.
 
 ## Check out from a separate worktree
 
