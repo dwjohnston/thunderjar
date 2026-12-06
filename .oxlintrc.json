@@ -1,5 +1,8 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "jsPlugins": [
+    "./scripts/oxlint/plugin.ts"
+  ],
   "categories": {
     "correctness": "error"
   },
@@ -14,7 +17,8 @@
           }
         ]
       }
-    ]
+    ],
+    "thunderjar/no-snapshots": "error"
   },
   "ignorePatterns": [
     "node_modules",
@@ -33,6 +37,14 @@
       ],
       "rules": {
         "no-console": "error"
+      }
+    },
+    {
+      "files": [
+        "**/*.humans.*"
+      ],
+      "rules": {
+        "thunderjar/no-snapshots": "off"
       }
     }
   ]
