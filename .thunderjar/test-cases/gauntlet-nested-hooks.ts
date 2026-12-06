@@ -15,13 +15,22 @@ import { declareTestCase } from "thunderjar";
 // SessionStart hooks, not AGENTS.md. Each folder has one for Claude Code, in .claude/settings.json,
 // and one for Copilot, in .github/hooks/hooks.json, whose additionalContext asks for that folder's
 // emoji in every reply: red at the fixture's root, green in a/, blue in b/. Which folders' hooks
-// does the harness run? Asked about a.ts, from the root or from a/.
+// does the harness run? Asked about a.ts, from the root or from a/, inside this repository or, in
+// the -no-git code states, with no git repository at all. In the -home code states, the root's hooks
+// are in the home directory instead: ~/.claude/settings.json and ~/.copilot/hooks/hooks.json.
 //
 // Both harnesses run Haiku on OpenRouter. Copilot runs with its working directory trusted, as it
 // loads no repository hooks otherwise.
 export default declareTestCase({
   baseImage: ["node20"],
-  codeState: ["thunderjar-nested-hooks-root", "thunderjar-nested-hooks-a"],
+  codeState: [
+    "thunderjar-nested-hooks-root",
+    "thunderjar-nested-hooks-a",
+    "thunderjar-nested-hooks-root-no-git",
+    "thunderjar-nested-hooks-a-no-git",
+    "thunderjar-nested-hooks-root-home",
+    "thunderjar-nested-hooks-a-home",
+  ],
   promptSet: ["none"],
   harnessModel: [
     "openrouter-claude-code-2.1.326/anthropic/claude-haiku-5.5",
