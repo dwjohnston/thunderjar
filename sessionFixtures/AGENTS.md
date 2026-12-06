@@ -1,6 +1,6 @@
 # Session fixtures
 
-Real session transcripts from container runs, for testing the harness readers in `src/helpers/harness/`. Each one is a run of the `gauntlet-nested-skills` test case. The prompt asks about `a.ts`. The root skill `base` asks for 🔴 in every reply, and the nested skill `a` asks for 🟢.
+Real session transcripts from container runs, for testing the harness readers in `src/export/harness/`. Each one is a run of the `gauntlet-nested-skills` test case. The prompt asks about `a.ts`. The root skill `base` asks for 🔴 in every reply, and the nested skill `a` asks for 🟢.
 
 The saved transcripts of each run are in `/workspace/persistence/transcripts/<execution>/<run>/`.
 

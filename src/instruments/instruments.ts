@@ -1,7 +1,7 @@
 // The built-in measuring instruments. Each one's logic runs on the host, against a
 // MeasurementContext, which does the work inside the measurement container; so each is
 // unit-testable against a fake context over a folder.
-import type { InstrumentName, InstrumentTypes } from "../api/declarations.ts";
+import type { InstrumentName, InstrumentTypes } from "../domain/declarations.ts";
 import { bunTestFile } from "./bunTestFile/bunTestFile.ts";
 import { commits } from "./commits/commits.ts";
 import { fileCreated } from "./fileCreated/fileCreated.ts";
@@ -26,4 +26,4 @@ export const instruments: {
 
 export const isInstrumentName = (name: unknown): name is InstrumentName => typeof name === "string" && Object.hasOwn(instruments, name);
 
-export { isStat, STATS } from "./stats.ts";
+export { isStat, STATS } from "../domain/stats.ts";

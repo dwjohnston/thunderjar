@@ -1,6 +1,6 @@
 import { peek } from "bun";
 import { describe, expect, test } from "bun:test";
-import { FakeIo, FakeOutput } from "./FakeIo";
+import { FakeExit, FakeIo, FakeOutput } from "./FakeIo";
 
 describe(FakeIo, () => {
     test("Its streams are pipes by default, and terminals of the given width when asked", () => {
@@ -80,5 +80,27 @@ describe(FakeOutput.prototype.lastFrame, () => {
         expect(out.lastFrame()).toBe("one\n");
         out.write("\x1b[1A\x1b[0Jtwo\n\x1b[1A\x1b[0Jthree\n");
         expect(out.lastFrame()).toBe("three\n");
+    });
+
+    test("It records the exit code a command set", () => {
+        const io = new FakeIo();
+        expect(io.exitCode).toBeUndefined();
+
+        io.setExitCode(2);
+
+        expect(io.exitCode).toBe(2);
+        expect(io.exited).toBe(false);
+    });
+
+    test("exit records the code and throws, so nothing after it runs", () => {
+        const io = new FakeIo();
+        let reached = false;
+        const leave = () => {
+            io.exit(130);
+            reached = true;
+        };
+
+        expect(leave).toThrow(FakeExit);
+        expect([io.exitCode, io.exited, reached]).toEqual([130, true, false]);
     });
 });

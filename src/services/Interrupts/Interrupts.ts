@@ -27,6 +27,8 @@ export interface Interrupts {
    * cleans up as it quits listens, and only while it runs.
    */
   listen(): () => void;
+  /** The exit code for a command it interrupted: 143 if SIGTERM stopped it, otherwise 130. */
+  exitCode(): number;
 }
 
 /** What a signal does: aborts `forceQuit`, keeping the first signal's reason. Shared by the real one and the fake. */
@@ -46,6 +48,7 @@ export function createInterrupts(io: Pick<Io, "onStop">): Interrupts {
   return {
     forceQuit: signals.forceQuit,
     listen: () => io.onStop((signal) => signals.receive(signal)),
+    exitCode: () => interruptedExitCode(signals),
   };
 }
 

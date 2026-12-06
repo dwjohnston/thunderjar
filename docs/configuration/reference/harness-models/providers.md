@@ -1,4 +1,4 @@
-<!-- AI-generated draft, from src/api/harnessOptions.ts and the harness presets in src/helpers/harness/. -->
+<!-- AI-generated draft, from src/export/harnessOptions.ts and the harness presets in src/export/harness/. -->
 # Providers
 
 <AiPlaceholder />

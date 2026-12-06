@@ -61,15 +61,30 @@ import { execSync } from "node:child_process";
 execSync("git status --short");
 ```
 
+## Dependency injection
+
+`bun run lint` fails when a file outside `src/services`, `src/log` and `src/main.ts` reaches the clock, randomness, env, files, shell, network or stdio directly. Inject the service instead. The allowlist is empty: see [scripts/ambient/README.md](scripts/ambient/README.md).
+
+- Synchronous IO is banned too, in the services as well.
+  - The one exception is `bun:sqlite`, in the SQLite run data store.
+
+## Layers
+
+`bun run lint` also fails when a file in `src/` imports from a layer it may not: see [src/AGENTS.md](src/AGENTS.md) and [scripts/layers/README.md](scripts/layers/README.md).
+
 ## Output and logging
 
 Never use `console` in `src/`. The `no-console` lint rule bans it.
+
+- What a command tells its user goes through the injected displayer.
+- Its exit code goes through the injected io: `deps.io.setExitCode(1)`.
+- Diagnostics go to the logger.
 
 ```ts
 // ✅ Do
 const log = moduleLogger("docker");
 log.debug({ args, exitCode, stderr }, "docker failed");
-print(`${built.length} built`);
+deps.displayer.print(`${built.length} built`);
 
 // ❌ Don't
 console.log(`docker failed: ${stderr}`);
@@ -134,12 +149,12 @@ bun test --changed=main     # everything on this branch
 ✅ **Do** run one file by path while you work on it.
 
 ```sh
-bun test src/runNext/plan/plan.test.ts
+bun test src/features/run/plan/plan.test.ts
 ```
 
 ❌ **Don't** run the whole suite, with `bun run test` or bare `bun test`.
 
-**Why:** the whole suite takes over a minute, and its slowest files, `src/cli/commands/run/*.test.ts` and `src/docker/docker.test.ts`, wait out real timeouts. CI runs the whole suite.
+**Why:** the whole suite takes over a minute, and its slowest files wait out real timeouts. CI runs the whole suite.
 
 ## Fixtures 
 
@@ -162,7 +177,7 @@ fixtures/
   04_unhappy/ 
 ```
 
-See [`fixtures/AGENTS.md`](./fixtures/AGENTS.md) for the harness, the placeholders in the CLI's output, and the catalogue of scenarios.
+See [`fixtures/AGENTS.md`](./fixtures/AGENTS.md) for the catalogue of scenarios.
 
 #### Why a scenario has its own `tsconfig.json`
 
@@ -186,9 +201,9 @@ The `tsconfig.json` beside `project/` lets a scenario be type-checked the way a 
 
 The fixtures represent _scenarios_. 
 
-Tests for the individual commands are then run against one or more scenarios. 
+No test relies on the fixtures. They are for running a command by hand, with the `fixture` script below.
 
-Tests should never modify the scenarios. 
+- Tests call a feature or domain function with fakes, and declare the project they need in memory: see [`src/testing/AGENTS.md`](./src/testing/AGENTS.md).
 
 
 ### Helper `fixture` script 

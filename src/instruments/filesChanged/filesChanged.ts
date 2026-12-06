@@ -1,4 +1,4 @@
-import type { FileChanges } from "../../api/declarations.ts";
+import type { FileChanges } from "../../domain/declarations.ts";
 import type { Instrument } from "../instrument.ts";
 import type { FilesChangedConfig, FilesChangedValue } from "./filesChanged.humans.ts";
 

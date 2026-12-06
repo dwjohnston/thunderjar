@@ -9,7 +9,7 @@
  * Humans: add your notes here
  */
 
-// Builds the sample repo image that the capture Docker tests assume exists: scenario 0601's
+// Builds the sample repo image, to try `thunderjar capture` in as a user would: scenario 0601's
 // Dockerfile, with each harness at its starter version. It's tagged by a hash of what it's built
 // from, so it's only built when that changes.
 //
@@ -29,7 +29,7 @@ import {
   SAMPLE_REPO_REPOSITORY,
   sampleRepoContext,
   sampleRepoTag,
-} from "../src/cli/commands/capture/sampleRepoImage.ts";
+} from "./sampleRepoImage.ts";
 
 const context = await sampleRepoContext();
 const tag = sampleRepoTag(context.hash);

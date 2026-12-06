@@ -3,7 +3,7 @@
 // Builds `thunderjar view`'s page as a static site that reads Supabase, for the docs site's /viewer/.
 // It isn't versioned with the docs: the data is live, so every docs version links to the same viewer.
 import { build, write } from "bun";
-import type { ViewConfig } from "../src/cli/commands/view/app/dataSource.ts";
+import type { ViewConfig } from "../src/domain/viewData.ts";
 
 const OUT_DIR = Bun.argv[2] ?? ".viewer-dist";
 const ENTRY = "src/cli/commands/view/app/index.html";

@@ -1,188 +1,80 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import type { ContainerRunRecord, ExecutionRecord } from "../../../../services/RunDataStore/RunDataStore.ts";
-import { containerRunRows, executionRow } from "../../../../services/RunDataStore/relational/rows.ts";
+import { describe, expect, test } from "bun:test";
+import { runTotals } from "../../../../domain/runFacts.ts";
+import { FakeClock } from "../../../../services/Clock/FakeClock.ts";
+import { FakeHttp } from "../../../../services/Http/FakeHttp.ts";
+import { FakeRunDataStore } from "../../../../services/RunDataStore/FakeRunDataStore.ts";
 import { richExecutions, richRuns } from "../../../../services/RunDataStore/relational/samples.ts";
-import * as T from "../../../../services/RunDataStore/relational/tables.ts";
-import { containerRunId } from "../../../../execution/containerRunId.ts";
-import { apiDataSource, cachedDataSource, SUPABASE_PAGE, supabaseDataSource, type ViewDataSource } from "./dataSource.ts";
+import { apiDataSource, cachedDataSource, readerDataSource, type ViewDataSource } from "./dataSource.ts";
 
-const realFetch = globalThis.fetch;
-afterEach(() => {
-  globalThis.fetch = realFetch;
+describe(apiDataSource, () => {
+  test("reads the view server's routes, under its base", async () => {
+    const http = new FakeHttp().on(() => true, Response.json([]));
+    const source = apiDataSource(http, "http://host");
+    await source.listExecutions({ offset: 25, limit: 25, task: "a b" });
+    await source.listTasks();
+    await source.getExecution("a/b");
+    await source.getExecution("c", "abc");
+    await source.getTask("a b");
+
+    expect(http.requests.map(({ url }) => url)).toEqual([
+      "http://host/api/executions?offset=25&limit=25&task=a+b",
+      "http://host/api/tasks",
+      "http://host/api/executions/a%2Fb",
+      "http://host/api/executions/c?metricsHash=abc",
+      "http://host/api/tasks/a%20b",
+    ]);
+  });
+
+  test("rejects with the API's error message", async () => {
+    const http = new FakeHttp().on(() => true, Response.json({ error: "No execution x recorded." }, { status: 404 }));
+
+    expect(apiDataSource(http, "http://host").getExecution("x")).rejects.toThrow("No execution x recorded.");
+  });
 });
 
-function serve(status: number, body: unknown): string[] {
-  const asked: string[] = [];
-  globalThis.fetch = (async (url: string) => {
-    asked.push(url);
-    return Response.json(body, { status });
-  }) as unknown as typeof fetch;
-  return asked;
-}
-
-test("apiDataSource reads the view server's routes, under its base", async () => {
-  const asked = serve(200, []);
-  const source = apiDataSource("http://host");
-  await source.listExecutions({ offset: 25, limit: 25, task: "a b" });
-  await source.listTasks();
-  await source.getExecution("a/b");
-  expect(asked).toEqual([
-    "http://host/api/executions?offset=25&limit=25&task=a+b",
-    "http://host/api/tasks",
-    "http://host/api/executions/a%2Fb",
-  ]);
-});
-
-test("apiDataSource rejects with the API's error message", async () => {
-  serve(404, { error: "No execution x recorded." });
-  expect(apiDataSource().getExecution("x")).rejects.toThrow("No execution x recorded.");
-});
-
-describe(supabaseDataSource, () => {
-  const config = { url: "https://project.supabase.co/", anonKey: "anon", schema: "shop_viewer" };
-
-  function serveRows(rows: Record<string, unknown[]>): { url: string; headers: Record<string, string> }[] {
-    const asked: { url: string; headers: Record<string, string> }[] = [];
-    globalThis.fetch = (async (url: string, init: RequestInit) => {
-      asked.push({ url, headers: init.headers as Record<string, string> });
-      const { pathname, searchParams } = new URL(url);
-      const all = rows[pathname.split("/").at(-1)!] ?? [];
-      const offset = Number(searchParams.get("offset") ?? 0);
-      const found = all.slice(offset, offset + Number(searchParams.get("limit") ?? all.length));
-      return Response.json(found, { headers: { "Content-Range": `${offset}-${offset + found.length - 1}/${all.length}` } });
-    }) as unknown as typeof fetch;
-    return asked;
+describe(readerDataSource, () => {
+  /** A store of the sample executions, and the first one's runs, read as the viewer reads one without a server. */
+  function source() {
+    const store = new FakeRunDataStore({ executions: richExecutions, containerRuns: [richRuns.plain, richRuns.severalTurns] });
+    store.totalsOf = runTotals;
+    return readerDataSource({ ...bound(store), executionTasks: () => store.listExecutions() });
   }
+  const bound = (store: FakeRunDataStore) => ({
+    executionsPage: store.executionsPage.bind(store),
+    getExecution: store.getExecution.bind(store),
+    containerRunsOf: store.containerRunsOf.bind(store),
+    scoresOf: store.scoresOf.bind(store),
+    comparisonOf: store.comparisonOf.bind(store),
+  });
 
-  /** A row as the Data API gives it: JSON columns, selected as text, in JSON's text. */
-  const asSelected = (table: T.Table, row: object) =>
-    Object.fromEntries(
-      Object.entries(row).map(([column, value]) => [column, T.typeOf(table, column) === "json" ? (value === undefined ? null : JSON.stringify(value)) : value]),
-    );
+  test("lists a page of executions, newest first, with their totals", async () => {
+    const page = await source().listExecutions({ offset: 0, limit: 1 });
 
-  /** The views' rows of `runs`, as migration 4's views give them. */
-  function viewsOf(runs: ContainerRunRecord[]): Record<string, unknown[]> {
-    const split = runs.map(containerRunRows);
-    const withExecution = (table: T.Table, rows: object[]) => rows.map((row) => ({ execution_id: runs[0]!.executionId, ...asSelected(table, row) }));
-    return {
-      container_runs: split.map((r) => asSelected(T.containerRuns, r.run)),
-      permutations: [...new Map(split.map((r) => [r.permutation.permutation, asSelected(T.permutations, r.permutation)])).values()],
-      permutation_parameters: [...new Map(split.flatMap((r) => r.parameters).map((p) => [`${p.permutation}${p.axis}`, asSelected(T.permutationParameters, p)])).values()],
-      turns: withExecution(T.turns, split.flatMap((r) => r.turns)),
-      token_costs: withExecution(T.tokenCosts, split.flatMap((r) => r.tokenCosts)),
-      measures: withExecution(T.measures, split.flatMap((r) => r.measures)),
-    };
-  }
+    expect(page.total).toBe(2);
+    expect(page.items.map(({ executionId, totals }) => [executionId, totals.runs])).toEqual([[richExecutions[1]!.executionId, 0]]);
+  });
 
-  const [execution] = richExecutions;
-  const executionRowOf = (record: ExecutionRecord) => asSelected(T.executions, executionRow(record));
-
-  test("reads the schema's views as the anon role, JSON columns as text", async () => {
-    const asked = serveRows({});
-    await supabaseDataSource(config).listExecutions({ offset: 0, limit: 25 });
-
-    expect(asked).toEqual([
-      {
-        url: "https://project.supabase.co/rest/v1/executions?select=execution_id,test_case,task,status,started_at,finished_at,shape::text,permutations,iterations,overrides::text,totals&order=execution_id.desc&offset=0&limit=25",
-        headers: { apikey: "anon", Authorization: "Bearer anon", "Accept-Profile": "shop_viewer", Prefer: "count=exact" },
-      },
+  test("counts the executions of each task", async () => {
+    expect(await source().listTasks()).toEqual([
+      { task: "is-prime", executions: 1 },
+      { task: "wait", executions: 1 },
     ]);
   });
 
-  test("lists each execution with its totals, or empty totals if none are saved yet", async () => {
-    const totals = { runs: 2, withTokens: 2, tokens: 10, withCost: 0 };
-    serveRows({ executions: [{ ...executionRowOf(execution!), totals }, { ...executionRowOf(richExecutions[1]!), totals: null }] });
+  test("gets an execution's summary and its container runs", async () => {
+    const page = await source().getExecution(richExecutions[0]!.executionId);
 
-    expect(await supabaseDataSource(config).listExecutions({ offset: 0, limit: 25 })).toEqual({
-      items: [
-        { ...execution!, totals },
-        { ...richExecutions[1]!, totals: { runs: 0, withTokens: 0, withCost: 0 } },
-      ],
-      total: 2,
-    });
-  });
-
-  test("filters a page by task, and counts executions by task from their tasks alone", async () => {
-    const asked = serveRows({ executions: [{ task: "cook" }, { task: "wash" }, { task: "cook" }] });
-    const source = supabaseDataSource(config);
-    await source.listExecutions({ offset: 10, limit: 10, task: "cook" });
-
-    expect(await source.listTasks()).toEqual([
-      { task: "cook", executions: 2 },
-      { task: "wash", executions: 1 },
-    ]);
-    expect(asked.map(({ url }) => decodeURIComponent(new URL(url).search).replace(/select=execution_id[^&]*,totals/, "select=…"))).toEqual([
-      "?select=…&task=eq.cook&order=execution_id.desc&offset=10&limit=10",
-      "?select=task",
-    ]);
-  });
-
-  test("gets an execution's container runs put together from their rows, as recorded", async () => {
-    const runs = (Object.values(richRuns) as ContainerRunRecord[]).sort((a, b) => a.permutation - b.permutation || a.iteration - b.iteration);
-    serveRows({ executions: [executionRowOf(execution!)], ...viewsOf(runs) });
-
-    const page = await supabaseDataSource(config).getExecution(execution!.executionId);
-
-    expect(page.containerRuns).toEqual(runs);
-    expect(page.summary.execution).toEqual(execution!);
-  });
-
-  test("works out the summary from the store's metric views: the task's description, the newest group, its metrics, and each run's values; with no project code", async () => {
-    const [scored, outdated] = [richRuns.plain, { ...richRuns.plain, iteration: 2 }];
-    const views = viewsOf([scored, outdated]);
-    const runRow = (run: ContainerRunRecord, metricsHash: string) => ({ ...containerRunRows(run).run, metrics_hash: metricsHash });
-    const asked = serveRows({
-      executions: [executionRowOf(execution!)],
-      ...views,
-      container_runs: [asSelected(T.containerRuns, runRow(scored, "now")), asSelected(T.containerRuns, runRow(outdated, "before"))],
-      tasks: [{ description: "Write isPrime." }],
-      harnesses: [{ harness: "alpha", collectors_version: 2 }],
-      metric_groups: [
-        { metrics_hash: "before", latest_execution_id: "01K0", runs: 9 },
-        { metrics_hash: "now", latest_execution_id: execution!.executionId, runs: 1 },
-      ],
-      group_metrics: [{ task: "is-prime", measurement: "tests", metric: "passes", metric_hash: "p", measurement_hash: "f", stat: "rate", better: "higher", score_source: "<default score>" }],
-      metric_values: [
-        { execution_id: execution!.executionId, container_run_id: containerRunId(scored), pass: 1, measurement: "tests", metric: "passes", metric_hash: "p", scored_at: "2026-12-01", outcome: "scored", value: 1, message: null },
-      ],
-    });
-
-    const { summary } = await supabaseDataSource(config).getExecution(execution!.executionId);
-
-    expect(summary.description).toBe("Write isPrime.");
-    expect(summary.metricsHash).toBe("now");
-    expect(summary.measurements).toEqual([{ name: "tests", metrics: [{ name: "passes", stat: "rate", kind: "boolean", better: "higher" }] }]);
-    expect(summary.permutations[0]!.measures.tests!.metrics.passes).toMatchObject({ value: 1, applicable: 1 });
-    expect(summary.permutations[0]!.outdated).toEqual([{ run: "1-2", purged: false }]);
-    expect(summary.permutations[0]!.olderCollectors.map((o) => o.run)).toEqual(["1-1", "1-2"]);
-    expect(asked.some(({ url }) => url.includes("/group_metrics?") && url.includes("metrics_hash=eq.now"))).toBe(true);
-  });
-
-  test("gets a task's description from the tasks view", async () => {
-    serveRows({ tasks: [{ description: "Write isPrime." }] });
-
-    expect(await supabaseDataSource(config).getTask("is-prime")).toEqual({ task: "is-prime", description: "Write isPrime." });
-  });
-
-  test("reads an execution's rows a page at a time", async () => {
-    const many = Object.fromEntries(Array.from({ length: SUPABASE_PAGE + 1 }, (_, i) => [`m${i}`, richRuns.plain.result.tests!]));
-    const run = { ...richRuns.plain, result: many };
-    const asked = serveRows({ executions: [executionRowOf(execution!)], ...viewsOf([run]) });
-
-    const { containerRuns } = await supabaseDataSource(config).getExecution(run.executionId);
-
-    expect(Object.keys(containerRuns[0]!.result)).toHaveLength(SUPABASE_PAGE + 1);
-    expect(asked.filter(({ url }) => new URL(url).pathname.endsWith("/measures"))).toHaveLength(2);
+    expect(page.summary.execution).toEqual(richExecutions[0]!);
+    expect(page.summary.permutations.map(({ permutation, iterations }) => [permutation, iterations])).toEqual([[1, 1], [2, 1]]);
+    expect(page.containerRuns).toEqual([richRuns.plain, richRuns.severalTurns]);
   });
 
   test("rejects for an execution not recorded", async () => {
-    serveRows({});
-    expect(supabaseDataSource(config).getExecution("x")).rejects.toThrow("No execution x recorded.");
+    expect(source().getExecution("x")).rejects.toThrow("No execution x recorded.");
   });
 
-  test("rejects with Supabase's message and hint", async () => {
-    serve(406, { message: "Invalid schema: shop_viewer", hint: "Only the following schemas are exposed: public" });
-    expect(supabaseDataSource(config).listExecutions({ offset: 0, limit: 25 })).rejects.toThrow("Supabase: Invalid schema: shop_viewer (Only the following schemas are exposed: public)");
+  test("gets a task, without a description if the store has none", async () => {
+    expect(await source().getTask("is-prime")).toEqual({ task: "is-prime" });
   });
 });
 
@@ -200,12 +92,12 @@ describe(cachedDataSource, () => {
         return { task };
       },
     };
-    return { source, asked, failNext: (f: boolean) => (fail = f) };
+    return { source, asked, clock: new FakeClock(), failNext: (f: boolean) => (fail = f) };
   }
 
   test("asks once for the same thing while it's fresh, so a prefetch serves the click after it", async () => {
-    const { source, asked } = counting();
-    const cached = cachedDataSource(source);
+    const { source, asked, clock } = counting();
+    const cached = cachedDataSource(source, clock);
     cached.prefetch((s) => s.getTask("milk"));
     await cached.getTask("milk");
     await cached.getTask("bread");
@@ -214,20 +106,21 @@ describe(cachedDataSource, () => {
 
   test("asks again once the answer is stale", async () => {
     const { source, asked } = counting();
-    let time = 0;
-    const cached = cachedDataSource(source, 1000, () => time);
+    const clock = new FakeClock();
+    const cached = cachedDataSource(source, clock, 1000);
     await cached.getTask("milk");
-    time = 1000;
+    await clock.advance(1000);
     await cached.getTask("milk");
     expect(asked).toEqual(["milk", "milk"]);
   });
 
   test("doesn't keep a failure", async () => {
-    const { source, asked, failNext } = counting();
-    const cached = cachedDataSource(source);
+    const { source, asked, clock, failNext } = counting();
+    const cached = cachedDataSource(source, clock);
     failNext(true);
     expect(cached.getTask("milk")).rejects.toThrow("down");
-    await Bun.sleep(0);
+    await Promise.resolve();
+    await Promise.resolve();
     failNext(false);
     expect(await cached.getTask("milk")).toEqual({ task: "milk" });
     expect(asked).toEqual(["milk", "milk"]);

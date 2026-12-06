@@ -11,7 +11,7 @@ export type CommandData = { name: string; description: string; help: string };
 export type DocsData = {
   program: { name: string; description: string; help: string };
   commands: CommandData[];
-  /** The declaration reference as Markdown, from the `@docs` comments in src/api/declarations.ts. */
+  /** The declaration reference as Markdown, from the `@docs` comments in src/domain/declarations.ts. */
   declarationReference?: string;
   /** Each `@kind heading` section of it on its own, by heading name, e.g. `declareBaseImage`. */
   declarationSections?: Record<string, string>;
@@ -49,19 +49,19 @@ export async function docsData(root: string): Promise<DocsData> {
   const data: DocsData = { program: describe(program), commands: program.commands.map(describe) };
 
   // Older releases may have no declarations, or no generator for them.
-  const declarations = file(`${root}/src/api/declarations.ts`);
+  const declarations = file(`${root}/src/domain/declarations.ts`);
   const docgenPath = `${root}/scripts/docgen.ts`;
   if ((await declarations.exists()) && (await file(docgenPath).exists())) {
     const docgen = (await import(docgenPath)) as typeof import("./docgen.ts");
     const { parseDocsComments, renderDocs } = docgen;
-    // The declarations, then the fragment helpers' section, from src/api/files.ts.
-    const fragments = file(`${root}/src/api/files.ts`);
+    // The declarations, then the fragment helpers' section, from src/export/files.ts.
+    const fragments = file(`${root}/src/export/files.ts`);
     let entries = [...parseDocsComments(await declarations.text()), ...((await fragments.exists()) ? parseDocsComments(await fragments.text()) : [])];
-    // Presets are documented where they're defined: in src/helpers, then every other file in
-    // src/api, then the instruments, but tests. Older generators have no withPresets.
+    // Presets are documented where they're defined: in src/export/harness, then every other file in
+    // src/export, then the instruments, but tests. Older generators have no withPresets.
     if (docgen.withPresets !== undefined) {
-      const scan = (pattern: string) => [...new Bun.Glob(pattern).scanSync(root)].filter((path) => !path.endsWith("declarations.ts") && !path.endsWith("api/files.ts") && !path.endsWith(".test.ts")).sort();
-      const paths = [...scan("src/helpers/**/*.ts"), ...scan("src/api/*.ts"), ...scan("src/instruments/*/*.ts")];
+      const scan = (pattern: string) => [...new Bun.Glob(pattern).scanSync(root)].filter((path) => !path.endsWith("declarations.ts") && !path.endsWith("export/files.ts") && !path.endsWith(".test.ts")).sort();
+      const paths = [...scan("src/export/harness/**/*.ts"), ...scan("src/export/*.ts"), ...scan("src/instruments/*/*.ts")];
       const presetFiles = await Promise.all(paths.map(async (path) => parseDocsComments(await file(`${root}/${path}`).text())));
       entries = docgen.withPresets(entries, presetFiles);
     }

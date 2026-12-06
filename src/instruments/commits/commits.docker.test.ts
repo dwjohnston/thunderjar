@@ -3,7 +3,7 @@
 // run with `bun run test:docker`.
 import { $ } from "bun";
 import { afterAll, describe, expect, test } from "bun:test";
-import type { Commit, MeasurementContext } from "../../api/declarations.ts";
+import type { Commit, MeasurementContext } from "../../domain/declarations.ts";
 import { pullImage } from "../../testing/pullImage.ts";
 import { commits } from "./commits.ts";
 

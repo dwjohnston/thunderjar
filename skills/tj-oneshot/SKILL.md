@@ -54,7 +54,7 @@ You are the orchestrator. You don't do the task yourself.
    | `opencode` | `.opencode/plugins/thunderjar-capture.ts` | `$XDG_CONFIG_HOME/opencode/plugins/thunderjar-capture.ts`, default `~/.config` |
 
    - e.g. `grep -l capture .claude/settings.json .claude/settings.local.json ~/.claude/settings.json`
-   - The hook may run Thunderjar from source, e.g. `bun "$CLAUDE_PROJECT_DIR"/src/cli/index.ts capture prompt`, not `thunderjar capture`. It still counts.
+   - The hook may run Thunderjar from source, e.g. `bun "$CLAUDE_PROJECT_DIR"/src/main.ts capture prompt`, not `thunderjar capture`. It still counts.
    - Not installed in any of them: stop, and suggest `thunderjar capture install --harness <id>`.
 
 

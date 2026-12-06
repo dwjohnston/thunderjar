@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { ContainerRunRecord } from "../../src/store/runDataStore.ts";
+import type { ContainerRunRecord } from "../../src/services/RunDataStore/RunDataStore.ts";
 import { migratePair, migrateRun, migrateSource } from "./fullPairNames.ts";
 
 describe("migratePair", () => {

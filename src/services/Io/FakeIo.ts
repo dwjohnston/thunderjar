@@ -78,6 +78,13 @@ export class FakeInput implements Input {
   }
 }
 
+/** What FakeIo's `exit` throws, in place of ending the process: nothing after the call runs. */
+export class FakeExit extends Error {
+  constructor(readonly code: number) {
+    super(`exit(${code})`);
+  }
+}
+
 /**
  * An Io a test drives: each stream captured as text, stdin typed into, and Ctrl-C or SIGTERM sent
  * when the test says. Its streams are pipes, unless the options make them terminals.
@@ -86,6 +93,10 @@ export class FakeIo implements Io {
   readonly stdout: FakeOutput;
   readonly stderr: FakeOutput;
   readonly stdin: FakeInput;
+  /** The last code given to `setExitCode` or `exit`. Undefined if neither was called. */
+  exitCode: number | undefined;
+  /** Whether `exit` was called. */
+  exited = false;
   private readonly handlers = new Set<(signal: StopSignal) => void>();
 
   constructor({ stdout = "pipe", stderr = "pipe", stdin = "pipe", columns = 80 }: FakeIoOptions = {}) {
@@ -99,6 +110,17 @@ export class FakeIo implements Io {
     const listener = (signal: StopSignal) => handler(signal);
     this.handlers.add(listener);
     return () => this.handlers.delete(listener);
+  }
+
+  setExitCode(code: number): void {
+    this.exitCode = code;
+  }
+
+  /** Records the code, then throws a FakeExit, as nothing runs after a real exit. */
+  exit(code: number): never {
+    this.exitCode = code;
+    this.exited = true;
+    throw new FakeExit(code);
   }
 
   /** Ctrl-C: calls the onStop handlers with "SIGINT". */

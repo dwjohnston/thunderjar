@@ -57,7 +57,7 @@ jobs:
   docker:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    # To pull the sample repo image from ghcr, and push it when it's new.
+    # To pull images from ghcr.
     permissions:
       contents: read
       packages: write
@@ -83,10 +83,6 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # The capture tests' sample repo image, tagged by a hash of what it's built from. Pulled from
-      # ghcr if a run has pushed that tag, else built, in about 2 minutes, and pushed.
-      - name: Pull or build the sample repo image
-        run: bun run di:build:sample-repo --registry ghcr.io/${{ github.repository_owner }}/thunderjar-sample-repo --push
       - name: Docker image tests (GitHub's Ubuntu runners have Docker)
         run: bun run test:docker:parallel --reporter=junit --reporter-outfile=junit-docker.xml
       # Records the job's time and each test's in the CI metrics database. Never fails the job.

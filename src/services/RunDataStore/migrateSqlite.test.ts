@@ -1,7 +1,8 @@
 // The migration runner against a SQLite file: the same list of migrations Postgres has.
-import { describe, expect, test } from "bun:test";
+import { $ } from "bun";
+import { afterEach, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { TMP_DIR } from "../../testing/cli.ts";
+import { removeTempDirs, tempDir } from "./RunDataStoreTestSupport.ts";
 import { LATEST_VERSION, type Migration, migrateSqlite, migrations } from "./migrations.ts";
 
 const notes: Migration = { id: 1, name: "notes", up: async () => {}, sqlite: (db) => db.run("CREATE TABLE notes (id INTEGER PRIMARY KEY)") };
@@ -63,8 +64,12 @@ describe(migrateSqlite, () => {
 });
 
 describe("migrateSqlite on one file from two connections", () => {
-  test("the second finds the file already migrated", () => {
-    const path = `${TMP_DIR}/migrate-${crypto.randomUUID()}.sqlite`;
+  afterEach(removeTempDirs);
+
+  test("the second finds the file already migrated", async () => {
+    const dir = tempDir();
+    await $`mkdir -p ${dir}`.quiet();
+    const path = `${dir}/migrate.sqlite`;
     const first = new Database(path, { create: true });
     const second = new Database(path);
 

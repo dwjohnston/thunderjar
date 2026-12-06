@@ -10,12 +10,18 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { plan } from "../../../runNext/plan/plan.ts";
-import { config, permutation } from "../../../runNext/testing/fixtures.ts";
-import type { Manifest } from "../../../runNext/types.ts";
+import { plan } from "../../../features/run/plan/plan.ts";
+import { config, permutation } from "../../../features/run/testing/fixtures.ts";
+import type { Manifest } from "../../../features/run/types.ts";
 import { addTiming, emptyRunState, patchRun, type RunState, setImageStatus } from "../../../services/ApplicationState/ApplicationState.ts";
 import type { ContainerRunRecord } from "../../../services/RunDataStore/RunDataStore.ts";
-import { fitTo, renderRun } from "./renderRun.ts";
+import { showOverrides } from "../../../domain/config/overrides.ts";
+import { agentEnd, failureHint, knownCost } from "../../../domain/runFacts.ts";
+import { fitTo, type RenderOptions, renderRun as render } from "./renderRun.ts";
+
+/** A frame worded as the run command words it. */
+const renderRun = (state: RunState<Manifest>, now: number, options: RenderOptions<Manifest> = {}) =>
+  render(state, now, { wording: { agentEnd, failureHint, knownCost, overrides: showOverrides, command: "sh /thunderjar/thunderjar-run.sh" }, ...options });
 
 const manifest = plan(config({ permutationCount: 2, iterations: 2 }), { concurrency: 2, executionId: "01exec" });
 const [first, second, third] = manifest.runs.map(({ runId }) => runId) as [string, string, string];
@@ -26,7 +32,7 @@ const NOW = 100_000;
 const record = (execution: Partial<ContainerRunRecord["execution"]>, rest: Partial<ContainerRunRecord> = {}) =>
   ({ execution: { startedAt: 0, finishedAt: 31_000, exitCode: 0, timedOut: false, ...execution }, harnessResult: "{}", result: {}, ...rest }) as ContainerRunRecord;
 
-describe(renderRun, () => {
+describe(render, () => {
   test("draws nothing before there's a manifest", () => {
     expect(renderRun(emptyRunState<Manifest>(), NOW)).toBe("");
   });

@@ -37,7 +37,7 @@ const field = (entry: Entry, key: string): string | undefined => {
 const ms = (entry: Entry) => Number(field(entry, "ms") ?? NaN);
 
 async function newestRunLog(): Promise<string> {
-  const files = [...new Glob(".thunderjar/logs/*-run.log").scanSync()].toSorted();
+  const files = (await Array.fromAsync(new Glob(".thunderjar/logs/*-run.log").scan())).toSorted();
   const last = files.at(-1);
   if (!last) throw new Error("no run log in .thunderjar/logs/");
   return last;
