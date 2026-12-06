@@ -37,10 +37,10 @@ export function renderExecutions(executions: ExecutionRecord[], paint: Paint = p
 
 /**
  * Lists the executions in the run data store, of test case `testCase` only if given, newest
- * first. The store is in `dataDir`, or the one the config of the nearest `.thunderjar/` folder in `cwd` or above it names.
+ * first.
  * With `json`, prints them as a JSON array of their records, `[]` if there are none.
  */
-async function executions(services: Out, cwd: string, testCase?: string, dataDir?: string, json = false): Promise<void> {
+async function executions(services: Out, cwd: string, testCase?: string, json = false): Promise<void> {
   const { runDataStore: store } = services;
   let listed: ExecutionRecord[];
   try {
@@ -72,7 +72,7 @@ export function createExecutionsCommand(services: Services): Command {
     .addOption(jsonOption())
     .action(
       reportingConfigErrors(services, async (testCase: string | undefined, options: { dataDir?: string; json?: boolean }) => {
-        await executions(services, services.env.cwd, testCase, options.dataDir, options.json);
+        await executions(services, services.env.cwd, testCase, options.json);
       }),
     );
 }

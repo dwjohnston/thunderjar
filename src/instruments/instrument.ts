@@ -1,8 +1,9 @@
 // What every instrument is, and the config checks they share.
 import type { MeasurementContext, MeasurementResult, Score } from "../domain/declarations.ts";
 
-/** What a score is, at runtime. */
-export type ScoreKind = "boolean" | "number";
+import type { ScoreKind } from "../domain/stats.ts";
+
+export type { ScoreKind };
 
 export type Instrument<Config, Value> = {
   /**

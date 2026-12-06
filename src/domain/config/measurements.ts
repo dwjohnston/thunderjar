@@ -2,8 +2,8 @@
 // instrument. A file whose name has a further dot, such as `isPrime.test.ts`, is a file
 // that comes with a measurement, not a measurement.
 import { CryptoHasher } from "bun";
-import type { InstrumentName, MeasurementDeclaration, Stat } from "../declarations.ts";
-import { instruments, isInstrumentName, isStat, STATS } from "../../instruments/instruments.ts";
+import type { MeasurementDeclaration, Stat } from "../declarations.ts";
+import { isStat, type ScoreKind, STATS } from "../stats.ts";
 import { loadDeclaration, type ProjectDeps } from "./declarationFile.ts";
 import { type Problem, problemsError } from "./problems.ts";
 import { existsIn, tsFilesIn } from "./projectFiles.ts";
@@ -30,6 +30,21 @@ export type Measurement = {
    */
   bundledFiles?: Record<string, string>;
 };
+
+/** What loading a measurement takes of its instrument: the parts of an Instrument that check and hash it. */
+export type InstrumentChecks = {
+  /** The version of the shape of its value, covered by a measurement's content hash. */
+  version: number | string;
+  /** The problems with a config, as `[field, message]` pairs. */
+  checkConfig(config: unknown): [field: string, message: string][];
+  /** The config fields whose values are files that come with the measurement. */
+  bundledFiles?: readonly string[];
+  /** The kind of score a metric without a `score` of its own reads. */
+  defaultScore?: { kind: ScoreKind };
+};
+
+/** Every instrument a measurement can name, by that name: src/instruments' `instruments`. */
+export type InstrumentRegistry = Readonly<Record<string, InstrumentChecks>>;
 
 const show = (value: unknown) => JSON.stringify(value) ?? String(value);
 
@@ -60,7 +75,7 @@ const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
  * or none where the instrument has no default score. Where a metric reads the default score, its
  * `stat` must also combine that kind of score: the type checker's check, for files it hasn't seen.
  */
-function checkMetrics(declaration: Record<string, unknown>, instrument: InstrumentName, problem: (field: string, message: string) => void) {
+function checkMetrics(declaration: Record<string, unknown>, instrument: string, defaultScore: InstrumentChecks["defaultScore"], problem: (field: string, message: string) => void) {
   const { metrics } = declaration;
   if (Object.hasOwn(declaration, "aggregate")) {
     problem("aggregate", `is no longer supported: use metrics, e.g. metrics: { passes: { stat: "rate" } }`);
@@ -71,7 +86,6 @@ function checkMetrics(declaration: Record<string, unknown>, instrument: Instrume
   }
   const entries = Object.entries(metrics);
   if (entries.length === 0) problem("metrics", "must have at least one metric");
-  const { defaultScore } = instruments[instrument];
   for (const [name, metric] of entries) {
     const field = `metrics.${name}`;
     if (!IDENTIFIER.test(name)) problem(field, `${show(name)} is not a metric name: use an identifier, e.g. passRate`);
@@ -94,10 +108,10 @@ function checkMetrics(declaration: Record<string, unknown>, instrument: Instrume
 }
 
 /**
- * Loads and checks every measurement of `task`, sorted by name, adding a problem for each that's
+ * Loads and checks every measurement of `task`, each against its instrument in `instruments`, sorted by name, adding a problem for each that's
  * wrong, and leaving it out. A task without a `measurements/` folder has none.
  */
-export async function checkMeasurements(deps: ProjectDeps, root: string, task: string, problems: Problem[]): Promise<Measurement[]> {
+export async function checkMeasurements(deps: ProjectDeps, instruments: InstrumentRegistry, root: string, task: string, problems: Problem[]): Promise<Measurement[]> {
   const dir = `${PARAMETERS}/tasks/${task}/measurements`;
   const measurements: Measurement[] = [];
   for (const name of (await tsFilesIn(deps, root, dir)).filter((name) => !name.includes("."))) {
@@ -107,12 +121,13 @@ export async function checkMeasurements(deps: ProjectDeps, root: string, task: s
     if (!declaration) continue;
 
     const { instrument, config } = declaration;
-    if (!isInstrumentName(instrument)) {
+    const checks = typeof instrument === "string" && Object.hasOwn(instruments, instrument) ? instruments[instrument] : undefined;
+    if (typeof instrument !== "string" || checks === undefined) {
       problem("instrument", `${show(instrument)} is not a known instrument. Known instruments: ${Object.keys(instruments).join(", ")}`);
       continue;
     }
     const before = problems.length;
-    const { checkConfig, bundledFiles = [] } = instruments[instrument];
+    const { checkConfig, bundledFiles = [] } = checks;
     const configProblems = checkConfig(config);
     for (const [field, message] of configProblems) problem(field, message);
 
@@ -148,14 +163,14 @@ export async function checkMeasurements(deps: ProjectDeps, root: string, task: s
       }
     }
 
-    checkMetrics(declaration, instrument, problem);
+    checkMetrics(declaration, instrument, checks.defaultScore, problem);
 
     if (problems.length === before) {
       measurements.push({
         name,
         declaration: declaration as MeasurementDeclaration,
         config: fields,
-        contentHash: measurementHash({ instrument, version: instruments[instrument].version, config, files }),
+        contentHash: measurementHash({ instrument, version: checks.version, config, files }),
         ...(Object.keys(bundled).length > 0 && { bundledFiles: bundled }),
       });
     }
@@ -164,9 +179,9 @@ export async function checkMeasurements(deps: ProjectDeps, root: string, task: s
 }
 
 /** The measurements of `task`, checked. Throws a ConfigError naming every problem. */
-export async function loadMeasurements(deps: ProjectDeps, root: string, task: string): Promise<Measurement[]> {
+export async function loadMeasurements(deps: ProjectDeps, instruments: InstrumentRegistry, root: string, task: string): Promise<Measurement[]> {
   const problems: Problem[] = [];
-  const measurements = await checkMeasurements(deps, root, task, problems);
+  const measurements = await checkMeasurements(deps, instruments, root, task, problems);
   if (problems.length > 0) throw problemsError(problems);
   return measurements;
 }

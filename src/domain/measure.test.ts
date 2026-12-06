@@ -113,11 +113,11 @@ describe("measureContainerRun", () => {
       config: { subject: "isPrime.ts", test: "./isPrime.test.ts" },
       metrics: { passRate: { stat: "mean" } },
     });
-    const test = `${import.meta.dir}/measure.test.ts`;
+    const test = "/measurements/measure.test.ts";
 
     // The fake context's `bun test` writes no report.
     const result = await measureContainerRun(
-      [{ ...bunTestFile, config: { ...bunTestFile.config, test } }],
+      [{ ...bunTestFile, config: { ...bunTestFile.config, test }, bundledFiles: { [test]: 'import { test } from "bun:test";\n' } }],
       opener({ "isPrime.ts": "export const isPrime = (n: number) => n > 1;\n" }, []),
       () => NOW,
     );
@@ -125,6 +125,21 @@ describe("measureContainerRun", () => {
     expect(result.tests?.outcome).toEqual({
       outcome: "erroredWhileMeasuring",
       error: { message: "measure.test.ts didn't run against isPrime.ts" },
+    });
+  });
+
+  test("an instrument is given the files that come with its measurement, and no other", async () => {
+    const bunTestFile = measurement("tests", {
+      instrument: "bunTestFile",
+      config: { subject: "isPrime.ts", test: "/measurements/isPrime.test.ts" },
+      metrics: { passRate: { stat: "mean" } },
+    });
+
+    const result = await measureContainerRun([bunTestFile], opener({ "isPrime.ts": "export const isPrime = (n: number) => n > 1;\n" }, []), () => NOW);
+
+    expect(result.tests?.outcome).toEqual({
+      outcome: "erroredWhileMeasuring",
+      error: { message: "/measurements/isPrime.test.ts isn't a file that comes with the measurement tests" },
     });
   });
 

@@ -26,4 +26,4 @@ export const instruments: {
 
 export const isInstrumentName = (name: unknown): name is InstrumentName => typeof name === "string" && Object.hasOwn(instruments, name);
 
-export { isStat, STATS } from "./stats.ts";
+export { isStat, STATS } from "../domain/stats.ts";

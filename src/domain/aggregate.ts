@@ -4,7 +4,7 @@
 // while measuring) is left out of every metric of it, and one whose value doesn't apply, failed, or
 // is missing is left out of that metric. Each is counted, with why.
 import type { Better, Stat } from "./declarations.ts";
-import type { ScoreKind } from "../instruments/instrument.ts";
+import type { ScoreKind } from "./stats.ts";
 import type { ContainerRunRecord, MetricValue } from "../services/RunDataStore/RunDataStore.ts";
 
 /** One metric's scores across a permutation's iterations. */

@@ -4,7 +4,6 @@
 // shown, the newest by default. A run outside that group is outdated: its metrics are blank.
 import type { Services } from "../../services.ts";
 import { Command } from "commander";
-import { findThunderjarRoot } from "../../../domain/config/projectFiles.ts";
 import { hasOverrides, showOverrides } from "../../../domain/config/overrides.ts";
 import { AXES, abbreviateHash } from "../../../domain/config/permutations.ts";
 import type { ModelTokenCosts, Reply, Stat, TokenCosts } from "../../../domain/declarations.ts";
@@ -417,12 +416,10 @@ export async function storedScoresOf(store: Pick<RunDataStore, "scoresOf" | "com
 type ShowOptions = { dataDir?: string; json?: boolean; metricsHash?: string };
 
 /**
- * Shows execution `executionId`, or its container run `containerRun`. The store is in `dataDir`, or
- * the one the config names of the nearest `.thunderjar/` folder in `cwd` or above it. Its metrics
- * are the store's, of the group `metricsHash` names, or the newest.
+ * Shows execution `executionId`, or its container run `containerRun`, from the run data store. Its
+ * metrics are the store's, of the group `metricsHash` names, or the newest.
  */
-async function show(services: Out, cwd: string, executionId: string, containerRun: string | undefined, { dataDir, json = false, metricsHash }: ShowOptions): Promise<void> {
-  const root = dataDir === undefined ? await findThunderjarRoot(services, cwd) : undefined;
+async function show(services: Out, cwd: string, executionId: string, containerRun: string | undefined, { json = false, metricsHash }: ShowOptions): Promise<void> {
   const { runDataStore: store } = services;
   let execution: ExecutionRecord | undefined;
   let runs: ContainerRunRecord[];

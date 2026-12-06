@@ -8,7 +8,7 @@ import { ConfigError, type Problem, problemsError } from "./problems.ts";
 import { existsIn, foldersIn } from "./projectFiles.ts";
 import { FOLDER, PARAMETERS } from "./projectLayout.ts";
 import { modelsProblem, splitPair } from "./harnessModels.ts";
-import { checkMeasurements } from "./measurements.ts";
+import { checkMeasurements, type InstrumentRegistry } from "./measurements.ts";
 import { checkOverrides, type Overrides, withOverrides } from "./overrides.ts";
 import { requiredEnvProblem } from "./requiredEnv.ts";
 import { runOptionsProblem } from "./runOptions.ts";
@@ -54,6 +54,7 @@ class TestCaseChecker {
 
   constructor(
     private readonly deps: ProjectDeps,
+    private readonly instruments: InstrumentRegistry,
     private readonly root: string,
     private readonly file: string,
   ) {}
@@ -110,7 +111,7 @@ class TestCaseChecker {
       return;
     }
     if (!(await this.requires("task", task, `${PARAMETERS}/tasks/${task}/`))) return;
-    await checkMeasurements(this.deps, this.root, task, this.problems);
+    await checkMeasurements(this.deps, this.instruments, this.root, task, this.problems);
 
     for (const name of initialPrompts) {
       const prompt = `${PARAMETERS}/tasks/${task}/initial-prompts/${name}.ts`;
@@ -213,15 +214,15 @@ class TestCaseChecker {
 
 /**
  * The test case declared in `<root>/test-cases/<name>.ts`, each list `overrides` gives in place of
- * its own, checked against the declarations it names.
+ * its own, checked against the declarations it names, and its task's measurements against `instruments`.
  */
-export async function loadTestCase(deps: ProjectDeps, root: string, name: string, overrides: Overrides = {}): Promise<TestCaseDeclaration> {
+export async function loadTestCase(deps: ProjectDeps, instruments: InstrumentRegistry, root: string, name: string, overrides: Overrides = {}): Promise<TestCaseDeclaration> {
   await checkParameterFolders(deps, root);
   const file = `test-cases/${name}.ts`;
   if (!(await existsIn(deps, root, file))) {
     throw new ConfigError(`No test case named "${name}": expected ${FOLDER}/${file}.`);
   }
-  const checker = new TestCaseChecker(deps, root, file);
+  const checker = new TestCaseChecker(deps, instruments, root, file);
   const declared = await loadDeclaration(deps, root, file, "declareTestCase", checker.problems);
   await checkOverrides(deps, root, overrides, (declared as Record<string, unknown> | undefined)?.task);
   const testCase = declared && withOverrides(declared as Record<string, unknown>, overrides);

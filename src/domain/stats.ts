@@ -1,7 +1,8 @@
-// The statistics a metric can have. Apart from instruments.ts so the viewer's app can import it
-// without every instrument.
-import type { Stat } from "../domain/declarations.ts";
-import type { ScoreKind } from "./instrument.ts";
+// The statistics a metric can have, and the kind of score each combines.
+import type { Stat } from "./declarations.ts";
+
+/** What a score is, at runtime. */
+export type ScoreKind = "boolean" | "number";
 
 /** Every statistic a metric can have, by the kind of score it combines: StatFor, at runtime. */
 export const STATS: Record<Stat, ScoreKind> = {
