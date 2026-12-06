@@ -6,6 +6,9 @@ const remote = Bun.env.THUNDERJAR_REMOTE === "1";
 // With THUNDERJAR_RUN_DATA=sqlite as well, a remote run records its data in the local SQLite file
 // instead of Supabase: for machines that can't reach Postgres, e.g. a sandbox that only allows HTTPS.
 const localRunData = Bun.env.THUNDERJAR_RUN_DATA === "sqlite";
+// With THUNDERJAR_LOCAL_RUNTIME=1 as well, a remote run keeps ghcr and Supabase but builds and runs
+// its containers on the local Docker daemon instead of Fly.
+const localRuntime = Bun.env.THUNDERJAR_LOCAL_RUNTIME === "1";
 const sqlite = sqliteStore({ path: "./.thunderjar/.data/runs.sqlite" });
 // How many containers run at once on the Fly machine: its CPUs, FLYIO_INSTANCE_SIZE (which the Fly
 // client sizes it to), times CONCURRENCY_RATIO. Set both in .env.
@@ -27,11 +30,15 @@ export default declareConfig(
       // Containers run on a Docker daemon on the Fly machine in FLY_APP. Every docker command goes
       // through the Fly client, which creates and starts the machine when needed, and stops it when
       // idle. See .thunderjar/AGENTS.md. Needs FLYIO_TOKEN.
-      runtime: {
-        command: ["bun", "./.thunderjar/fly-client/index.ts", "docker"],
-        concurrency: remoteConcurrency,
-      },
-      build: { concurrency: remoteConcurrency },
+      ...(localRuntime
+        ? { build: { concurrency: 3 } }
+        : {
+          runtime: {
+            command: ["bun", "./.thunderjar/fly-client/index.ts", "docker"],
+            concurrency: remoteConcurrency,
+          },
+          build: { concurrency: remoteConcurrency },
+        }),
     }
     : {
       // Images stay in the local Docker daemon.
