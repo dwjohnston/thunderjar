@@ -49,6 +49,13 @@
  * @description
  * A Bun test file, relative to the measurement's file.
  */
-export type BunTestFileConfig = { subject: string; test: string };
+/**
+ * @docs
+ * @name files
+ * @type {string[]}
+ * @description
+ * Optional. Other files the test imports, relative to the measurement's file. Each is written beside the test, so the test imports it by name, e.g. `./cases.ts`.
+ */
+export type BunTestFileConfig = { subject: string; test: string; files?: string[] };
 
 export type BunTestFileValue = { passed: number; total: number };

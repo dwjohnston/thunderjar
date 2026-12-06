@@ -23,8 +23,9 @@ export type Instrument<Config, Value> = {
   checkConfig(config: unknown): [field: string, message: string][];
   /**
    * The config fields whose values are files that come with the measurement, as paths relative
-   * to its file. The config loader checks they exist, the measurement's content hash covers what
-   * they hold, and `evaluate` is given them as absolute paths on the host.
+   * to its file: one path, or a list of them. The config loader checks they exist, the
+   * measurement's content hash covers what they hold, and `evaluate` is given them as absolute
+   * paths on the host. An optional field may be absent.
    */
   bundledFiles?: readonly (keyof Config & string)[];
   /**

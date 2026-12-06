@@ -28,6 +28,35 @@ describe("loadMeasurements", () => {
     expect(isPrimeTests?.config).toEqual({ subject: "**/isPrime.ts", test: `${root}/${MEASUREMENTS}/isPrime.test.ts` });
   });
 
+  test("gives each of a list of bundled files as an absolute path, and hashes what they hold", async () => {
+    await using copy = await copyScenarioProject("0202");
+    const dir = `${copy.dir}/.thunderjar/${MEASUREMENTS}`;
+    await Bun.write(`${dir}/cases.helpers.ts`, "export const cases = [2, 3];\n");
+    await Bun.write(
+      `${dir}/withCases.ts`,
+      'import { declareMeasurement } from "thunderjar";\n\nexport default declareMeasurement({ instrument: "bunTestFile", config: { subject: "**/isPrime.ts", test: "./isPrime.test.ts", files: ["./cases.helpers.ts"] }, metrics: { passRate: { stat: "mean" } } });\n',
+    );
+    const load = async () => (await loadMeasurements(`${copy.dir}/.thunderjar`, "is-prime")).find(({ name }) => name === "withCases");
+    const before = await load();
+
+    expect(before?.config).toEqual({ subject: "**/isPrime.ts", test: `${dir}/isPrime.test.ts`, files: [`${dir}/cases.helpers.ts`] });
+    await Bun.write(`${dir}/cases.helpers.ts`, "export const cases = [2, 5];\n");
+    expect((await load())?.contentHash).not.toBe(before?.contentHash as string);
+  });
+
+  test("fails for a bundled file in a list that doesn't exist", async () => {
+    await using copy = await copyScenarioProject("0202");
+    const dir = `${copy.dir}/.thunderjar/${MEASUREMENTS}`;
+    await Bun.write(
+      `${dir}/withCases.ts`,
+      'import { declareMeasurement } from "thunderjar";\n\nexport default declareMeasurement({ instrument: "bunTestFile", config: { subject: "**/isPrime.ts", test: "./isPrime.test.ts", files: ["./missing.ts"] }, metrics: { passRate: { stat: "mean" } } });\n',
+    );
+
+    await expect(loadMeasurements(`${copy.dir}/.thunderjar`, "is-prime")).rejects.toThrow(
+      new ConfigError(`.thunderjar/${MEASUREMENTS}/withCases.ts: config.files: "./missing.ts" has no matching .thunderjar/${MEASUREMENTS}/missing.ts`),
+    );
+  });
+
   test("a task without a measurements folder has none", async () => {
     expect(await loadMeasurements(`${scenario("0402")}/.thunderjar`, "fizz-buzz")).toEqual([]);
   });
