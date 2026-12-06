@@ -8,7 +8,7 @@
 // turn, model or measure it no longer has stays. Runs only ever gain them: measures by pass.
 import { SQL, type TransactionSQL } from "bun";
 import { Database } from "bun:sqlite";
-import { runTotals } from "../../../cli/format.ts";
+import { runTotals, type RunTotals } from "../../../cli/format.ts";
 import { MIGRATIONS_TABLE, migrateSqlite } from "../migrations.ts";
 import {
   type ContainerRunRecord,
@@ -187,6 +187,13 @@ export async function backfillPostgres(tx: TransactionSQL, schema: string): Prom
 
 /** The store's reads and writes, over `db`, the same for either dialect. */
 function operations(d: Dialect, summaries: string) {
+  /** The totals saved with the summaries of `executionIds`, in one query, by execution ID. */
+  const savedTotals = async (db: Db, executionIds: string[]): Promise<Map<string, RunTotals>> => {
+    if (executionIds.length === 0) return new Map();
+    const totals = d.dialect === "sqlite" ? "json_extract(saved, '$.totals')" : "totals::text";
+    const rows = await db.all(T.executions, `SELECT execution_id, ${totals} AS totals FROM ${summaries} WHERE execution_id IN (${executionIds.map(() => "?").join(", ")})`, executionIds);
+    return new Map(rows.map((row) => [row.execution_id as string, JSON.parse(row.totals as string) as RunTotals]));
+  };
   const runsOf = async (db: Db, executionId: string): Promise<ContainerRunRecord[]> => {
     const runs = (await db.all(T.containerRuns, `${selectFrom(d, T.containerRuns)} WHERE execution_id = ? ORDER BY permutation, iteration`, [executionId])) as ContainerRunRow[];
     if (runs.length === 0) return [];
@@ -409,8 +416,10 @@ function operations(d: Dialect, summaries: string) {
       const [counted] = await db.all(T.executions, `SELECT count(*) AS total FROM ${name(d, T.executions)} ${where}`, params);
       const total = Number(counted!.total);
       const rows = await db.all(T.executions, `${selectFrom(d, T.executions)} ${where} ORDER BY execution_id DESC LIMIT ? OFFSET ?`, [...params, query.limit, query.offset]);
+      const saved = await savedTotals(db, (rows as ExecutionRow[]).map((row) => row.execution_id));
       const items = [];
-      for (const row of rows as ExecutionRow[]) items.push({ ...executionFromRow(row), totals: runTotals(await runsOf(db, row.execution_id)) });
+      // A finished execution's totals were saved with its summary: only one still running counts its runs.
+      for (const row of rows as ExecutionRow[]) items.push({ ...executionFromRow(row), totals: saved.get(row.execution_id) ?? runTotals(await runsOf(db, row.execution_id)) });
       return { items, total };
     },
     async markPurged(db: Db, ...[executionId, purge, only]: Parameters<RunDataStore["markPostrunsPurged"]>) {

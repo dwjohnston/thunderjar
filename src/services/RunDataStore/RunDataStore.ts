@@ -248,10 +248,11 @@ export async function pageOf(
   executions: ExecutionRecord[],
   query: ExecutionsPageQuery,
   runsOf: (executionId: string) => Promise<ContainerRunRecord[]>,
+  savedTotals: (executionId: string) => RunTotals | undefined = () => undefined,
 ): Promise<ExecutionsPage> {
   const matching = query.task === undefined ? executions : executions.filter((e) => e.task === query.task);
   const items = await Promise.all(
-    matching.slice(query.offset, query.offset + query.limit).map(async (e) => ({ ...e, totals: runTotals(await runsOf(e.executionId)) })),
+    matching.slice(query.offset, query.offset + query.limit).map(async (e) => ({ ...e, totals: savedTotals(e.executionId) ?? runTotals(await runsOf(e.executionId)) })),
   );
   return { items, total: matching.length };
 }

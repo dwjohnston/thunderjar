@@ -78,7 +78,7 @@ export class FakeRunDataStore implements RunDataStore {
   }
 
   async executionsPage(query: ExecutionsPageQuery): Promise<ExecutionsPage> {
-    return pageOf(await this.listExecutions(), query, (id) => this.containerRunsOf(id));
+    return pageOf(await this.listExecutions(), query, (id) => this.containerRunsOf(id), (id) => this.summaries.get(id)?.totals);
   }
 
   async containerRunsOf(executionId: string): Promise<ContainerRunRecord[]> {
