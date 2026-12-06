@@ -23,6 +23,6 @@ export default declareTestCase({
     "claude-code-2.1.326/claude-opus-5-5",
   ],
   task: "ambient-lint-pr-378",
-  initialPrompt: ["plain"],
+  initialPrompt: ["plain", "subagent-original"],
   iterations: 3,
 });
