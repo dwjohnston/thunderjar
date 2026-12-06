@@ -1,0 +1,234 @@
+{
+  "src/capture/adapters.ts": [
+    "Bun.spawnSync",
+    "process.cwd"
+  ],
+  "src/capture/capture.ts": [
+    "new Date()",
+    "process.cwd"
+  ],
+  "src/capture/files.ts": [
+    "Bun.file",
+    "Bun.write",
+    "new Date()"
+  ],
+  "src/capture/git.ts": [
+    "Bun.$",
+    "Bun.env",
+    "Bun.file",
+    "Bun.spawnSync",
+    "Bun.write",
+    "crypto.randomUUID"
+  ],
+  "src/capture/purge.ts": [
+    "Date.now"
+  ],
+  "src/cli/colour.ts": [
+    "process.env"
+  ],
+  "src/cli/commands/capture/capture.ts": [
+    "Bun.env",
+    "Bun.which",
+    "process.cwd"
+  ],
+  "src/cli/commands/capture/hook.ts": [
+    "Bun.env",
+    "Bun.stdin"
+  ],
+  "src/cli/commands/capture/install.ts": [
+    "Bun.file",
+    "Bun.write"
+  ],
+  "src/cli/commands/capture/sampleRepoImage.ts": [
+    "Bun.$",
+    "Bun.Glob",
+    "Bun.file"
+  ],
+  "src/cli/commands/checkout/checkout.ts": [
+    "process.cwd"
+  ],
+  "src/cli/commands/db/db.ts": [
+    "Bun.env",
+    "process.cwd"
+  ],
+  "src/cli/commands/doctor/doctor.ts": [
+    "process.cwd"
+  ],
+  "src/cli/commands/executions/executions.ts": [
+    "process.cwd"
+  ],
+  "src/cli/commands/generate/generate.ts": [
+    "process.cwd"
+  ],
+  "src/cli/commands/generate/parameterNames.ts": [
+    "Bun.write"
+  ],
+  "src/cli/commands/init/init.ts": [
+    "Bun.$",
+    "Bun.file",
+    "Bun.write",
+    "process.cwd"
+  ],
+  "src/cli/commands/purge/capture.ts": [
+    "Date.now",
+    "process.cwd",
+    "process.stdin"
+  ],
+  "src/cli/commands/purge/purge.ts": [
+    "Bun.spawn",
+    "new Date()",
+    "process.cwd",
+    "process.stdin"
+  ],
+  "src/cli/commands/remeasure/remeasure.ts": [
+    "new Date()",
+    "process.cwd"
+  ],
+  "src/cli/commands/rescore/rescore.ts": [
+    "new Date()",
+    "process.cwd"
+  ],
+  "src/cli/commands/show/show.ts": [
+    "process.cwd"
+  ],
+  "src/cli/commands/view/app/dataSource.ts": [
+    "Date.now",
+    "fetch"
+  ],
+  "src/cli/commands/view/app/main.tsx": [
+    "fetch"
+  ],
+  "src/cli/commands/view/view.ts": [
+    "Bun.env",
+    "Bun.serve",
+    "process.chdir",
+    "process.cwd"
+  ],
+  "src/cli/confirm.ts": [
+    "Bun.stdin"
+  ],
+  "src/cli/dataDir.ts": [
+    "Bun.env"
+  ],
+  "src/cli/liveRows.ts": [
+    "Date.now",
+    "setInterval"
+  ],
+  "src/cli/output.ts": [
+    "process.stderr",
+    "process.stdout"
+  ],
+  "src/cli/program.ts": [
+    "new Date()",
+    "process.cwd"
+  ],
+  "src/cli/textOutput.ts": [
+    "process.stderr",
+    "process.stdout"
+  ],
+  "src/cli/waitingLine.ts": [
+    "Date.now",
+    "setInterval"
+  ],
+  "src/config/folders.ts": [
+    "Bun.Glob"
+  ],
+  "src/config/loader.ts": [
+    "Bun.file"
+  ],
+  "src/config/measurements.ts": [
+    "Bun.file"
+  ],
+  "src/config/projectConfig.ts": [
+    "Bun.env"
+  ],
+  "src/config/requiredEnv.ts": [
+    "Bun.env"
+  ],
+  "src/config/taskDescription.ts": [
+    "Bun.file"
+  ],
+  "src/config/testCase.ts": [
+    "Bun.Glob"
+  ],
+  "src/docker/docker.ts": [
+    "Bun.$",
+    "Bun.env",
+    "Bun.file",
+    "Bun.spawn",
+    "Date.now",
+    "crypto.randomUUID"
+  ],
+  "src/docker/localImages.ts": [
+    "Bun.$"
+  ],
+  "src/docker/registry.ts": [
+    "Bun.$",
+    "Bun.env",
+    "Bun.file",
+    "fetch"
+  ],
+  "src/docker/shellSession.ts": [
+    "Bun.env",
+    "Bun.spawn",
+    "Date.now",
+    "setTimeout"
+  ],
+  "src/execution/checkout.ts": [
+    "Bun.$",
+    "Bun.file",
+    "Bun.spawn",
+    "Bun.write",
+    "crypto.randomUUID"
+  ],
+  "src/execution/hashPermutations.ts": [
+    "Bun.$",
+    "Bun.Glob",
+    "Bun.file"
+  ],
+  "src/execution/measure.ts": [
+    "new Date()"
+  ],
+  "src/execution/measurementContext.ts": [
+    "Bun.Glob"
+  ],
+  "src/execution/prerunBuilds.ts": [
+    "Bun.$",
+    "Bun.env",
+    "Bun.write",
+    "crypto.randomUUID"
+  ],
+  "src/execution/purge.ts": [
+    "Date.now"
+  ],
+  "src/execution/runtimeHooks.ts": [
+    "Bun.env",
+    "Bun.spawn"
+  ],
+  "src/execution/runtimeProbe.ts": [
+    "Bun.$",
+    "Bun.env",
+    "Bun.write",
+    "crypto.randomUUID"
+  ],
+  "src/execution/secretSearch.ts": [
+    "Bun.env",
+    "Date.now"
+  ],
+  "src/execution/timings.ts": [
+    "Date.now"
+  ],
+  "src/execution/ulid.ts": [
+    "Date.now",
+    "crypto.getRandomValues"
+  ],
+  "src/instruments/bunTestFile/bunTestFile.ts": [
+    "Bun.file"
+  ],
+  "src/instruments/fileRead/fileRead.ts": [
+    "Bun.Glob"
+  ],
+  "src/instruments/filesChanged/filesChanged.ts": [
+    "Bun.Glob"
+  ]
+}

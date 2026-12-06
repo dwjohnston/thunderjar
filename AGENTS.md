@@ -75,6 +75,14 @@ print(`${built.length} built`);
 console.log(`docker failed: ${stderr}`);
 ```
 
+## No ambient non-determinism
+
+`bun scripts/lint-ambient.ts`, part of `bun run lint`, fails when code in `src/` reaches the clock, randomness, env, files, shell, network or stdio directly, e.g. `Date.now()`, `Bun.file`, `process.env`, `fetch`.
+
+- ✅ Take the service from `src/services` instead, e.g. `Pick<Dependencies, "clock">`.
+- Exempt: `src/services`, `src/log`, `src/cli/index.ts`, and test code.
+- Files that violated when the lint was added are listed in `scripts/lint-ambient.exceptions.json`. ❌ Don't add to it. Remove an entry once its file is fixed: the lint fails on stale entries.
+
 ## Versioning while in 0.x
 
 While the package is below 1.0.0, shift every changeset bump down one level.
