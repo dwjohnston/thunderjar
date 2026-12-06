@@ -11,6 +11,7 @@
  *
  *
  */
+/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 
 // `thunderjar purge image`: deletes the images executions left, from the local Docker daemon and
 // the image store, and marks each postrun image purged on its container run's record. It says

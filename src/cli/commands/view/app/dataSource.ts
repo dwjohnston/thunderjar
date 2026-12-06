@@ -1,5 +1,6 @@
 // Where the viewer's app gets its data. The app asks a ViewDataSource, never a URL, so the same app
 // can read from `thunderjar view`'s JSON API locally, or from elsewhere when it's deployed.
+/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 import { createContext, useContext } from "react";
 import {
   type ContainerRunRow,

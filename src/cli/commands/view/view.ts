@@ -1,6 +1,7 @@
 // `thunderjar view`: a local web page for browsing the run data store. A Bun server answers a small
 // JSON API from the store, and serves a client-rendered React app that reads it. The store is
 // read afresh on each request, so a reload shows runs recorded since the page opened.
+/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 import { Command, Option } from "commander";
 import { ConfigError, findThunderjarRoot } from "../../../config/loader.ts";
 import { type ExecutionSummary as Summary, summariseExecution } from "../../../execution/executionSummary.ts";

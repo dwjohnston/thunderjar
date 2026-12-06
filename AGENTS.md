@@ -63,7 +63,7 @@ execSync("git status --short");
 
 ## Dependency injection
 
-`bun run lint` fails when a file outside `src/services`, `src/log` and `src/cli/index.ts` reaches the clock, randomness, env, files, shell, network or stdio directly. Inject the service instead. Old violators are on an allowlist that only shrinks: see [scripts/ambient/README.md](scripts/ambient/README.md).
+`bun run lint` fails when a file outside `src/services`, `src/log` and `src/cli/index.ts` reaches the clock, randomness, env, files, shell, network or stdio directly. Inject the service instead. It's the oxlint rule `thunderjar/no-ambient-nondeterminism`. Old violators start with a disable comment, and an unused one fails lint, so the list only shrinks: see [scripts/oxlint/README.md](scripts/oxlint/README.md).
 
 ## Output and logging
 

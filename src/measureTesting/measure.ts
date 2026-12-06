@@ -1,5 +1,6 @@
 // `measure()`: takes a measurement against fixture files, on the host, for a project's own
 // `bun test` tests of its measurements. It ships in the package, as `thunderjar/testing`.
+/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 import { $, Glob } from "bun";
 import type { DeclaredMeasurement, MeasurementContext, Metric, Reply, ToolCall } from "../api/declarations.ts";
 import { scoreOf } from "../execution/scoreOf.ts";

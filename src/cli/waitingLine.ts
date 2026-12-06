@@ -2,6 +2,7 @@
 // `Building <image> ... done`. On a terminal, how long it has been waiting counts up after the
 // label, once a second, until it's finished. Anywhere else, e.g. a pipe or a file, nothing is
 // written in between, so the output is the same as it always was.
+/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 
 import { painter } from "./colour.ts";
 import { textOutput } from "./textOutput.ts";

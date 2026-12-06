@@ -7,6 +7,7 @@
  *
  * Humans: add your notes here
  */
+/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 
 // `thunderjar purge capture`: deletes captured sessions, in both stores, refs/thunderjar/capture/<session>/*
 // and the thunderjar/capture/<session> branches. Says what it would delete, and asks first.

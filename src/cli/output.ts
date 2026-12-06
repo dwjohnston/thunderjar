@@ -11,6 +11,7 @@
  *
  *
  */
+/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 
 // What a command reports to its user: its results on stdout (or, with `--json`, its text on stderr
 // and its JSON alone on stdout), and its errors and warnings on

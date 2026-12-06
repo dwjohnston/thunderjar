@@ -11,6 +11,7 @@
  *
  *
  */
+/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 
 // `thunderjar db migrate` (alias `db setup`): creates a postgresStore's schema and brings its tables
 // up to date, with the URL in its `adminUrlEnv`, so the URL every other command uses needs only to

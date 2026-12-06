@@ -8,6 +8,7 @@
  *
  * Humans: add your notes here
  */
+/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 
 // `run`: the command line of src/runNext/.
 import { Command, InvalidArgumentError, Option } from "commander";

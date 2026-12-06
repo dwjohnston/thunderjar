@@ -7,6 +7,7 @@
  *
  * Humans: add your notes here
  */
+/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 
 // The sample repo image, for the capture Docker tests: a codebase that has never had Thunderjar, and
 // each harness's CLI, from scenario 0601's Dockerfile. The tests assume it exists. Its tag is a hash

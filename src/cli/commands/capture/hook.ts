@@ -7,6 +7,7 @@
  *
  * Humans: add your notes here
  */
+/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 
 // `thunderjar capture prompt|stop --harness <x>`: what the hooks run, twice a turn in any repository
 // with capture installed. src/cli/index.ts runs it straight from the command line, without loading

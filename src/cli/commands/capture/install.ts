@@ -7,6 +7,7 @@
  *
  * Humans: add your notes here
  */
+/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 
 // `capture install` and `capture uninstall`: the hook config each harness reads, written into the
 // repository or, with --user, the user's home. Claude Code's is merged into a JSON file that

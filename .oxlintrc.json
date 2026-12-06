@@ -1,5 +1,8 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "jsPlugins": [
+    "./scripts/oxlint/plugin.ts"
+  ],
   "categories": {
     "correctness": "error"
   },
@@ -33,6 +36,33 @@
       ],
       "rules": {
         "no-console": "error"
+      }
+    },
+    {
+      "files": [
+        "src/**/*.ts",
+        "src/**/*.tsx"
+      ],
+      "rules": {
+        "thunderjar/no-ambient-nondeterminism": "error"
+      }
+    },
+    {
+      "files": [
+        "src/services/**",
+        "src/log/**",
+        "src/cli/index.ts",
+        "src/testing/**",
+        "**/fixtures/**",
+        "**/test/**",
+        "**/*.test.*",
+        "**/*.stories.tsx",
+        "**/*.humans.*",
+        "**/*.comprehensive.*",
+        "**/*TestSupport.ts"
+      ],
+      "rules": {
+        "thunderjar/no-ambient-nondeterminism": "off"
       }
     }
   ]

@@ -1,6 +1,7 @@
 // Execution IDs are ULIDs: 26 characters of Crockford base32, a 48-bit millisecond timestamp
 // (10 characters) then 80 random bits (16 characters), so they sort by time. Lower case, because
 // they go into Docker image tags; ULIDs are case-insensitive.
+/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 
 const ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
 

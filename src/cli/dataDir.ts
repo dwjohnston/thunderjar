@@ -1,3 +1,4 @@
+/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 import { Option } from "commander";
 import { ConfigError, FOLDER, findThunderjarRoot } from "../config/loader.ts";
 import { loadProjectConfig } from "../config/projectConfig.ts";

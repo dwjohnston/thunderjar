@@ -5,6 +5,7 @@
 //
 // Commands can go to a runtime instead: a command that takes the `docker` CLI's arguments, e.g.
 // `docker --context cloud`. With one, images are built on its daemon too, and pushed from there.
+/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 import { $ } from "bun";
 import type { BuildOptions } from "../api/declarations.ts";
 import { moduleLogger } from "../log/logger.ts";

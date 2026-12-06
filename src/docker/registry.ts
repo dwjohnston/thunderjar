@@ -11,6 +11,7 @@
  *
  *
  */
+/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 
 // Deleting images from a registry, and listing a repository's tags, through the standard registry
 // HTTP API (the OCI distribution spec), with the user's existing `docker login`. Nothing here knows

@@ -1,4 +1,5 @@
 // Finds a project's `.thunderjar/` folder and loads the declarations in it.
+/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 import { declaredBy } from "../api/declarations.ts";
 
 export const FOLDER = ".thunderjar";

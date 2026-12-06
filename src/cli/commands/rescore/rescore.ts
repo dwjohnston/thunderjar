@@ -8,6 +8,7 @@
  *
  * Humans: add your notes here
  */
+/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 
 // `thunderjar rescore <task>`: scores the stored measures of every recorded run of a task by its
 // metrics as they are on disk now, and records the scores under their hashes, with no container.

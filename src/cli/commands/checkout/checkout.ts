@@ -12,6 +12,7 @@
  *
  *
  */
+/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 
 // `thunderjar checkout <run>`: brings a container run's end state back, to inspect what happened:
 // as a local branch, `thunderjar/run/<test case>/<execution>/<run>`, of the agent's commits and a

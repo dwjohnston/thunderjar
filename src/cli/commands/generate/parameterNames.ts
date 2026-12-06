@@ -1,5 +1,6 @@
 // Reads the names declared under `.thunderjar/parameters/`, and renders them as the
 // global types of `_generated/parameterNames.d.ts`.
+/* oxlint-disable thunderjar/no-ambient-nondeterminism -- allowlisted until it takes its services: see scripts/oxlint/README.md */
 import type { HarnessDeclaration } from "../../../api/declarations.ts";
 import { foldersIn, PARAMETERS as P, tsFilesIn } from "../../../config/folders.ts";
 import { modelVariants } from "../../../config/harnessModels.ts";
