@@ -243,4 +243,3 @@ export function registryClient(http: Http, credentials: (host: string) => Promis
   };
 }
 
-export type RegistryClient = ReturnType<typeof registryClient>;

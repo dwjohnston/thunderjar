@@ -3,7 +3,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { $, Glob } from "bun";
 import type { MeasurementContext, Reply, SkillsInvoked, ToolCall, ToolCalls } from "../domain/declarations.ts";
-import { bunTestFile, fileCreated, fileRead, grep, instruments, isInstrumentName, jsAst, replyMatches, shell, skillInvoked, STDOUT_LIMIT, toolCalled } from "./instruments.ts";
+import { bunTestFile, fileCreated, fileRead, grep, instruments, jsAst, replyMatches, shell, skillInvoked, STDOUT_LIMIT, toolCalled } from "./instruments.ts";
 
 /** Where this test keeps its temporary folders. */
 const TMP_DIR = `${Bun.env.TMPDIR || "/tmp"}/thunderjar-tests`;
@@ -465,7 +465,4 @@ test("every instrument versions its value, and every built-in one but filesChang
   }
   // Version 1's value was whether the command exited 0.
   expect(shell.version).toBe(2);
-  expect(isInstrumentName("grep")).toBe(true);
-  expect(isInstrumentName("fileCraeted")).toBe(false);
-  expect(isInstrumentName("toString")).toBe(false);
 });

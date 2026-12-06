@@ -24,6 +24,4 @@ export const instruments: {
   [I in InstrumentName]: Instrument<InstrumentTypes[I]["config"], InstrumentTypes[I]["value"]>;
 } = { fileCreated, grep, bunTestFile, replyMatches, skillInvoked, toolCalled, fileRead, shell, commits, filesChanged, jsAst };
 
-export const isInstrumentName = (name: unknown): name is InstrumentName => typeof name === "string" && Object.hasOwn(instruments, name);
-
 export { isStat, STATS } from "../domain/stats.ts";
