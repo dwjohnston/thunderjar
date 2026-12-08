@@ -71,8 +71,10 @@ describe("0203 recorded executions", () => {
 
   test("--data-dir reads a store outside any project", async () => {
     const store = `${scenario("0203")}/.thunderjar/.data`;
+    // Outside the repo, whose own .thunderjar/ would otherwise be found above it, and its project read.
+    await using outside = await copyScenarioProject("0101", { outsideRepo: true });
 
-    expect(await thunderjar(TMP_DIR, ["executions", "two-harnesses", "--data-dir", store])).toEqual({
+    expect(await thunderjar(outside.dir, ["executions", "two-harnesses", "--data-dir", store])).toEqual({
       stdout: "<ULID>  two-harnesses  2026-10-04 08:30  2 permutations × 1 iteration  failed\n<ULID>  two-harnesses  2026-10-02 14:40  2 permutations × 1 iteration  failed\n",
       stderr: "",
       exitCode: 0,
