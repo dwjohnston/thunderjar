@@ -84,6 +84,7 @@ describe("checkBuildSecrets", () => {
 describe("loadProjectConfig", () => {
   test("0201's imageStore is null", async () => {
     expect(await loadProjectConfig(await findThunderjarRoot(scenario("0201")))).toEqual({
+      project: "fixture-0201",
       imageStore: null,
       runDataStore: { kind: "sqlite", path: "./.thunderjar/.data/runs.sqlite" },
       runtime: null,
@@ -94,6 +95,7 @@ describe("loadProjectConfig", () => {
 
   test("0207's imageStore names its repository", async () => {
     expect(await loadProjectConfig(await findThunderjarRoot(scenario("0207")))).toEqual({
+      project: "fixture-0207",
       imageStore: { repository: "ghcr.io/acme/thunderjar-images" },
       runtime: null,
       runDataStore: { kind: "sqlite", path: "./.thunderjar/.data/runs.sqlite" },
@@ -109,6 +111,7 @@ describe("loadProjectConfig", () => {
       `import { declareConfig, postgresStore } from "thunderjar";
 
 export default declareConfig({
+  project: "shop",
   imageStore: null,
   runDataStore: postgresStore({ urlEnv: "RUNS_URL", schema: "evals", adminUrlEnv: "RUNS_ADMIN_URL" }),
 });
@@ -130,6 +133,7 @@ export default declareConfig({
       `import { declareConfig, postgresStore } from "thunderjar";
 
 export default declareConfig({
+  project: "shop",
   imageStore: null,
   runDataStore: postgresStore({ urlEnv: "THUNDERJAR_DB_URL" }),
 });
@@ -159,6 +163,7 @@ export default declareConfig({
       `import { declareConfig, sqliteStore } from "thunderjar";
 
 export default declareConfig({
+  project: "shop",
   imageStore: { repository: "ghcr.io/acme/images:latest" },
   runDataStore: sqliteStore({ path: "./.thunderjar/.data/runs.sqlite" }),
 });
@@ -215,6 +220,7 @@ export default declareConfig({
       `import { declareConfig, sqliteStore } from "thunderjar";
 
 export default declareConfig({
+  project: "shop",
   imageStore: null,
   runDataStore: sqliteStore({ path: "./.thunderjar/.data/runs.sqlite" }),
   runtime: { command: ["docker", "--context", "cloud"] },
@@ -300,6 +306,7 @@ describe("runDataStore", () => {
       `import { declareConfig } from "thunderjar";
 
 export default declareConfig({
+  project: "shop",
   imageStore: null,
   // @ts-expect-error: not a store
   runDataStore: "./runs.sqlite",

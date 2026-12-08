@@ -71,7 +71,7 @@ const parsed = (text: string): unknown => {
   }
 };
 
-const runsOf = (copy: ProjectCopy, executionId: string) => sqliteStore(`${copy.dir}/.thunderjar/.data/runs.sqlite`).containerRunsOf(executionId);
+const runsOf = (copy: ProjectCopy, executionId: string) => sqliteStore(`${copy.dir}/.thunderjar/.data/runs.sqlite`, { project: "fixture-0203" }).containerRunsOf(executionId);
 
 describe("remeasure", () => {
   test("an execution: each of its runs is measured again, by the measurements as they are now, and its earlier measures kept beside the new", async () => {
@@ -105,7 +105,7 @@ describe("remeasure", () => {
 
     await thunderjar(copy.dir, ["remeasure", TWO_HARNESSES], { env: fake.env });
 
-    const scores = await sqliteStore(`${copy.dir}/.thunderjar/.data/runs.sqlite`).scoresOf(TWO_HARNESSES);
+    const scores = await sqliteStore(`${copy.dir}/.thunderjar/.data/runs.sqlite`, { project: "fixture-0203" }).scoresOf(TWO_HARNESSES);
     expect(scores.map((s) => s.pass)).toEqual([2, 2]);
     expect(scores[0]!.values.map((v) => `${v.measurement}.${v.metric}`)).toContain("tsIgnoreCount.count");
   });
@@ -125,7 +125,7 @@ describe("remeasure", () => {
 
   test("a run whose postrun image was purged is skipped, and listed as skipped", async () => {
     const copy = await project();
-    await sqliteStore(`${copy.dir}/.thunderjar/.data/runs.sqlite`).markPostrunsPurged(TWO_HARNESSES, { purgedAt: "2026-10-05T00:00:00.000Z", from: "daemon" }, [
+    await sqliteStore(`${copy.dir}/.thunderjar/.data/runs.sqlite`, { project: "fixture-0203" }).markPostrunsPurged(TWO_HARNESSES, { purgedAt: "2026-10-05T00:00:00.000Z", from: "daemon" }, [
       { permutation: 2, iteration: 1 },
     ]);
     const [, before2] = (await runsOf(copy, TWO_HARNESSES)) as [ContainerRunRecord, ContainerRunRecord];
@@ -184,7 +184,7 @@ describe("remeasure", () => {
 
   test("--json: the runs remeasured, skipped and failed, on stdout as JSON", async () => {
     const copy = await project();
-    await sqliteStore(`${copy.dir}/.thunderjar/.data/runs.sqlite`).markPostrunsPurged(TWO_HARNESSES, { purgedAt: "2026-10-05T00:00:00.000Z", from: "daemon" }, [
+    await sqliteStore(`${copy.dir}/.thunderjar/.data/runs.sqlite`, { project: "fixture-0203" }).markPostrunsPurged(TWO_HARNESSES, { purgedAt: "2026-10-05T00:00:00.000Z", from: "daemon" }, [
       { permutation: 1, iteration: 1 },
     ]);
     const fake = await docker([postrun(TWO_HARNESSES_AGAIN, "1-1")]);

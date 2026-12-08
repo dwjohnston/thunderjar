@@ -25,6 +25,7 @@ const positive = (name: string, fallback: number): number => {
 const remoteConcurrency = Math.max(1, Math.round(positive("FLYIO_INSTANCE_SIZE", 16) * positive("CONCURRENCY_RATIO", 2)));
 
 export default declareConfig({
+  project: "thunderjar",
   ...(remoteStores
     ? {
       // Prerun and postrun images are pushed here, from whichever daemon built them.

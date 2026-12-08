@@ -22,7 +22,7 @@ import type { Axis } from "../../config/permutations.ts";
 import type { ExecutionSummary } from "../../execution/executionSummary.ts";
 import { moduleLogger } from "../../log/logger.ts";
 import { runTotals, type RunTotals } from "../../cli/format.ts";
-import { LATEST_VERSION, MIGRATIONS_TABLE, migratePostgres } from "./migrations.ts";
+import { LATEST_VERSION, MIGRATIONS_TABLE, migratePostgres, newerMessage } from "./migrations.ts";
 
 export { metricsGroups, shownGroup, sortedGroups, sortedMetrics } from "./comparison.ts";
 
@@ -404,6 +404,11 @@ export async function setupPostgres(url: string, schema: string): Promise<void> 
 export type PostgresStoreOptions = {
   /** The schema holding the store's tables. */
   schema?: string;
+  /**
+   * The project whose runs it reads and writes: projects that share a schema never see each
+   * other's. Absent, it reads every project's, and refuses to write.
+   */
+  project?: string;
   /** The variable holding the URL `db migrate` updates the tables with, named when they're out of date. */
   adminUrlEnv?: string;
   /** How long to wait before each retry of a query that failed. */
@@ -411,7 +416,7 @@ export type PostgresStoreOptions = {
 };
 
 /**
- * Runs a query on `sql` once its database has had every migration this thunderjar knows, or throws
+ * Runs a query on `sql` once its database is at the version this thunderjar knows, no older and no newer, or throws
  * a RunDataStoreError naming `label` and what to do. A query that fails is tried again, after each
  * of `retryDelaysMs`, since a pooled connection to a shared database drops now and then, and every
  * query a store runs can be repeated: the writes are upserts, or replace in a transaction. One
@@ -441,8 +446,8 @@ export function postgresRunner(
           const [{ recorded }] = await sql`SELECT to_regclass(${migrationsTable}) IS NOT NULL AS recorded`;
           const version = recorded ? ((await sql`SELECT coalesce(max(id), 0)::int AS version FROM ${sql(migrationsTable)}`)[0].version as number) : 0;
           if (version < LATEST_VERSION) throw outOfDate(version);
-          // Migrated by a newer thunderjar: they only add, so this one can still read and write.
-          if (version > LATEST_VERSION) log.warn({ store: label, version, latest: LATEST_VERSION }, "run data store is newer than this thunderjar");
+          // Migrated by a newer thunderjar, e.g. from another project that shares the database.
+          if (version > LATEST_VERSION) throw new RunDataStoreError(label, newerMessage(version, LATEST_VERSION));
         })();
         await ready;
         return await query();

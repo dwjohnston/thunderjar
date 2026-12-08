@@ -56,13 +56,13 @@ async function project(imageStore?: string): Promise<ProjectCopy> {
   if (imageStore !== undefined) {
     await Bun.write(
       `${copy.dir}/.thunderjar/thunderjar.config.ts`,
-      `import { declareConfig, sqliteStore } from "thunderjar";\n\nexport default declareConfig({\n  imageStore: ${imageStore},\n  runDataStore: sqliteStore({ path: "./.thunderjar/.data/runs.sqlite" }),\n});\n`,
+      `import { declareConfig, sqliteStore } from "thunderjar";\n\nexport default declareConfig({\n  project: "fixture-0203",\n  imageStore: ${imageStore},\n  runDataStore: sqliteStore({ path: "./.thunderjar/.data/runs.sqlite" }),\n});\n`,
     );
   }
   return copy;
 }
 
-const storeOf = (copy: ProjectCopy) => sqliteStore(`${copy.dir}/.thunderjar/.data/runs.sqlite`);
+const storeOf = (copy: ProjectCopy) => sqliteStore(`${copy.dir}/.thunderjar/.data/runs.sqlite`, { project: "fixture-0203" });
 const purgesOf = async (copy: ProjectCopy, id: string) => (await storeOf(copy).containerRunsOf(id)).map((run) => run.postrunPurge);
 
 async function purge(cwd: string, args: string[], fake?: FakeDocker, paths: Record<string, string> = {}) {

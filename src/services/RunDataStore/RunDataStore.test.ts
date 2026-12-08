@@ -16,7 +16,7 @@ import {
   storeFileIn,
 } from "./RunDataStore.ts";
 import { TABLES } from "./relational/tables.ts";
-import { migratePostgres, migrateSqlite, migrations } from "./migrations.ts";
+import { DEFAULT_PROJECT, LATEST_VERSION, migratePostgres, migrateSqlite, migrations } from "./migrations.ts";
 
 const dirs: string[] = [];
 const dataDir = () => {
@@ -82,7 +82,7 @@ const errorOf = (error: unknown) => (error instanceof RunDataStoreError ? { path
 describe("sqliteStore", () => {
   test("a missing file is an empty store, and reading doesn't create it", async () => {
     const file = storeFileIn(dataDir());
-    const store = sqliteStore(file);
+    const store = sqliteStore(file, { project: "shop" });
 
     expect(await store.listExecutions()).toEqual([]);
     expect(await store.containerRunsOf("01kxxxxxxxxxxxxxxxxxxxxxxx")).toEqual([]);
@@ -91,20 +91,20 @@ describe("sqliteStore", () => {
 
   test("the first write creates the file, and its folder; another store of the file reads what was written", async () => {
     const file = `${dataDir()}/nested/runs.sqlite`;
-    const store = sqliteStore(file);
+    const store = sqliteStore(file, { project: "shop" });
     const id = "01kfa1bgz0aaaaaaaaaaaaaaaa";
 
     await store.recordExecution(execution(id));
     await store.recordContainerRun(containerRun(id, 1, 1));
     await store.recordContainerRun(containerRun(id, 2, 1));
 
-    const reopened = sqliteStore(file);
+    const reopened = sqliteStore(file, { project: "shop" });
     expect(await reopened.listExecutions()).toEqual([execution(id)]);
     expect(await reopened.containerRunsOf(id)).toEqual([containerRun(id, 1, 1), containerRun(id, 2, 1)]);
   });
 
   test("recording an execution or a container run again replaces its record", async () => {
-    const store = sqliteStore(storeFileIn(dataDir()));
+    const store = sqliteStore(storeFileIn(dataDir()), { project: "shop" });
     const id = "01kfa1bgz0aaaaaaaaaaaaaaaa";
 
     await store.recordExecution(execution(id, "running"));
@@ -117,7 +117,7 @@ describe("sqliteStore", () => {
   });
 
   test("lists executions newest first", async () => {
-    const store = sqliteStore(storeFileIn(dataDir()));
+    const store = sqliteStore(storeFileIn(dataDir()), { project: "shop" });
 
     await store.recordExecution(execution("01kfa1bgz0bbbbbbbbbbbbbbbb"));
     await store.recordExecution(execution("01kfa1bgz1aaaaaaaaaaaaaaaa"));
@@ -131,7 +131,7 @@ describe("sqliteStore", () => {
   });
 
   test("gives an execution's container runs by permutation, then iteration, and only its own", async () => {
-    const store = sqliteStore(storeFileIn(dataDir()));
+    const store = sqliteStore(storeFileIn(dataDir()), { project: "shop" });
     const id = "01kfa1bgz0aaaaaaaaaaaaaaaa";
     const other = "01kfa1bgz0bbbbbbbbbbbbbbbb";
 
@@ -155,7 +155,7 @@ describe("sqliteStore", () => {
     old.run("INSERT INTO executions (execution_id, record) VALUES ('01kfa1bgz0aaaaaaaaaaaaaaaa', '{}')");
     old.close();
     const deleted: string[] = [];
-    const store = sqliteStore(file, { onDeleted: (path) => deleted.push(path) });
+    const store = sqliteStore(file, { project: "shop", onDeleted: (path) => deleted.push(path) });
 
     expect(await store.listExecutions()).toEqual([]);
     expect(await Bun.file(file).exists()).toBe(false);
@@ -172,23 +172,23 @@ describe("sqliteStore", () => {
     old.close();
     const deleted: string[] = [];
 
-    await sqliteStore(file, { onDeleted: (path) => deleted.push(path) }).check();
+    await sqliteStore(file, { project: "shop", onDeleted: (path) => deleted.push(path) }).check();
 
     expect(deleted).toEqual([file]);
   });
 
   test("a file at the latest version is kept", async () => {
     const file = storeFileIn(dataDir());
-    await sqliteStore(file).recordExecution(execution("01kfa1bgz0aaaaaaaaaaaaaaaa"));
+    await sqliteStore(file, { project: "shop" }).recordExecution(execution("01kfa1bgz0aaaaaaaaaaaaaaaa"));
     const deleted: string[] = [];
 
-    expect(await sqliteStore(file, { onDeleted: (path) => deleted.push(path) }).listExecutions()).toEqual([execution("01kfa1bgz0aaaaaaaaaaaaaaaa")]);
+    expect(await sqliteStore(file, { project: "shop", onDeleted: (path) => deleted.push(path) }).listExecutions()).toEqual([execution("01kfa1bgz0aaaaaaaaaaaaaaaa")]);
     expect(deleted).toEqual([]);
   });
 
   test("the record tables can no longer be written to", async () => {
     const file = storeFileIn(dataDir());
-    await sqliteStore(file).recordExecution(execution("01kfa1bgz0aaaaaaaaaaaaaaaa"));
+    await sqliteStore(file, { project: "shop" }).recordExecution(execution("01kfa1bgz0aaaaaaaaaaaaaaaa"));
     const db = new Database(file);
 
     try {
@@ -201,7 +201,7 @@ describe("sqliteStore", () => {
 
   test("marks an execution's postrun images purged, all or only some, leaving other executions and the rest of each record as they were", async () => {
     const file = storeFileIn(dataDir());
-    const store = sqliteStore(file);
+    const store = sqliteStore(file, { project: "shop" });
     const id = "01kfa1bgz0aaaaaaaaaaaaaaaa";
     const other = "01kfa1bgz0bbbbbbbbbbbbbbbb";
     for (const [p, i] of [[1, 1], [1, 2], [2, 1]] as const) await store.recordContainerRun(containerRun(id, p, i));
@@ -209,15 +209,15 @@ describe("sqliteStore", () => {
 
     const some = await store.markPostrunsPurged(id, PURGE, [{ permutation: 1, iteration: 2 }, { permutation: 9, iteration: 9 }]);
     expect(some).toEqual([{ ...containerRun(id, 1, 2), postrunPurge: PURGE }]);
-    expect((await sqliteStore(file).containerRunsOf(id)).map((run) => run.postrunPurge)).toEqual([undefined, PURGE, undefined]);
+    expect((await sqliteStore(file, { project: "shop" }).containerRunsOf(id)).map((run) => run.postrunPurge)).toEqual([undefined, PURGE, undefined]);
 
     expect(await store.markPostrunsPurged(id, PURGE)).toHaveLength(3);
-    expect(await sqliteStore(file).containerRunsOf(id)).toEqual([[1, 1], [1, 2], [2, 1]].map(([p, i]) => ({ ...containerRun(id, p!, i!), postrunPurge: PURGE })));
+    expect(await sqliteStore(file, { project: "shop" }).containerRunsOf(id)).toEqual([[1, 1], [1, 2], [2, 1]].map(([p, i]) => ({ ...containerRun(id, p!, i!), postrunPurge: PURGE })));
     expect(await store.containerRunsOf(other)).toEqual([containerRun(other, 1, 1)]);
   });
 
   test("marking runs purged again is harmless: the purges merge", async () => {
-    const store = sqliteStore(storeFileIn(dataDir()));
+    const store = sqliteStore(storeFileIn(dataDir()), { project: "shop" });
     const id = "01kfa1bgz0aaaaaaaaaaaaaaaa";
     await store.recordContainerRun(containerRun(id, 1, 1));
 
@@ -232,7 +232,7 @@ describe("sqliteStore", () => {
   test("marking runs purged in a missing file marks none, and doesn't create it", async () => {
     const file = storeFileIn(dataDir());
 
-    expect(await sqliteStore(file).markPostrunsPurged("01kfa1bgz0aaaaaaaaaaaaaaaa", PURGE)).toEqual([]);
+    expect(await sqliteStore(file, { project: "shop" }).markPostrunsPurged("01kfa1bgz0aaaaaaaaaaaaaaaa", PURGE)).toEqual([]);
     expect(await Bun.file(file).exists()).toBe(false);
   });
 
@@ -240,8 +240,8 @@ describe("sqliteStore", () => {
     const file = storeFileIn(dataDir());
     await Bun.write(file, "not a database, just some text that is long enough to be a header and more");
 
-    expect(await sqliteStore(file).listExecutions().catch(errorOf)).toEqual({ path: file, message: expect.any(String) });
-    expect(await sqliteStore(file).recordExecution(execution("01kfa1bgz0aaaaaaaaaaaaaaaa")).catch(errorOf)).toEqual({ path: file, message: expect.any(String) });
+    expect(await sqliteStore(file, { project: "shop" }).listExecutions().catch(errorOf)).toEqual({ path: file, message: expect.any(String) });
+    expect(await sqliteStore(file, { project: "shop" }).recordExecution(execution("01kfa1bgz0aaaaaaaaaaaaaaaa")).catch(errorOf)).toEqual({ path: file, message: expect.any(String) });
   });
 });
 
@@ -286,7 +286,7 @@ describe.skipIf(!POSTGRES_URL)("postgresStore", () => {
     const schema = `tj_test_${crypto.randomUUID().replaceAll("-", "")}`;
     schemas.push(schema);
     await setupPostgres(POSTGRES_URL!, schema);
-    const store = postgresStore(POSTGRES_URL!, "test db", { schema });
+    const store = postgresStore(POSTGRES_URL!, "test db", { project: "shop", schema });
     const id = "01kfa1bgz0aaaaaaaaaaaaaaaa";
     const totals = { runs: 1, withTokens: 0, withCost: 0 };
     await store.recordExecution(execution(id));
@@ -329,7 +329,7 @@ describe.skipIf(!POSTGRES_URL)("postgresStore", () => {
     const schema = `tj_test_${crypto.randomUUID().replaceAll("-", "")}`;
     schemas.push(schema);
     await setupPostgres(POSTGRES_URL!, schema);
-    const store = postgresStore(POSTGRES_URL!, "test db", { schema });
+    const store = postgresStore(POSTGRES_URL!, "test db", { project: "shop", schema });
     const id = "01kfa1bgz0aaaaaaaaaaaaaaaa";
     const measured = { ...containerRun(id, 1, 1), result: { tests: { instrument: "shell", contentHash: "m", measuredAt: "2026-11-01T02:02:00.000Z", outcome: { outcome: "measured" as const, data: 0 }, collectorsVersion: 3 } } };
     await store.recordExecution(execution(id));
@@ -354,9 +354,9 @@ describe.skipIf(!POSTGRES_URL)("postgresStore", () => {
           return [...(await tx.unsafe(query))];
         });
 
-      expect(await asReader(`SELECT * FROM ${schema}_viewer.tasks`)).toEqual([{ task: "is-prime", description: "Write isPrime." }]);
-      expect(await asReader(`SELECT * FROM ${schema}_viewer.harnesses`)).toEqual([{ harness: "fake-harness-alpha", collectors_version: 3 }]);
-      expect(await asReader(`SELECT * FROM ${schema}_viewer.metric_groups`)).toEqual([{ task: "is-prime", metrics_hash: "h", latest_execution_id: id, runs: 1 }]);
+      expect(await asReader(`SELECT * FROM ${schema}_viewer.tasks`)).toEqual([{ project: "shop", task: "is-prime", description: "Write isPrime." }]);
+      expect(await asReader(`SELECT * FROM ${schema}_viewer.harnesses`)).toEqual([{ project: "shop", harness: "fake-harness-alpha", collectors_version: 3 }]);
+      expect(await asReader(`SELECT * FROM ${schema}_viewer.metric_groups`)).toEqual([{ project: "shop", task: "is-prime", metrics_hash: "h", latest_execution_id: id, runs: 1 }]);
       expect(await asReader(`SELECT metrics_hash, measurement, metric, metric_hash, stat FROM ${schema}_viewer.group_metrics`)).toEqual([
         { metrics_hash: "h", measurement: "tests", metric: "passes", metric_hash: "p", stat: "rate" },
       ]);
@@ -398,7 +398,7 @@ describe.skipIf(!POSTGRES_URL)("postgresStore", () => {
     await setupPostgres(POSTGRES_URL!, schema);
     const id = "01kfa1bgz0aaaaaaaaaaaaaaaa";
 
-    await postgresStore(POSTGRES_URL!, "test db", { schema }).recordExecution(execution(id));
+    await postgresStore(POSTGRES_URL!, "test db", { project: "shop", schema }).recordExecution(execution(id));
 
     const admin = new SQL(POSTGRES_URL!);
     const rows = await admin.unsafe(`SELECT execution_id FROM "${schema}".thunderjar_executions_v2`);
@@ -411,7 +411,7 @@ describe.skipIf(!POSTGRES_URL)("postgresStore", () => {
     schemas.push(schema);
     const admin = new SQL(POSTGRES_URL!);
     await admin.unsafe(`CREATE SCHEMA ${schema}`);
-    const store = postgresStore(POSTGRES_URL!, "test db", { schema, adminUrlEnv: "TJ_ADMIN_URL", retryDelaysMs: [] });
+    const store = postgresStore(POSTGRES_URL!, "test db", { project: "shop", schema, adminUrlEnv: "TJ_ADMIN_URL", retryDelaysMs: [] });
 
     expect(await store.check().catch(errorOf)).toEqual({
       path: "test db",
@@ -431,15 +431,17 @@ describe.skipIf(!POSTGRES_URL)("postgresStore", () => {
     await migratePostgres(POSTGRES_URL!, schema, migrations.filter((m) => m.id === 1));
     await admin.unsafe(`DROP TABLE "${schema}".thunderjar_migrations`);
     await admin.unsafe(`INSERT INTO "${schema}".thunderjar_executions (execution_id, record) VALUES ($1, $2::text::jsonb)`, [id, JSON.stringify(execution(id))]);
-    expect(await postgresStore(POSTGRES_URL!, "test db", { schema, retryDelaysMs: [] }).check().catch(errorOf)).toMatchObject({ message: expect.stringContaining("before migrations") });
+    expect(await postgresStore(POSTGRES_URL!, "test db", { project: "shop", schema, retryDelaysMs: [] }).check().catch(errorOf)).toMatchObject({ message: expect.stringContaining("before migrations") });
 
     await setupPostgres(POSTGRES_URL!, schema);
 
     await admin.close();
-    expect(await postgresStore(POSTGRES_URL!, "test db", { schema }).listExecutions()).toEqual([execution(id)]);
+    // Recorded before projects, so the default project's.
+    expect(await postgresStore(POSTGRES_URL!, "test db", { project: DEFAULT_PROJECT, schema }).listExecutions()).toEqual([execution(id)]);
+    expect(await postgresStore(POSTGRES_URL!, "test db", { project: "shop", schema }).listExecutions()).toEqual([]);
   });
 
-  test("a store migrated by a newer thunderjar can still be read", async () => {
+  test("a store migrated by a newer thunderjar is refused, until this one is upgraded, and db migrate refuses it too", async () => {
     const schema = `tj_test_${crypto.randomUUID().replaceAll("-", "")}`;
     schemas.push(schema);
     await setupPostgres(POSTGRES_URL!, schema);
@@ -447,11 +449,15 @@ describe.skipIf(!POSTGRES_URL)("postgresStore", () => {
     await admin.unsafe(`INSERT INTO "${schema}".thunderjar_migrations (id, name) VALUES (999, 'from the future')`);
     await admin.close();
 
-    expect(await postgresStore(POSTGRES_URL!, "test db", { schema }).listExecutions()).toEqual([]);
+    expect(await postgresStore(POSTGRES_URL!, "test db", { project: "shop", schema, retryDelaysMs: [] }).listExecutions().catch(errorOf)).toEqual({
+      path: "test db",
+      message: `The run data store is at version 999, migrated by a newer thunderjar; this one knows up to version ${LATEST_VERSION}.\nUpgrade thunderjar in this project before using it.`,
+    });
+    expect(await setupPostgres(POSTGRES_URL!, schema).catch((error: Error) => error.message)).toStartWith("The run data store is at version 999");
   });
 
   test("an empty database is an empty store", async () => {
-    const store = postgresStore(await freshDatabase(), "test db");
+    const store = postgresStore(await freshDatabase(), "test db", { project: "shop" });
 
     expect(await store.listExecutions()).toEqual([]);
     expect(await store.containerRunsOf("01kxxxxxxxxxxxxxxxxxxxxxxx")).toEqual([]);
@@ -459,7 +465,7 @@ describe.skipIf(!POSTGRES_URL)("postgresStore", () => {
 
   test("records and replaces executions and container runs; another store of the database reads them, in order", async () => {
     const url = await freshDatabase();
-    const store = postgresStore(url, "test db");
+    const store = postgresStore(url, "test db", { project: "shop" });
     const id = "01kfa1bgz0aaaaaaaaaaaaaaaa";
     const other = "01kfa1bgz1aaaaaaaaaaaaaaaa";
 
@@ -470,7 +476,7 @@ describe.skipIf(!POSTGRES_URL)("postgresStore", () => {
     await store.recordContainerRun({ ...containerRun(id, 2, 1), postrunImage: "again" });
     await store.recordContainerRun(containerRun(other, 1, 1));
 
-    const reopened = postgresStore(url, "test db");
+    const reopened = postgresStore(url, "test db", { project: "shop" });
     expect(await reopened.listExecutions()).toEqual([execution(other), execution(id, "complete")]);
     const runs = await reopened.containerRunsOf(id);
     expect(runs.map((record) => [record.permutation, record.iteration])).toEqual([[1, 2], [1, 10], [2, 1], [10, 1]]);
@@ -479,7 +485,7 @@ describe.skipIf(!POSTGRES_URL)("postgresStore", () => {
 
   test("marks an execution's postrun images purged, all or only some; marking again merges", async () => {
     const url = await freshDatabase();
-    const store = postgresStore(url, "test db");
+    const store = postgresStore(url, "test db", { project: "shop" });
     const id = "01kfa1bgz0aaaaaaaaaaaaaaaa";
     const other = "01kfa1bgz1aaaaaaaaaaaaaaaa";
     for (const [p, i] of [[1, 1], [1, 2], [2, 1]] as const) await store.recordContainerRun(containerRun(id, p, i));
@@ -489,7 +495,7 @@ describe.skipIf(!POSTGRES_URL)("postgresStore", () => {
     expect((await store.containerRunsOf(id)).map((run) => run.postrunPurge)).toEqual([undefined, PURGE, undefined]);
 
     expect(await store.markPostrunsPurged(id, { purgedAt: "2026-11-20T00:00:00.000Z", from: "daemon" })).toHaveLength(3);
-    const reopened = postgresStore(url, "test db");
+    const reopened = postgresStore(url, "test db", { project: "shop" });
     expect((await reopened.containerRunsOf(id)).map((run) => run.postrunPurge)).toEqual([
       { purgedAt: "2026-11-20T00:00:00.000Z", from: "daemon" },
       { ...PURGE, from: "both" },
@@ -502,15 +508,15 @@ describe.skipIf(!POSTGRES_URL)("postgresStore", () => {
 test("check passes for a SQLite store with no file yet, without creating it, and fails for a file that isn't a store", async () => {
   const file = storeFileIn(dataDir());
 
-  await sqliteStore(file).check();
+  await sqliteStore(file, { project: "shop" }).check();
   expect(await Bun.file(file).exists()).toBe(false);
 
   await Bun.write(file, "not a database, just some text that is long enough to be a header and more");
-  expect(await sqliteStore(file).check().catch(errorOf)).toEqual({ path: file, message: expect.any(String) });
+  expect(await sqliteStore(file, { project: "shop" }).check().catch(errorOf)).toEqual({ path: file, message: expect.any(String) });
 });
 
 test("check fails for a Postgres that can't be reached, after trying again once per retry delay", async () => {
-  const store = postgresStore("postgres://user:secret@127.0.0.1:1/none", "Postgres at $THUNDERJAR_DB_URL", { retryDelaysMs: [30, 30] });
+  const store = postgresStore("postgres://user:secret@127.0.0.1:1/none", "Postgres at $THUNDERJAR_DB_URL", { project: "shop", retryDelaysMs: [30, 30] });
   const startedAt = Date.now();
 
   expect(await store.check().catch(errorOf)).toEqual({ path: "Postgres at $THUNDERJAR_DB_URL", message: expect.any(String) });
@@ -518,7 +524,7 @@ test("check fails for a Postgres that can't be reached, after trying again once 
 });
 
 test("a Postgres that can't be reached is a RunDataStoreError named by its label, not its URL", async () => {
-  const store = postgresStore("postgres://user:secret@127.0.0.1:1/none", "Postgres at $THUNDERJAR_DB_URL");
+  const store = postgresStore("postgres://user:secret@127.0.0.1:1/none", "Postgres at $THUNDERJAR_DB_URL", { project: "shop" });
 
   expect(await store.listExecutions().catch(errorOf)).toEqual({ path: "Postgres at $THUNDERJAR_DB_URL", message: expect.any(String) });
 });
@@ -528,7 +534,7 @@ describe("lazyRunDataStore", () => {
     let opens = 0;
     const store = lazyRunDataStore(async () => {
       opens++;
-      return sqliteStore(storeFileIn(dataDir()));
+      return sqliteStore(storeFileIn(dataDir()), { project: "shop" });
     });
     expect(opens).toBe(0);
 

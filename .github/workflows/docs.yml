@@ -40,6 +40,8 @@ jobs:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
           SUPABASE_VIEWER_SCHEMA: ${{ vars.SUPABASE_VIEWER_SCHEMA }}
+          # This repo's project, as .thunderjar/thunderjar.config.ts names it.
+          SUPABASE_VIEWER_PROJECT: thunderjar
 
       - name: Setup Pages
         uses: actions/configure-pages@v6

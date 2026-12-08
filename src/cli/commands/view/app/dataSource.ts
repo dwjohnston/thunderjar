@@ -56,8 +56,11 @@ export function apiDataSource(base = ""): ViewDataSource {
   };
 }
 
-/** Where a Supabase project's Data API is, and the viewer schema to read, as `view-config.json` gives it. */
-export type SupabaseConfig = { url: string; anonKey: string; schema: string };
+/**
+ * Where a Supabase project's Data API is, the viewer schema to read, and the Thunderjar project
+ * whose runs to show, as `view-config.json` gives it.
+ */
+export type SupabaseConfig = { url: string; anonKey: string; schema: string; project: string };
 
 /** How many rows the Data API gives at most per request, by default: longer lists are read in pages of this. */
 export const SUPABASE_PAGE = 1000;
@@ -75,7 +78,9 @@ const selectOf = (table: T.Table) =>
  * their rows as the store does. Its summary is worked out here, from the store's metric values and
  * definitions, as `thunderjar view` does: no project code.
  */
-export function supabaseDataSource({ url, anonKey, schema }: SupabaseConfig): ViewDataSource {
+export function supabaseDataSource({ url, anonKey, schema, project }: SupabaseConfig): ViewDataSource {
+  // Only this project's rows of the views that have a project: the rest are reached through them.
+  const mine = `project=eq.${encodeURIComponent(project)}`;
   /** The rows, and with `count`, how many match in all, from the Content-Range header, e.g. `0-24/310`. */
   const counted = async <R>(view: string, query: string, count = false): Promise<{ rows: R[]; total?: number }> => {
     const headers: Record<string, string> = { apikey: anonKey, Authorization: `Bearer ${anonKey}`, "Accept-Profile": schema };
@@ -89,10 +94,10 @@ export function supabaseDataSource({ url, anonKey, schema }: SupabaseConfig): Vi
   const rows = async <R>(view: string, query: string): Promise<R[]> => (await counted<R>(view, query)).rows;
   /** How `task`'s runs compare, as the store's comparisonOf gives it, from the views. */
   const comparisonOf = async (task: string, metricsHash?: string): Promise<TaskComparison> => {
-    const of = `task=eq.${encodeURIComponent(task)}`;
+    const of = `task=eq.${encodeURIComponent(task)}&${mine}`;
     const [tasks, harnesses, groups] = await Promise.all([
       rows<{ description: string | null }>("tasks", `select=description&${of}`),
-      rows<{ harness: string; collectors_version: number | null }>("harnesses", "select=harness,collectors_version"),
+      rows<{ harness: string; collectors_version: number | null }>("harnesses", `select=harness,collectors_version&${mine}`),
       rows<{ metrics_hash: string; latest_execution_id: string; runs: number }>("metric_groups", `select=metrics_hash,latest_execution_id,runs&${of}`),
     ]);
     const sorted = sortedGroups(groups.map((g) => ({ metricsHash: g.metrics_hash, latestExecutionId: g.latest_execution_id, runs: Number(g.runs) })));
@@ -141,7 +146,7 @@ export function supabaseDataSource({ url, anonKey, schema }: SupabaseConfig): Vi
       const filter = task === undefined ? "" : `&task=eq.${encodeURIComponent(task)}`;
       const { rows: executions, total } = await counted<T.Row & { totals: RunTotals | null }>(
         "executions",
-        `select=${selectOf(T.executions)},totals${filter}&order=execution_id.desc&offset=${offset}&limit=${limit}`,
+        `select=${selectOf(T.executions)},totals&${mine}${filter}&order=execution_id.desc&offset=${offset}&limit=${limit}`,
         true,
       );
       // Totals are saved with the summary, when the execution finishes.
@@ -153,12 +158,12 @@ export function supabaseDataSource({ url, anonKey, schema }: SupabaseConfig): Vi
     },
     async listTasks() {
       // Only each execution's task, so this stays small.
-      return countTasks(await rows<{ task: string }>("executions", "select=task"));
+      return countTasks(await rows<{ task: string }>("executions", `select=task&${mine}`));
     },
     async getExecution(id, metricsHash) {
       const eq = `execution_id=eq.${encodeURIComponent(id)}`;
       const [executions, runs, permutations, parameters, turns, tokenCosts, measures, values] = await Promise.all([
-        rows<T.Row>("executions", `select=${selectOf(T.executions)}&${eq}`),
+        rows<T.Row>("executions", `select=${selectOf(T.executions)}&${eq}&${mine}`),
         rowsOf<ContainerRunRow>(T.containerRuns, "container_runs", id, "permutation,iteration"),
         rowsOf<PermutationRow>(T.permutations, "permutations", id, "permutation"),
         rowsOf<ParameterRow>(T.permutationParameters, "permutation_parameters", id, "permutation,axis"),
@@ -175,7 +180,7 @@ export function supabaseDataSource({ url, anonKey, schema }: SupabaseConfig): Vi
       return { summary: summariseExecution(execution, containerRuns, { comparison, scores: scoresOf(runs, values) }), containerRuns };
     },
     async getTask(task) {
-      const [found] = await rows<{ description: string | null }>("tasks", `select=description&task=eq.${encodeURIComponent(task)}`);
+      const [found] = await rows<{ description: string | null }>("tasks", `select=description&task=eq.${encodeURIComponent(task)}&${mine}`);
       const description = found?.description ?? undefined;
       return { task, ...(description === undefined ? {} : { description }) };
     },

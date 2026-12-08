@@ -5,7 +5,7 @@ import { SQL } from "bun";
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import { migratePostgres, migrateSqlite, migrations } from "../migrations.ts";
-import { createStatements, TABLES, tasks } from "./tables.ts";
+import { AT_MIGRATION_3, createStatements, TABLES, tasks } from "./tables.ts";
 
 const POSTGRES_URL = Bun.env.THUNDERJAR_POSTGRES_URL;
 const before3 = migrations.filter((m) => m.id < 3);
@@ -13,16 +13,18 @@ const NAMES = TABLES.map((t) => t.name).sort();
 
 describe(createStatements, () => {
   test("a table's statement names its columns, types and keys in each dialect", () => {
-    expect(createStatements(tasks, "sqlite")).toEqual(["CREATE TABLE tasks (task TEXT NOT NULL, description TEXT, PRIMARY KEY (task))"]);
-    expect(createStatements(tasks, "postgres", '"s"')).toEqual(['CREATE TABLE "s".thunderjar_tasks (task TEXT NOT NULL, description TEXT, PRIMARY KEY (task))']);
+    expect(createStatements(tasks, "sqlite")).toEqual(["CREATE TABLE tasks (project TEXT NOT NULL, task TEXT NOT NULL, description TEXT, PRIMARY KEY (project, task))"]);
+    expect(createStatements(tasks, "postgres", '"s"')).toEqual([
+      'CREATE TABLE "s".thunderjar_tasks (project TEXT NOT NULL, task TEXT NOT NULL, description TEXT, PRIMARY KEY (project, task))',
+    ]);
   });
 });
 
 describe("migration 3", () => {
-  // Migration 3 builds its statements from TABLES. Once released it must never change, so a change
-  // to a table here needs a new migration, and migration 3 given its old statements as text.
+  // Migration 3 builds its statements from AT_MIGRATION_3. Once released it must never change, so a
+  // change to a table needs a new migration, and the table's old shape kept in AT_MIGRATION_3.
   test("creates what it created when it was written", () => {
-    const all = TABLES.flatMap((t) => [...createStatements(t, "sqlite"), ...createStatements(t, "postgres", '"s"')]).join("\n");
+    const all = AT_MIGRATION_3.all.flatMap((t) => [...createStatements(t, "sqlite"), ...createStatements(t, "postgres", '"s"')]).join("\n");
 
     expect(new Bun.CryptoHasher("sha256").update(all).digest("hex")).toBe("a9df095b0dd93f960fd052da7d81dfd0a9b1d4519df2e07cc74efcdd3ff311c6");
   });
@@ -74,7 +76,7 @@ describe.skipIf(!POSTGRES_URL)("migration 3 on Postgres", () => {
     const [{ indexes }] = await sql`SELECT count(*)::int AS indexes FROM pg_indexes WHERE schemaname = ${schema} AND indexname LIKE 'thunderjar\\_%' AND indexname NOT LIKE '%\\_pkey' AND indexname NOT LIKE '%\\_key'`;
     await sql.close();
     expect(NAMES.filter((name) => !tables.includes(`thunderjar_${name}`))).toEqual([]);
-    expect(indexes).toBe(TABLES.flatMap((t) => t.indexes ?? []).length);
+    expect(indexes).toBe(AT_MIGRATION_3.all.flatMap((t) => t.indexes ?? []).length);
   });
 
   test("as the shared database is set up, the writer may select, insert and update the new tables, by the schema owner's default privileges", async () => {
@@ -94,7 +96,7 @@ describe.skipIf(!POSTGRES_URL)("migration 3 on Postgres", () => {
       url.username = writer;
       url.password = "writer";
       const asWriter = new SQL(url.toString());
-      await asWriter.unsafe(`INSERT INTO ${schema}.thunderjar_tasks (task) VALUES ('t')`);
+      await asWriter.unsafe(`INSERT INTO ${schema}.thunderjar_tasks (project, task) VALUES ('shop', 't')`);
       await asWriter.unsafe(`UPDATE ${schema}.thunderjar_tasks SET description = 'd'`);
       const rows = await asWriter.unsafe(`SELECT task, description FROM ${schema}.thunderjar_tasks`);
       await asWriter.close();

@@ -5,6 +5,7 @@ import { SQL } from "bun";
 import { copyScenarioProject, thunderjar } from "../../../testing/cli.ts";
 import { usePostgres } from "../run/runTestSupport.ts";
 import { TABLES } from "../../../services/RunDataStore/relational/tables.ts";
+import { migratePostgres, migrations } from "../../../services/RunDataStore/migrations.ts";
 
 const POSTGRES_URL = Bun.env.THUNDERJAR_POSTGRES_URL;
 const schemas: string[] = [];
@@ -66,7 +67,7 @@ describe.skipIf(!POSTGRES_URL)("db migrate with a postgresStore", () => {
     const result = await thunderjar(copy.dir, ["db", "migrate"], { env: { THUNDERJAR_DB_URL_ADMIN: POSTGRES_URL! } });
 
     expect(result).toEqual({
-      stdout: `Applied 1: executions and container runs tables\nApplied 2: execution summaries table, and read-only views in the viewer schema\nApplied 3: relational tables, beside the record tables\nApplied 4: records copied into the relational tables, record tables made read-only, viewer views rebuilt over the new tables\nApplied 5: viewer views of tasks, harnesses, metric groups, their metrics, and metric values\n✅ The run data store's tables in the ${schema} schema of Postgres at $THUNDERJAR_DB_URL_ADMIN are at version 5.\n`,
+      stdout: `Applied 1: executions and container runs tables\nApplied 2: execution summaries table, and read-only views in the viewer schema\nApplied 3: relational tables, beside the record tables\nApplied 4: records copied into the relational tables, record tables made read-only, viewer views rebuilt over the new tables\nApplied 5: viewer views of tasks, harnesses, metric groups, their metrics, and metric values\nApplied 6: projects: a project column, "default" for runs recorded before it\n✅ The run data store's tables in the ${schema} schema of Postgres at $THUNDERJAR_DB_URL_ADMIN are at version 6.\n`,
       stderr: "",
       exitCode: 0,
     });
@@ -86,7 +87,7 @@ describe.skipIf(!POSTGRES_URL)("db migrate with a postgresStore", () => {
     await thunderjar(copy.dir, ["db", "migrate"], { env });
 
     expect(await thunderjar(copy.dir, ["db", "migrate"], { env })).toEqual({
-      stdout: `✅ The run data store's tables in the ${schema} schema of Postgres at $THUNDERJAR_DB_URL_ADMIN are up to date, at version 5.\n`,
+      stdout: `✅ The run data store's tables in the ${schema} schema of Postgres at $THUNDERJAR_DB_URL_ADMIN are up to date, at version 6.\n`,
       stderr: "",
       exitCode: 0,
     });
@@ -100,8 +101,41 @@ describe.skipIf(!POSTGRES_URL)("db migrate with a postgresStore", () => {
     const { stdout, exitCode } = await thunderjar(copy.dir, ["db", "setup"], { env: { THUNDERJAR_DB_URL_ADMIN: POSTGRES_URL! } });
 
     expect({ stdout, exitCode }).toEqual({
-      stdout: `Applied 1: executions and container runs tables\nApplied 2: execution summaries table, and read-only views in the viewer schema\nApplied 3: relational tables, beside the record tables\nApplied 4: records copied into the relational tables, record tables made read-only, viewer views rebuilt over the new tables\nApplied 5: viewer views of tasks, harnesses, metric groups, their metrics, and metric values\n✅ The run data store's tables in the ${schema} schema of Postgres at $THUNDERJAR_DB_URL_ADMIN are at version 5.\n`,
+      stdout: `Applied 1: executions and container runs tables\nApplied 2: execution summaries table, and read-only views in the viewer schema\nApplied 3: relational tables, beside the record tables\nApplied 4: records copied into the relational tables, record tables made read-only, viewer views rebuilt over the new tables\nApplied 5: viewer views of tasks, harnesses, metric groups, their metrics, and metric values\nApplied 6: projects: a project column, "default" for runs recorded before it\n✅ The run data store's tables in the ${schema} schema of Postgres at $THUNDERJAR_DB_URL_ADMIN are at version 6.\n`,
       exitCode: 0,
+    });
+  });
+
+  test("--rename-project gives the runs recorded before projects to the config's project", async () => {
+    await using copy = await copyScenarioProject("0202");
+    const schema = freshSchema();
+    await usePostgres(copy.dir, schema);
+    const admin = new SQL(POSTGRES_URL!);
+    await migratePostgres(POSTGRES_URL!, schema, migrations.filter((m) => m.id < 6));
+    await admin.unsafe(
+      `INSERT INTO ${schema}.thunderjar_executions_v2 (execution_id, test_case, task, status, started_at, shape, permutations, iterations)
+       VALUES ('01KAAAAAAAAAAAAAAAAAAAAAAA', 'two-harnesses', 'is-prime', 'running', '2026-11-01T02:00:00.000Z', '[1]', 1, 1)`,
+    );
+
+    const { stdout, exitCode } = await thunderjar(copy.dir, ["db", "migrate", "--rename-project", "default=fixture-0202"], { env: { THUNDERJAR_DB_URL_ADMIN: POSTGRES_URL! } });
+
+    const projects = await admin.unsafe(`SELECT project FROM ${schema}.thunderjar_executions_v2`);
+    await admin.close();
+    expect({ stdout, exitCode }).toEqual({
+      stdout: `Applied 6: projects: a project column, "default" for runs recorded before it\n✅ The run data store's tables in the ${schema} schema of Postgres at $THUNDERJAR_DB_URL_ADMIN are at version 6.\n✅ Project default's 1 execution is now fixture-0202's.\n`,
+      exitCode: 0,
+    });
+    expect([...projects]).toEqual([{ project: "fixture-0202" }]);
+  });
+
+  test("--rename-project needs <from>=<to>", async () => {
+    await using copy = await copyScenarioProject("0202");
+    await usePostgres(copy.dir, freshSchema());
+
+    expect(await thunderjar(copy.dir, ["db", "migrate", "--rename-project", "fixture-0202"], { env: { THUNDERJAR_DB_URL_ADMIN: POSTGRES_URL! } })).toEqual({
+      stdout: "",
+      stderr: 'Error: --rename-project takes <from>=<to>, e.g. default=widgets, got "fixture-0202".\n',
+      exitCode: 1,
     });
   });
 });

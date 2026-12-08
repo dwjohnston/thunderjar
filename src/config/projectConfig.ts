@@ -124,6 +124,18 @@ export function runtimeProblem(runtime: unknown, imageStore: unknown): string | 
 /** A Postgres schema name that needs no quoting, e.g. `thunderjar`. */
 const SCHEMA_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
 
+/** A project's name: lower-case letters, digits, `-` and `_`, starting with a letter or digit, e.g. `widgets`. */
+const PROJECT_NAME = /^[a-z0-9][a-z0-9_-]*$/;
+
+/** Why `project` isn't a project's name, or undefined if it is. */
+function projectProblem(project: unknown): string | undefined {
+  if (project === undefined) return 'is required: the name runs are recorded under, e.g. project: "widgets". Projects that share a database never see each other\'s runs';
+  if (typeof project !== "string" || !PROJECT_NAME.test(project)) {
+    return `${show(project)} is not a project name: lower-case letters, digits, - and _, starting with a letter or digit`;
+  }
+  return undefined;
+}
+
 /** Why `runDataStore` isn't a run data store, or undefined if it is. */
 export function runDataStoreProblem(runDataStore: unknown): string | undefined {
   const { kind, path, urlEnv, schema, adminUrlEnv } = (runDataStore ?? {}) as { kind?: unknown; path?: unknown; urlEnv?: unknown; schema?: unknown; adminUrlEnv?: unknown };
@@ -142,6 +154,8 @@ export function runDataStoreProblem(runDataStore: unknown): string | undefined {
 }
 
 export type ProjectConfig = {
+  /** The name every command records and reads runs under: the run data store holds only its runs. */
+  project: string;
   imageStore: ImageStore | null;
   /** Where `run` runs containers, and how many at once, or `null` for the local Docker daemon. */
   runtime:
@@ -175,6 +189,8 @@ export async function loadProjectConfig(root: string): Promise<ProjectConfig> {
   const problems: Problem[] = [];
   const config = (await loadDeclaration(root, CONFIG_FILE, "declareConfig", problems)) as ConfigDeclaration | undefined;
   if (config) {
+    const nameProblem = projectProblem(config.project);
+    if (nameProblem) problems.push({ file: CONFIG_FILE, field: "project", message: nameProblem });
     const problem = imageStoreProblem(config.imageStore);
     if (problem) problems.push({ file: CONFIG_FILE, field: "imageStore", message: problem });
     const buildProblem = buildOptionsProblem(config.build);
@@ -185,8 +201,9 @@ export async function loadProjectConfig(root: string): Promise<ProjectConfig> {
     if (storeProblem) problems.push({ file: CONFIG_FILE, field: "runDataStore", message: storeProblem });
   }
   if (problems.length > 0) throw problemsError(problems);
-  const { imageStore, build, runtime, runDataStore } = config as ConfigDeclaration;
+  const { project, imageStore, build, runtime, runDataStore } = config as ConfigDeclaration;
   return {
+    project,
     imageStore:
       imageStore === null
         ? null

@@ -8,7 +8,8 @@
 import { SQL, type TransactionSQL } from "bun";
 import type { Database } from "bun:sqlite";
 import { backfillPostgres } from "./relational/relationalStore.ts";
-import { createStatements, TABLES } from "./relational/tables.ts";
+import { AT_MIGRATION_3, createStatements, type Table, tableName } from "./relational/tables.ts";
+import * as T from "./relational/tables.ts";
 
 type Transaction = TransactionSQL;
 
@@ -71,10 +72,10 @@ const migration3: Migration = {
   // See relational/tables.ts. Created as the schema's owner, so its default privileges grant the
   // writer role what it has on the record tables.
   up: async (tx, schema) => {
-    for (const table of TABLES) for (const statement of createStatements(table, "postgres", schema)) await tx.unsafe(statement);
+    for (const table of AT_MIGRATION_3.all) for (const statement of createStatements(table, "postgres", schema)) await tx.unsafe(statement);
   },
   sqlite: (db) => {
-    for (const table of TABLES) for (const statement of createStatements(table, "sqlite")) db.run(statement);
+    for (const table of AT_MIGRATION_3.all) for (const statement of createStatements(table, "sqlite")) db.run(statement);
   },
 };
 
@@ -167,6 +168,87 @@ const migration5: Migration = {
   sqlite: () => {},
 };
 
+/** The project migration 6 gives rows recorded before projects. `db migrate --rename-project` renames it. */
+export const DEFAULT_PROJECT = "default";
+
+/** Whoever may read `viewer`'s views but doesn't own them, e.g. Supabase's anon role. */
+async function viewerReaders(tx: Transaction, viewer: string): Promise<string[]> {
+  return (
+    (await tx`SELECT DISTINCT a.grantee::regrole::text AS grantee FROM pg_class c, aclexplode(c.relacl) a
+      WHERE c.relnamespace = to_regnamespace(${viewer}) AND c.relname = 'executions'
+        AND a.privilege_type = 'SELECT' AND a.grantee <> 0 AND a.grantee <> c.relowner`) as { grantee: string }[]
+  ).map((row) => row.grantee);
+}
+
+/** The tables keyed by a name, whose primary keys migration 6 puts `project` first in. */
+const KEYED_BY_NAME = [T.tasks, T.harnesses, T.measurementDefinitions, T.metricDefinitions];
+
+/**
+ * Projects, so several share one schema and never see each other's runs: a `project` column on
+ * the tables keyed by a name, first in their primary keys, and on executions and container runs.
+ * Rows recorded before it are DEFAULT_PROJECT's. The viewer's views gain the column too.
+ */
+const migration6: Migration = {
+  id: 6,
+  name: `projects: a project column, "${DEFAULT_PROJECT}" for runs recorded before it`,
+  up: async (tx, schema, name) => {
+    for (const table of T.PROJECT_TABLES) {
+      const t = tableName(table, "postgres", schema);
+      await tx.unsafe(`ALTER TABLE ${t} ADD COLUMN project TEXT NOT NULL DEFAULT '${DEFAULT_PROJECT}'`);
+      await tx.unsafe(`ALTER TABLE ${t} ALTER COLUMN project DROP DEFAULT`);
+    }
+    for (const table of KEYED_BY_NAME) {
+      const t = tableName(table, "postgres", schema);
+      const [{ constraint }] = await tx`SELECT conname AS constraint FROM pg_constraint WHERE conrelid = ${t}::regclass AND contype = 'p'`;
+      await tx.unsafe(`ALTER TABLE ${t} DROP CONSTRAINT ${quoted(constraint)}, ADD PRIMARY KEY (${table.primaryKey.join(", ")})`);
+    }
+    for (const table of [T.executions, T.containerRuns]) {
+      await tx.unsafe(`CREATE INDEX thunderjar_${table.name}_project ON ${tableName(table, "postgres", schema)} (project)`);
+    }
+
+    // A view's columns are fixed when it's made, so those over these tables are made again, with
+    // `project`, and granted again to whoever could read them.
+    const viewer = quoted(viewerSchema(name));
+    const readers = await viewerReaders(tx, viewer);
+    const t = (table: string) => `${schema}.thunderjar_${table}`;
+    await tx.unsafe(`DROP VIEW ${viewer}.executions, ${viewer}.container_runs, ${viewer}.tasks, ${viewer}.harnesses, ${viewer}.metric_groups, ${viewer}.group_metrics`);
+    await tx.unsafe(`CREATE VIEW ${viewer}.executions AS
+      SELECT e.*, s.totals FROM ${t("executions_v2")} e LEFT JOIN ${t("execution_summaries")} s USING (execution_id)`);
+    await tx.unsafe(`CREATE VIEW ${viewer}.container_runs AS SELECT * FROM ${t("container_runs_v2")}`);
+    await tx.unsafe(`CREATE VIEW ${viewer}.tasks AS SELECT project, task, description FROM ${t("tasks")}`);
+    await tx.unsafe(`CREATE VIEW ${viewer}.harnesses AS SELECT project, harness, collectors_version FROM ${t("harnesses")}`);
+    await tx.unsafe(`CREATE VIEW ${viewer}.metric_groups AS
+      SELECT project, task, metrics_hash, max(execution_id) AS latest_execution_id, count(*)::int AS runs
+      FROM ${t("container_runs_v2")} WHERE metrics_hash IS NOT NULL GROUP BY project, task, metrics_hash`);
+    await tx.unsafe(`CREATE VIEW ${viewer}.group_metrics AS
+      SELECT DISTINCT r.metrics_hash, m.project, m.task, m.measurement, m.metric_hash, m.measurement_hash, m.metric, m.stat, m.better, m.score_source
+      FROM ${t("metric_definitions")} m
+      JOIN ${t("metric_values")} v ON v.measurement = m.measurement AND v.metric_hash = m.metric_hash
+      JOIN ${t("container_runs_v2")} r ON r.container_run_id = v.container_run_id AND r.measured_pass = v.pass AND r.task = m.task AND r.project = m.project
+      WHERE r.metrics_hash IS NOT NULL`);
+    for (const reader of readers) await tx.unsafe(`GRANT SELECT ON ALL TABLES IN SCHEMA ${viewer} TO ${reader}`);
+  },
+  // SQLite can't change a primary key, so the tables keyed by a name are made again and copied.
+  // The store renames DEFAULT_PROJECT to its own project once this is applied: a file is one project's.
+  sqlite: (db) => {
+    for (const table of [T.executions, T.containerRuns]) {
+      db.run(`ALTER TABLE ${table.name} ADD COLUMN project TEXT NOT NULL DEFAULT '${DEFAULT_PROJECT}'`);
+      db.run(`CREATE INDEX ${table.name}_project ON ${table.name} (project)`);
+    }
+    for (const table of KEYED_BY_NAME) rebuildWithProject(db, table);
+  },
+};
+
+/** Makes SQLite's `table` again as it's described now, its rows copied in as DEFAULT_PROJECT's. */
+function rebuildWithProject(db: Database, table: Table): void {
+  const old = `${table.name}_before_projects`;
+  db.run(`ALTER TABLE ${table.name} RENAME TO ${old}`);
+  for (const statement of createStatements(table, "sqlite")) db.run(statement);
+  const columns = Object.keys(table.columns).filter((c) => c !== "project");
+  db.run(`INSERT INTO ${table.name} (project, ${columns.join(", ")}) SELECT '${DEFAULT_PROJECT}', ${columns.join(", ")} FROM ${old}`);
+  db.run(`DROP TABLE ${old}`);
+}
+
 export const migrations: readonly Migration[] = [
   {
     id: 1,
@@ -198,6 +280,7 @@ export const migrations: readonly Migration[] = [
   migration3,
   migration4,
   migration5,
+  migration6,
 ];
 
 /** The version this thunderjar needs: its last migration's id. */
@@ -233,7 +316,10 @@ export async function migratePostgres(url: string, schema: string, list: readonl
         await tx.unsafe(`CREATE TABLE IF NOT EXISTS ${table} (id INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
         const [{ version }] = await tx.unsafe(`SELECT coalesce(max(id), 0)::int AS version FROM ${table}`);
         const migration = list.find((m) => m.id === version + 1);
-        if (migration === undefined) return { version };
+        if (migration === undefined) {
+          refuseNewer(version, list);
+          return { version };
+        }
         await migration.up(tx, quoted(schema), schema);
         await tx.unsafe(`INSERT INTO ${table} (id, name) VALUES ($1, $2)`, [migration.id, migration.name]);
         return { migration };
@@ -247,6 +333,19 @@ export async function migratePostgres(url: string, schema: string, list: readonl
 }
 
 /**
+ * Throws if a database at `version` was migrated by a newer thunderjar than one that knows `list`:
+ * every project that shares it must upgrade before using it.
+ */
+function refuseNewer(version: number, list: readonly Migration[]): void {
+  const latest = list.at(-1)?.id ?? 0;
+  if (version > latest) throw new Error(newerMessage(version, latest));
+}
+
+/** Why a database at `version` can't be used by a thunderjar whose latest migration is `latest`. */
+export const newerMessage = (version: number, latest: number) =>
+  `The run data store is at version ${version}, migrated by a newer thunderjar; this one knows up to version ${latest}.\nUpgrade thunderjar in this project before using it.`;
+
+/**
  * Brings the SQLite file `db` up to the latest migration of `list`. Each migration is applied in its
  * own transaction with its record in MIGRATIONS_TABLE, so a failure leaves the file at the last one
  * that worked, and throws. Safe to run again.
@@ -255,6 +354,7 @@ export function migrateSqlite(db: Database, list: readonly Migration[] = migrati
   db.run(`CREATE TABLE IF NOT EXISTS ${MIGRATIONS_TABLE} (id INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
   const current = () => (db.query(`SELECT coalesce(max(id), 0) AS version FROM ${MIGRATIONS_TABLE}`).get() as { version: number }).version;
   const record = db.query(`INSERT INTO ${MIGRATIONS_TABLE} (id, name) VALUES (?, ?)`);
+  refuseNewer(current(), list);
   const applied: Migration[] = [];
   // IMMEDIATE takes the write lock before reading the version, so two processes opening one file
   // at once can't both apply the same migration.
