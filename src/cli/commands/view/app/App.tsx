@@ -674,14 +674,14 @@ export function Tasks({ query }: { query: string }) {
   return (
     <>
       <h1>Tasks</h1>
-      <p className="controls muted">
+      {/* <p className="controls muted">
         <label>
           <input type="radio" name="density" checked={!detailed} onChange={() => setDetailed(false)} /> Compact
         </label>{" "}
         <label>
           <input type="radio" name="density" checked={detailed} onChange={() => setDetailed(true)} /> Detailed
         </label>
-      </p>
+      </p> */}
       <Pending loaded={loaded}>
         {(tasks) =>
           tasks.length === 0 ? (
