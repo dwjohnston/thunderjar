@@ -665,7 +665,7 @@ export function Tasks({ query }: { query: string }) {
   // leaves the tab rather than undoing each click.
   const { detailed, open } = parseTasksQuery(query);
   const update = (state: TasksState) => location.replace(tasksHash(state));
-  const setDetailed = (detailed: boolean) => update({ detailed, open });
+  const _setDetailed = (detailed: boolean) => update({ detailed, open });
   const toggle = (task: string) => {
     const next = new Set(open);
     if (!next.delete(task)) next.add(task);
@@ -674,14 +674,14 @@ export function Tasks({ query }: { query: string }) {
   return (
     <>
       <h1>Tasks</h1>
-      <p className="controls muted">
+      {/* <p className="controls muted">
         <label>
           <input type="radio" name="density" checked={!detailed} onChange={() => setDetailed(false)} /> Compact
         </label>{" "}
         <label>
           <input type="radio" name="density" checked={detailed} onChange={() => setDetailed(true)} /> Detailed
         </label>
-      </p>
+      </p> */}
       <Pending loaded={loaded}>
         {(tasks) =>
           tasks.length === 0 ? (
