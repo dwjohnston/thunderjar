@@ -9,45 +9,13 @@ END CANONICAL INSTRUCTIONS
 EVERTHING BELOW HERE IS AGENT GENERATED AND MAY BE AI SLOP
 --- 
 
-## The harness
+## Running a scenario
 
-Tests reach scenarios through `src/testing/`.
-
-```ts
-import { thunderjar, copyScenarioProject } from "../../../testing/cli.ts";
-import { scenario } from "../../../testing/scenario.ts";
-
-// Read-only commands run on the scenario unchanged.
-const { stdout, exitCode } = await thunderjar(scenario("0202"), ["run", "is-prime-baseline", "--dry-run"]);
-
-// Commands that write files run on a copy.
-await using copy = await copyScenarioProject("0101");
-await thunderjar(copy.dir, ["init"]);
-```
-
-`thunderjar()` replaces what changes between runs with placeholders.
-
-| Output | Placeholder |
-|---|---|
-| The directory it ran in | `<PROJECT>` |
-| The repo root | `<REPO>` |
-| Paths passed in `paths`, e.g. a `--data-dir` | Your choice, e.g. `<TMP>` |
-| A ULID | `<ULID>` |
-| A duration, e.g. `123ms` or `1.2s` | `<duration>` |
-
-Run a command by hand in a scenario with its ID:
+No test relies on the scenarios. Run a command by hand in one with its ID:
 
 ```sh
-bun run fixture 0202 plan is-prime-baseline
+bun run fixture 0202 run is-prime-baseline --dry-run
 ```
-
-## Type-checked scenarios
-
-`src/testing/scenarios.typecheck.test.ts` runs `tsc --noEmit -p <scenario>/tsconfig.json` for each scenario with a `tsconfig.json` beside its `project/`. A scenario without one isn't checked.
-
-- A scenario in `04_unhappy/` must fail, with exactly the errors the test lists for it.
-- Any other scenario must pass.
-- The test doesn't run `generate`, so a checked scenario checks in its `_generated/` folder. A test of `generate` keeps it up to date.
 
 ## Add a variation as a scenario
 
@@ -148,7 +116,7 @@ bun run fixture 0202 plan is-prime-baseline
 - **06_capture**: codebases that `thunderjar capture` is installed into, inside a Docker image, for `bun run test:docker`.
   - `0601_sample_repo`: a tiny JavaScript project that has never had Thunderjar, and, beside `project/`, the `Dockerfile` of the sample repo image: Node, Bun, git, and each starter harness's CLI at its starter version, with `project/` committed at `/work`. Thunderjar isn't in the image: the test installs it from the packed package.
     - The image's tag is a hash of this folder and the versions, so editing either needs a new image: `bun run di:build:sample-repo`. The test fails, saying so, until there is one.
-    - Used by `src/cli/commands/capture/capture.docker.test.ts`. No `tsconfig.json`: nothing here is TypeScript.
+    - Used by `bun run test:package`. No `tsconfig.json`: nothing here is TypeScript.
 
 Keep it in this format:
 

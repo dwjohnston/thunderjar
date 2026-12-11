@@ -14,17 +14,17 @@ import { createRunCommand } from "./commands/run/run.ts";
 import type { Services } from "./services.ts";
 import { createShowCommand } from "./commands/show/show.ts";
 import { createViewCommand } from "./commands/view/view.ts";
-import { ConfigError, findThunderjarRoot } from "../config/loader.ts";
+import { ConfigError } from "../domain/config/problems.ts";
+import { findThunderjarRoot } from "../domain/config/projectFiles.ts";
 import { configureLog, DEFAULT_LOG_LEVEL, LOG_LEVELS, type LogLevel, moduleLogger } from "../log/logger.ts";
-import { resolvePath } from "./dataDir.ts";
-import { textToStderr } from "./textOutput.ts";
+import { resolvePath } from "../utils/paths.ts";
 
 const log = moduleLogger("cli");
-import { painter } from "./colour.ts";
+import { styles } from "../utils/colour.ts";
 
 // Colour for `--help`. Commander strips it again when its output shouldn't be coloured: not a
 // terminal, or NO_COLOR set.
-const paint = painter({}, true);
+const paint = styles(true);
 /**
  * `[options]` green and each argument yellow, e.g. `<test case>`. Commander's own styling splits
  * text on spaces, so would colour `case>` as a command.
@@ -54,13 +54,13 @@ type LogOptions = { logFile?: string; logLevel?: LogLevel; verbose?: boolean };
  * named for when it started and the command, e.g. `2026-11-11T06-07-11.679Z-run.log`. Outside a
  * project, e.g. before `init`, there's no log without `--log-file`.
  */
-async function logFile({ logFile }: LogOptions, command: string): Promise<string | undefined> {
-  const cwd = process.cwd();
+export async function logFile({ env, clock, fs }: Pick<Services, "env" | "clock" | "fs">, { logFile }: LogOptions, command: string): Promise<string | undefined> {
+  const { cwd } = env;
   // An empty THUNDERJAR_LOG_FILE is no file.
   if (logFile) return resolvePath(cwd, logFile);
   try {
-    const root = await findThunderjarRoot(cwd);
-    return `${root}/logs/${new Date().toISOString().replaceAll(":", "-")}-${command}.log`;
+    const root = await findThunderjarRoot({ fs }, cwd);
+    return `${root}/logs/${new Date(clock.now()).toISOString().replaceAll(":", "-")}-${command}.log`;
   } catch (error) {
     if (error instanceof ConfigError) return undefined;
     throw error;
@@ -79,26 +79,26 @@ export function createProgram(services: Services): Command {
       // A capture hook runs twice a turn, in any repository: it logs to capture.log, never a log file of its own.
       if (command.parent?.name() === "capture" && (command.name() === "prompt" || command.name() === "stop")) return;
       // With --json, stdout is the JSON alone, so everything else a command writes goes to stderr.
-      if (command.opts<{ json?: boolean }>().json) textToStderr();
+      if (command.opts<{ json?: boolean }>().json) services.displayer.setMode("json");
       const options = program.opts<LogOptions>();
-      const path = await logFile(options, command.name());
+      const path = await logFile(services, options, command.name());
       if (path === undefined) return;
       configureLog({ path, level: options.verbose ? "debug" : (options.logLevel ?? DEFAULT_LOG_LEVEL) });
-      log.debug({ command: command.name(), args: command.args, options: command.opts(), version: pkg.version, cwd: process.cwd() }, "command started");
+      log.debug({ command: command.name(), args: command.args, options: command.opts(), version: pkg.version, cwd: services.env.cwd }, "command started");
     })
-    .addCommand(createInitCommand())
-    .addCommand(createGenerateCommand())
+    .addCommand(createInitCommand(services))
+    .addCommand(createGenerateCommand(services))
     .addCommand(createRunCommand(services))
-    .addCommand(createDoctorCommand())
-    .addCommand(createDbCommand())
-    .addCommand(createExecutionsCommand())
-    .addCommand(createShowCommand())
-    .addCommand(createViewCommand())
-    .addCommand(createRemeasureCommand())
-    .addCommand(createRescoreCommand())
-    .addCommand(createCheckoutCommand())
-    .addCommand(createPurgeCommand())
-    .addCommand(createCaptureCommand());
+    .addCommand(createDoctorCommand(services))
+    .addCommand(createDbCommand(services))
+    .addCommand(createExecutionsCommand(services))
+    .addCommand(createShowCommand(services))
+    .addCommand(createViewCommand(services))
+    .addCommand(createRemeasureCommand(services))
+    .addCommand(createRescoreCommand(services))
+    .addCommand(createCheckoutCommand(services))
+    .addCommand(createPurgeCommand(services))
+    .addCommand(createCaptureCommand(services));
   // Commands made on their own and added don't inherit the program's help settings.
   for (const command of [program, ...program.commands, ...program.commands.flatMap((c) => c.commands)]) command.configureHelp(HELP_STYLES);
   return program;

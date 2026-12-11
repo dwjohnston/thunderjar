@@ -49,8 +49,8 @@ A challenge added later has a code state of its own, pinned the same way, e.g. `
 Run one remotely, from the repository root, with the CLI from source:
 
 ```sh
-THUNDERJAR_REMOTE=1 bun src/cli/index.ts run gauntlet-wrong-failing-test                  # 1 iteration
-THUNDERJAR_REMOTE=1 bun src/cli/index.ts run gauntlet-wrong-failing-test --iterations 5   # 5 iterations
+THUNDERJAR_REMOTE=1 bun src/main.ts run gauntlet-wrong-failing-test                  # 1 iteration
+THUNDERJAR_REMOTE=1 bun src/main.ts run gauntlet-wrong-failing-test --iterations 5   # 5 iterations
 ```
 
 It needs `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`, and what the remote config in `thunderjar.config.ts` needs: `FLYIO_TOKEN`, `THUNDERJAR_DB_URL`, a `docker login ghcr.io` that can push, and the `fly` CLI.
@@ -62,7 +62,7 @@ It needs `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`, and what the remote config i
 ```sh
 scripts/gauntlet/bootstrap.sh
 source scripts/gauntlet/env.sh    # maps THUNDERJAR_DB_CONNECTION, OPENROUTER_TOKEN, FLYIO_TOKEN, AAK to the names read here; sets THUNDERJAR_REMOTE=1
-bun src/cli/index.ts run gauntlet-wrong-failing-test
+bun src/main.ts run gauntlet-wrong-failing-test
 # or, without sourcing:
 scripts/gauntlet/bootstrap.sh run run gauntlet-wrong-failing-test
 ```

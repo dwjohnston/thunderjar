@@ -16,7 +16,7 @@ import { Option } from "commander";
 
 /**
  * `--json`: print the command's results on stdout as JSON. Its progress and human-readable text go
- * to stderr instead (see textOutput.ts), so stdout can be piped to a script. Errors still go to
+ * to stderr instead (the displayer's JSON mode), so stdout can be piped to a script. Errors still go to
  * stderr, with a non-zero exit code.
  */
 export function jsonOption(): Option {

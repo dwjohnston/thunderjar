@@ -1,5 +1,5 @@
 import type { Clock } from "../Clock/Clock";
-import type { ContainerProcess, Docker } from "./Docker";
+import type { ContainerProcess, ContainerRuns } from "./Docker";
 
 /** What a scripted container is given: the fake clock, and `start()`, to print its start marker. */
 export type ContainerScriptContext = { clock: Clock; name: string; args: string[]; start(): void };
@@ -8,12 +8,12 @@ export type ContainerScriptContext = { clock: Clock; name: string; args: string[
 export type ContainerScript = (context: ContainerScriptContext) => Promise<number | { exitCode: number; stderr: string }>;
 
 /**
- * Docker in memory, on a fake clock. Only running containers is faked so far: `spawnRun`,
- * `killContainer` and `removeContainer`, which the real `runContainer` runs on. Each container runs
- * the script chosen by the end of its name; one with no script starts at once and exits 0. Every
- * other method throws.
+ * The `docker run` processes of containers, in memory, on a fake clock: the steps the real
+ * `runContainer` runs on, `spawnRun`, `killContainer` and `removeContainer`, so its timeouts can be
+ * tested without Docker. Each container runs the script chosen by the end of its name; one with no
+ * script starts at once and exits 0. For a whole DockerService in memory, see FakeDockerService.
  */
-export class FakeDocker implements Docker {
+export class FakeDocker implements ContainerRuns {
   /** The containers `killContainer` was asked to kill, in order. */
   readonly killed: string[] = [];
   /** The containers `removeContainer` was asked to remove, in order. */
@@ -53,27 +53,6 @@ export class FakeDocker implements Docker {
     this.removed.push(name);
     this.enders.get(name)?.();
   }
-
-  build = notFaked("build");
-  imagesIn = notFaked("imagesIn");
-  removeLocalImage = notFaked("removeLocalImage");
-  checkLogin = notFaked("checkLogin");
-  push = notFaked("push");
-  pull = notFaked("pull");
-  inRegistry = notFaked("inRegistry");
-  run = notFaked("run");
-  commit = notFaked("commit");
-  removeContainersNamed = notFaked("removeContainersNamed");
-  readFile = notFaked("readFile");
-  openShellSession = notFaked("openShellSession");
-  diskUsage = notFaked("diskUsage");
-}
-
-/** A method FakeDocker doesn't fake yet: it throws, so a test that reaches it says so. */
-function notFaked(method: string): (..._args: unknown[]) => never {
-  return () => {
-    throw new Error(`FakeDocker: ${method} isn't faked yet`);
-  };
 }
 
 const noScript: ContainerScript = async ({ start }) => {

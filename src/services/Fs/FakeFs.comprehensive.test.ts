@@ -48,10 +48,19 @@ describe(FakeFs, () => {
         const fs = new FakeFs({ "/r/z.ts": "", "/r/sub/y.ts": "", "/r/.hidden.ts": "", "/other/x.ts": "" });
         await fs.mkdir("/r/empty");
 
-        expect(fs.glob("**/*.ts", { cwd: "/r" })).toEqual(["sub/y.ts", "z.ts"]);
-        expect(fs.glob("**/*.ts", { cwd: "/r", dot: true })).toEqual([".hidden.ts", "sub/y.ts", "z.ts"]);
-        expect(fs.glob("*", { cwd: "/r", onlyFiles: false })).toEqual(["empty", "sub", "z.ts"]);
-        expect(fs.glob("**", { cwd: "/missing" })).toEqual([]);
+        expect(await fs.glob("**/*.ts", { cwd: "/r" })).toEqual(["sub/y.ts", "z.ts"]);
+        expect(await fs.glob("**/*.ts", { cwd: "/r", dot: true })).toEqual([".hidden.ts", "sub/y.ts", "z.ts"]);
+        expect(await fs.glob("*", { cwd: "/r", onlyFiles: false })).toEqual(["empty", "sub", "z.ts"]);
+        expect(await fs.glob("**", { cwd: "/missing" })).toEqual([]);
+    });
+
+    test("walk lists every file under a folder, at any depth, dotfiles included, sorted", async () => {
+        const fs = new FakeFs({ "/r/z.ts": "", "/r/sub/deep/y.ts": "", "/r/.hidden": "", "/other/x.ts": "" });
+        await fs.mkdir("/r/empty");
+
+        expect(await fs.walk("/r")).toEqual([{ path: ".hidden" }, { path: "sub/deep/y.ts" }, { path: "z.ts" }]);
+        expect(await fs.walk("/r/empty")).toEqual([]);
+        await expect(fs.walk("/missing")).rejects.toThrow("no such folder: /missing");
     });
 
     test("files() shows what's on disk, for asserting on what was written", async () => {

@@ -14,17 +14,14 @@ name: Slow tests
 #             Fly.io, images in ghcr, run data in Supabase. `/slow-tests <test case>` runs another
 #             one. The outcome is posted back as a PR comment.
 # - dogfood:  .thunderjar/'s compare-models with the local Docker daemon, as `bun run dogfood:local`.
-# - capture:  src/cli/commands/capture/capture.docker.test.ts with step 4, a real two-turn job in
-#             each harness: Claude Code on Anthropic, Copilot CLI and OpenCode on OpenRouter.
 # - report:   `/slow-tests` only. A PR comment with each job's outcome, since a run started by a
 #             comment doesn't show as a check on the PR.
 #
 # Repository secrets:
 #   FLYIO_TOKEN        Fly.io API token for the runtime's app
 #   THUNDERJAR_DB_URL  Supabase Postgres URL (the pooler one: the direct one is IPv6 only)
-#   ANTHROPIC_API_KEY  for Claude Code: in fly, dogfood and capture
+#   ANTHROPIC_API_KEY  for Claude Code: in fly and dogfood
 #   OPENROUTER_API_KEY for Copilot and OpenCode in fly, only in test cases with those harnesses
-#   OPENROUTER_TOKEN   for Copilot CLI and OpenCode in capture
 # Repository variables:
 #   FLY_APP                       CI's Fly app, e.g. thunderjar-runtime-ci: not the one used for
 #                                 development. The Fly client keeps one machine in it, creating it
@@ -234,41 +231,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # thunderjar capture, from a clean install, with a real two-turn job in each harness. A harness
-  # whose key is missing skips its job.
-  capture:
-    needs: target
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          repository: ${{ needs.target.outputs.repo }}
-          ref: ${{ needs.target.outputs.sha }}
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: .bun-version
-      - run: bun install --frozen-lockfile
-      - name: Let containers make user namespaces
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Pull or build the sample repo image
-        run: bun run di:build:sample-repo --registry ghcr.io/${{ github.repository_owner }}/thunderjar-sample-repo --push
-      # Not `bun run test:docker`: its pattern matches every Docker test.
-      - name: Capture, with real harnesses
-        run: bun test --concurrent --timeout 900000 src/cli/commands/capture/capture.docker.test.ts
-        env:
-          THUNDERJAR_DOCKER_TESTS: "1"
-          THUNDERJAR_AGENT_TESTS: "1"
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_TOKEN }}
-
   # A run started by a comment doesn't show as a check on the PR, so its outcome is posted there.
   report:
-    needs: [target, fly, dogfood, capture]
+    needs: [target, fly, dogfood]
     if: always() && github.event_name == 'issue_comment' && needs.target.result == 'success'
     runs-on: ubuntu-latest
     steps:
@@ -284,6 +249,6 @@ jobs:
             const lines = [
               `\`/slow-tests\` on ${process.env.SHA.slice(0, 7)}: [workflow run](${runUrl})`,
               "",
-              ...["fly", "dogfood", "capture"].map((job) => `- ${icon[results[job].result] ?? "❔"} ${job}: ${results[job].result}`),
+              ...["fly", "dogfood"].map((job) => `- ${icon[results[job].result] ?? "❔"} ${job}: ${results[job].result}`),
             ];
             await github.rest.issues.createComment({ ...context.repo, issue_number: context.issue.number, body: lines.join("\n") });

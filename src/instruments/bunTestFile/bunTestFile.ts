@@ -1,4 +1,4 @@
-import type { MeasurementContext } from "../../api/declarations.ts";
+import type { MeasurementContext } from "../../domain/declarations.ts";
 import { type Instrument, checkString, show } from "../instrument.ts";
 import type { BunTestFileConfig, BunTestFileValue } from "./bunTestFile.humans.ts";
 
@@ -78,9 +78,9 @@ export const bunTestFile: Instrument<BunTestFileConfig, BunTestFileValue> = {
     const subjects = await ctx.glob(subject);
     if (subjects.length === 0) return { outcome: "skipped", reason: `no file matches ${subject}` };
     const testPath = `${MEASURE_DIR}/${basename(test)}`;
-    await ctx.writeFile(testPath, await Bun.file(test).text());
+    await ctx.writeFile(testPath, await ctx.readBundledFile(test));
     // Beside the test, by name, so it imports them as `./name.ts`.
-    for (const file of files) await ctx.writeFile(`${MEASURE_DIR}/${basename(file)}`, await Bun.file(file).text());
+    for (const file of files) await ctx.writeFile(`${MEASURE_DIR}/${basename(file)}`, await ctx.readBundledFile(file));
     const total = { passed: 0, total: 0 };
     try {
       for (const [i, path] of subjects.entries()) {

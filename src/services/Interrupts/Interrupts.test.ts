@@ -11,7 +11,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { FakeIo } from "../Io/FakeIo.ts";
-import { createInterrupts, interruptedExitCode } from "./Interrupts.ts";
+import { createInterrupts } from "./Interrupts.ts";
 
 describe(createInterrupts, () => {
   test("hears nothing until it listens", () => {
@@ -31,7 +31,7 @@ describe(createInterrupts, () => {
     io.interrupt();
 
     expect(interrupts.forceQuit.reason).toBe("SIGINT");
-    expect(interruptedExitCode(interrupts)).toBe(130);
+    expect(interrupts.exitCode()).toBe(130);
   });
 
   test("SIGTERM force quits, with 143", () => {
@@ -42,7 +42,7 @@ describe(createInterrupts, () => {
     io.terminate();
 
     expect(interrupts.forceQuit.reason).toBe("SIGTERM");
-    expect(interruptedExitCode(interrupts)).toBe(143);
+    expect(interrupts.exitCode()).toBe(143);
   });
 
   test("keeps the first signal's reason", () => {
@@ -54,7 +54,7 @@ describe(createInterrupts, () => {
     io.terminate();
 
     expect(interrupts.forceQuit.reason).toBe("SIGINT");
-    expect(interruptedExitCode(interrupts)).toBe(130);
+    expect(interrupts.exitCode()).toBe(130);
   });
 
   test("its stop function stops it listening", () => {

@@ -4,7 +4,7 @@
 #
 #   scripts/gauntlet/bootstrap.sh              install tools, start Docker, log in to ghcr, preflight
 #   source scripts/gauntlet/env.sh             then, in your shell: map the env var names
-#   scripts/gauntlet/bootstrap.sh run <args>   exec `bun src/cli/index.ts <args>` with the mapped env
+#   scripts/gauntlet/bootstrap.sh run <args>   exec `bun src/main.ts <args>` with the mapped env
 #   scripts/gauntlet/bootstrap.sh preflight    only the preflight
 #
 # Exit status is non-zero if a required tool or variable is missing.
@@ -137,7 +137,7 @@ case "${1:-all}" in
   preflight) preflight ;;
   run)
     shift
-    cd "$ROOT" && exec bun src/cli/index.ts "$@"
+    cd "$ROOT" && exec bun src/main.ts "$@"
     ;;
   *) echo "usage: bootstrap.sh [all|preflight|run <thunderjar args>]" >&2; exit 2 ;;
 esac

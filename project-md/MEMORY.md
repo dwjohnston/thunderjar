@@ -1,3 +1,4 @@
 - [Code states: tags via resolve](codestate-tags-via-resolve.md) — tag in config, resolve to SHA, applyParameter deterministic
 - [Services are PascalCased](services-pascalcase.md) — src/services/Clock/Clock.ts, FakeClock.ts
 - [Logger not injected](logger-not-injected.md) — logger is the DI exception; import moduleLogger directly
+- Layers: `src/AGENTS.md` has the table; `bun run lint` runs `scripts/layers/check.ts` and `scripts/ambient/check.ts` (ambient + sync IO). Tests use fakes and `src/testing/fakeProject.ts`, never `fixtures/`.

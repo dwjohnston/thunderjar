@@ -64,11 +64,4 @@ describe(FakeDocker, () => {
         expect(await container.exited).toBe(137);
         expect({ killed: docker.killed, removed: docker.removed }).toEqual({ killed: [], removed: [] });
     });
-
-    test("Every method but running containers throws, naming itself", () => {
-        const docker = new FakeDocker(new FakeClock());
-
-        expect(() => docker.build("context", "image")).toThrow("FakeDocker: build isn't faked yet");
-        expect(() => docker.readFile("example-container", "/file")).toThrow("FakeDocker: readFile isn't faked yet");
-    });
 });

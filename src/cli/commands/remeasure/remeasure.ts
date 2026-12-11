@@ -13,126 +13,19 @@
  *
  */
 
-// `thunderjar remeasure <test case | execution>`: takes a new pass of every one of the task's
-// measurements, as they are on disk now, of past container runs, each in a new measurement
-// container from its postrun image, without running its agent again: an execution's runs, or a
-// test case's, of every past execution of it. Nothing is carried forward: the new pass becomes the
-// run's `result`, stamped with its harness's collectors version; earlier passes are kept beside it,
-// in `earlierResults`. Each run remeasured is then scored, at its new pass.
-import { saveSummary } from "../../../execution/saveSummary.ts";
-import { scoreAndRecord } from "../../../execution/recordScores.ts";
-import { loadTaskDescription } from "../../../config/taskDescription.ts";
+// `thunderjar remeasure <test case | execution>`: the commander definition. The work is in
+// src/features/remeasure.
 import { Command } from "commander";
-import type { HarnessDeclaration } from "../../../api/declarations.ts";
-import { PARAMETERS } from "../../../config/folders.ts";
-import { findThunderjarRoot, loadDeclaration, type Problem } from "../../../config/loader.ts";
-import { loadMeasurements } from "../../../config/measurements.ts";
-import { loadProjectConfig } from "../../../config/projectConfig.ts";
-import { remoteRuntime } from "../../../docker/docker.ts";
-import type { Collectors } from "../../../execution/measurementContext.ts";
-import { remeasureContainerRun, remeasureRuntime, skipReason, withNewResult } from "../../../execution/remeasure.ts";
-import { runName } from "../../../execution/executionSummary.ts";
-import { moduleLogger } from "../../../log/logger.ts";
-import type { RecordedMeasure } from "../../../store/runDataStore.ts";
+import { remeasure, type RemeasureOptions } from "../../../features/remeasure/remeasure.ts";
 import { reportingConfigErrors } from "../../configErrors.ts";
-import { dataDirOption, openStore } from "../../dataDir.ts";
-import { plural } from "../../format.ts";
+import { dataDirOption } from "../../dataDir.ts";
 import { imagePrefixOption } from "../../imagePrefix.ts";
 import { jsonOption } from "../../json.ts";
-import { print, printError, printJson } from "../../output.ts";
+import type { Services } from "../../services.ts";
 
-const log = moduleLogger("remeasure");
+type Options = RemeasureOptions & { dataDir?: string };
 
-/** Why runs were skipped: the reason, if they share one, else how many each, e.g. `2 postrun image purged, 1 never started`. */
-function reasons(skipped: { reason: string }[]): string {
-  const counts = Map.groupBy(skipped, ({ reason }) => reason);
-  if (counts.size === 1) return [...counts.keys()][0]!;
-  return [...counts].map(([reason, runs]) => `${runs.length} ${reason}`).join(", ");
-}
-
-/**
- * The `collectSkillsInvoked` and `collectToolCalls` of the harness folder `harness`, as it is on
- * disk now, each undefined if it has none or can't be loaded, e.g. it was deleted since the run:
- * `skillInvoked`, `toolCalled` and `fileRead` then skip.
- */
-async function collectorsOf(root: string, harness: string): Promise<Collectors> {
-  const problems: Problem[] = [];
-  const declaration = (await loadDeclaration(root, `${PARAMETERS}/harnessModels/${harness}/index.ts`, "declareHarness", problems)) as HarnessDeclaration | undefined;
-  if (problems.length > 0) log.debug({ harness, problems }, "couldn't load the harness, so its skills invoked and tool calls can't be read");
-  return { collectSkillsInvoked: declaration?.collectSkillsInvoked, collectToolCalls: declaration?.collectToolCalls, collectorsVersion: declaration?.collectorsVersion };
-}
-
-type Options = { dataDir?: string; imagePrefix: string; json?: boolean };
-
-/** A container run, by its execution and its place in it, e.g. `1-1`. */
-type RunAt = { executionId: string; run: string };
-
-async function remeasure(cwd: string, target: string, { dataDir, imagePrefix, json = false }: Options): Promise<void> {
-  const root = await findThunderjarRoot(cwd);
-  const { store } = await openStore(cwd, dataDir, root);
-  // An execution by its ID, or else every execution of a test case, oldest first.
-  const recorded = (await store.listExecutions()).toReversed();
-  const byId = recorded.filter((execution) => execution.executionId === target);
-  const executions = byId.length > 0 ? byId : recorded.filter((execution) => execution.testCase === target);
-  if (executions.length === 0) {
-    printError(`No execution or test case ${target} recorded. List the executions with \`thunderjar executions\`.`);
-    process.exitCode = 1;
-    return;
-  }
-  // Through the configured runtime, as `run` measured them, so a postrun image on a remote Docker host can be remeasured too.
-  const { runtime: configured } = await loadProjectConfig(root);
-  const runtime = configured === null ? remeasureRuntime() : remoteRuntime(configured.command);
-  const remeasured: RunAt[] = [];
-  const skipped: (RunAt & { reason: string })[] = [];
-  const failed: (RunAt & { error: string })[] = [];
-  const collectors = new Map<string, Promise<Collectors>>();
-  const collectorOf = (harness: string) => collectors.get(harness) ?? collectors.set(harness, collectorsOf(root, harness)).get(harness)!;
-  for (const execution of executions) {
-    const measurements = await loadMeasurements(root, execution.task);
-    const description = await loadTaskDescription(root, execution.task);
-    const measured = [];
-    for (const run of await store.containerRunsOf(execution.executionId)) {
-      const at: RunAt = { executionId: execution.executionId, run: runName(run) };
-      const reason = skipReason(run);
-      if (reason !== undefined) {
-        skipped.push({ ...at, reason });
-        continue;
-      }
-      let result: Record<string, RecordedMeasure>;
-      try {
-        result = await remeasureContainerRun(run, measurements, imagePrefix, runtime, await collectorOf(run.harnessModel.harness));
-      } catch (error) {
-        // Docker couldn't start its measurement container, e.g. its postrun image was deleted
-        // without being marked purged: the others may still be measured.
-        const message = error instanceof Error ? error.message : String(error);
-        log.warn({ ...at, postrunImage: run.postrunImage, error: message }, "couldn't remeasure");
-        printError(`Couldn't remeasure ${at.executionId} ${at.run}: ${message}`);
-        failed.push({ ...at, error: message });
-        continue;
-      }
-      log.info({ ...at, result }, "remeasured");
-      const record = withNewResult(run, result);
-      await store.recordContainerRun(record);
-      measured.push(record);
-      remeasured.push(at);
-    }
-    await scoreAndRecord(store, {
-      task: execution.task,
-      ...(description === undefined ? {} : { description }),
-      measurements,
-      runs: measured,
-      scoredAt: new Date().toISOString(),
-    });
-    await saveSummary(store, execution);
-  }
-  if (failed.length > 0) process.exitCode = 1;
-  const skips = skipped.length === 0 ? "" : `, skipped ${skipped.length} (${reasons(skipped)})`;
-  print(`remeasured ${plural(remeasured.length, "run")}${skips}${failed.length === 0 ? "" : `, ${failed.length} failed`}`);
-  for (const { executionId, run, reason } of skipped) print(`  ${executionId} ${run}  ${reason}`);
-  if (json) printJson({ remeasured, skipped, failed });
-}
-
-export function createRemeasureCommand(): Command {
+export function createRemeasureCommand(services: Services): Command {
   return new Command("remeasure")
     .description(
       "Take a new pass of every one of the task's measurements, as they are on disk now, of past container runs, without running their agents again: each run is measured in a new measurement container from its postrun image, with its harness's collectors as they are now, and scored. Nothing is carried forward: the new pass is what `show` shows; earlier passes are kept beside it.",
@@ -142,8 +35,8 @@ export function createRemeasureCommand(): Command {
     .addOption(imagePrefixOption())
     .addOption(jsonOption())
     .action(
-      reportingConfigErrors(async (target: string, options: Options) => {
-        await remeasure(process.cwd(), target, options);
+      reportingConfigErrors(services, async (target: string, { imagePrefix, json }: Options) => {
+        services.io.setExitCode(await remeasure(target, { imagePrefix, ...(json === undefined ? {} : { json }) }, services));
       }),
     );
 }

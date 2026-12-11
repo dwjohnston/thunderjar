@@ -1,24 +1,11 @@
 // Where the viewer's app gets its data. The app asks a ViewDataSource, never a URL, so the same app
-// can read from `thunderjar view`'s JSON API locally, or from elsewhere when it's deployed.
+// can read from `thunderjar view`'s JSON API locally, or from elsewhere when it's deployed. Nothing
+// here reaches the network or the clock itself: main.tsx builds what does, and passes it in.
 import { createContext, useContext } from "react";
-import {
-  type ContainerRunRow,
-  containerRunsFromTables,
-  executionFromRow,
-  type ExecutionRow,
-  type MeasureRow,
-  type ParameterRow,
-  type PermutationRow,
-  type TokenCostRow,
-  type TurnRow,
-} from "../../../../services/RunDataStore/relational/rows.ts";
-import * as T from "../../../../services/RunDataStore/relational/tables.ts";
-import { shownGroup, sortedGroups, sortedMetrics } from "../../../../services/RunDataStore/comparison.ts";
-import type { MetricDefinition, MetricValue, RunScores, TaskComparison } from "../../../../services/RunDataStore/RunDataStore.ts";
-import { summariseExecution } from "../../../../execution/executionSummary.ts";
-import type { RunTotals } from "../../../format.ts";
-import { countTasks } from "./tasks.ts";
-import type { ExecutionPage, ExecutionsQuery, ExecutionSummary, Page, TaskCount, TaskInfo } from "../view.ts";
+import { countTasks, executionPage, type ExecutionPage, type ExecutionsQuery, type ExecutionSummary, type Page, type TaskCount, taskInfo, type TaskInfo } from "../../../../domain/viewData.ts";
+import type { Clock } from "../../../../services/Clock/Clock.ts";
+import type { Http } from "../../../../services/Http/Http.ts";
+import type { SupabaseReader } from "../../../../services/RunDataStore/supabaseReader.ts";
 
 export interface ViewDataSource {
   /** A page of executions, newest first, and how many match in all. */
@@ -34,16 +21,15 @@ export interface ViewDataSource {
   getTask(task: string): Promise<TaskInfo>;
 }
 
-/** The JSON at `url`, or an Error with the API's `error` message. */
-async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
-  const body = await res.json();
-  if (!res.ok) throw new Error(body.error ?? res.statusText);
-  return body as T;
-}
-
-/** Reads `thunderjar view`'s JSON API, served at `base`, by default the page's own server. */
-export function apiDataSource(base = ""): ViewDataSource {
+/** Reads `thunderjar view`'s JSON API with `http`, served at `base`, by default the page's own server. */
+export function apiDataSource(http: Http, base = ""): ViewDataSource {
+  /** The JSON at `url`, or an Error with the API's `error` message. */
+  const getJson = async <T>(url: string): Promise<T> => {
+    const res = await http.fetch(url);
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error ?? res.statusText);
+    return body as T;
+  };
   return {
     listExecutions: ({ offset, limit, task }) => {
       const params = new URLSearchParams({ offset: String(offset), limit: String(limit), ...(task !== undefined && { task }) });
@@ -56,182 +42,37 @@ export function apiDataSource(base = ""): ViewDataSource {
   };
 }
 
-/** Where a Supabase project's Data API is, and the viewer schema to read, as `view-config.json` gives it. */
-export type SupabaseConfig = { url: string; anonKey: string; schema: string };
-
-/** How many rows the Data API gives at most per request, by default: longer lists are read in pages of this. */
-export const SUPABASE_PAGE = 1000;
-
-/** The `select` of a view over `table`, its JSON columns as text, so JSON's null and SQL's NULL differ, as the store reads them. */
-const selectOf = (table: T.Table) =>
-  Object.keys(table.columns)
-    .map((c) => (T.typeOf(table, c) === "json" ? `${c}::text` : c))
-    .join(",");
-
 /**
- * Reads the read-only views in `schema` through the Supabase Data API at `url`, as the anon role.
- * The schema must be exposed, and granted to anon: see the tj-config skill. The views are the
- * relational tables' (migrations 4 and 5), and an execution's container runs are put together from
- * their rows as the store does. Its summary is worked out here, from the store's metric values and
- * definitions, as `thunderjar view` does: no project code.
+ * Reads a store through `reader`, with no server between: an execution's summary is worked out
+ * here, from the store's metric values and definitions, as `thunderjar view`'s server does.
  */
-export function supabaseDataSource({ url, anonKey, schema }: SupabaseConfig): ViewDataSource {
-  /** The rows, and with `count`, how many match in all, from the Content-Range header, e.g. `0-24/310`. */
-  const counted = async <R>(view: string, query: string, count = false): Promise<{ rows: R[]; total?: number }> => {
-    const headers: Record<string, string> = { apikey: anonKey, Authorization: `Bearer ${anonKey}`, "Accept-Profile": schema };
-    if (count) headers.Prefer = "count=exact";
-    const res = await fetch(`${url.replace(/\/$/, "")}/rest/v1/${view}?${query}`, { headers });
-    const body = await res.json();
-    if (!res.ok) throw new Error(`Supabase: ${body.message ?? res.statusText}${body.hint ? ` (${body.hint})` : ""}`);
-    const total = Number(res.headers.get("Content-Range")?.split("/")[1]);
-    return { rows: body as R[], ...(Number.isFinite(total) && { total }) };
-  };
-  const rows = async <R>(view: string, query: string): Promise<R[]> => (await counted<R>(view, query)).rows;
-  /** How `task`'s runs compare, as the store's comparisonOf gives it, from the views. */
-  const comparisonOf = async (task: string, metricsHash?: string): Promise<TaskComparison> => {
-    const of = `task=eq.${encodeURIComponent(task)}`;
-    const [tasks, harnesses, groups] = await Promise.all([
-      rows<{ description: string | null }>("tasks", `select=description&${of}`),
-      rows<{ harness: string; collectors_version: number | null }>("harnesses", "select=harness,collectors_version"),
-      rows<{ metrics_hash: string; latest_execution_id: string; runs: number }>("metric_groups", `select=metrics_hash,latest_execution_id,runs&${of}`),
-    ]);
-    const sorted = sortedGroups(groups.map((g) => ({ metricsHash: g.metrics_hash, latestExecutionId: g.latest_execution_id, runs: Number(g.runs) })));
-    const shown = shownGroup(sorted, metricsHash);
-    const metrics =
-      shown === undefined
-        ? []
-        : (
-            await rows<{ task: string; measurement: string; metric: string; metric_hash: string; measurement_hash: string; stat: string; better: string | null; score_source: string | null }>(
-              "group_metrics",
-              `select=task,measurement,metric,metric_hash,measurement_hash,stat,better,score_source&${of}&metrics_hash=eq.${encodeURIComponent(shown)}`,
-            )
-          ).map(
-            (m): MetricDefinition => ({
-              task: m.task,
-              measurement: m.measurement,
-              metric: m.metric,
-              metricHash: m.metric_hash,
-              measurementHash: m.measurement_hash,
-              stat: m.stat,
-              ...(m.better === null ? {} : { better: m.better as "higher" | "lower" }),
-              scoreSource: m.score_source ?? "",
-            }),
-          );
-    const description = tasks[0]?.description;
-    return {
-      task,
-      ...(description === null || description === undefined ? {} : { description }),
-      groups: sorted,
-      ...(shown === undefined ? {} : { shown }),
-      metrics: sortedMetrics(metrics),
-      collectorsVersions: Object.fromEntries(harnesses.flatMap((h) => (h.collectors_version === null ? [] : [[h.harness, Number(h.collectors_version)]]))),
-    };
-  };
-  /** Every row of `table`'s view of execution `id`, decoded, read a page at a time. */
-  const rowsOf = async <R>(table: T.Table, view: string, id: string, order: string): Promise<R[]> => {
-    const all: T.Row[] = [];
-    for (let offset = 0; ; offset += SUPABASE_PAGE) {
-      const page = await rows<T.Row>(view, `select=${selectOf(table)}&execution_id=eq.${encodeURIComponent(id)}&order=${order}&offset=${offset}&limit=${SUPABASE_PAGE}`);
-      all.push(...page);
-      if (page.length < SUPABASE_PAGE) return all.map((row) => T.decode(table, row) as R);
-    }
-  };
+export function readerDataSource(reader: SupabaseReader): ViewDataSource {
   return {
-    async listExecutions({ offset, limit, task }) {
-      const filter = task === undefined ? "" : `&task=eq.${encodeURIComponent(task)}`;
-      const { rows: executions, total } = await counted<T.Row & { totals: RunTotals | null }>(
-        "executions",
-        `select=${selectOf(T.executions)},totals${filter}&order=execution_id.desc&offset=${offset}&limit=${limit}`,
-        true,
-      );
-      // Totals are saved with the summary, when the execution finishes.
-      const none: RunTotals = { runs: 0, withTokens: 0, withCost: 0 };
-      return {
-        items: executions.map((row) => ({ ...executionFromRow(T.decode(T.executions, row) as ExecutionRow), totals: row.totals ?? none })),
-        total: total ?? offset + executions.length,
-      };
-    },
-    async listTasks() {
-      // Only each execution's task, so this stays small.
-      return countTasks(await rows<{ task: string }>("executions", "select=task"));
-    },
+    listExecutions: (query) => reader.executionsPage(query),
+    listTasks: async () => countTasks(await reader.executionTasks()),
     async getExecution(id, metricsHash) {
-      const eq = `execution_id=eq.${encodeURIComponent(id)}`;
-      const [executions, runs, permutations, parameters, turns, tokenCosts, measures, values] = await Promise.all([
-        rows<T.Row>("executions", `select=${selectOf(T.executions)}&${eq}`),
-        rowsOf<ContainerRunRow>(T.containerRuns, "container_runs", id, "permutation,iteration"),
-        rowsOf<PermutationRow>(T.permutations, "permutations", id, "permutation"),
-        rowsOf<ParameterRow>(T.permutationParameters, "permutation_parameters", id, "permutation,axis"),
-        rowsOf<TurnRow>(T.turns, "turns", id, "container_run_id,turn"),
-        rowsOf<TokenCostRow>(T.tokenCosts, "token_costs", id, "container_run_id,model"),
-        rowsOf<MeasureRow>(T.measures, "measures", id, "container_run_id,pass,measurement"),
-        rowsOf<MetricValueRow>(T.metricValues, "metric_values", id, "container_run_id,measurement,metric"),
-      ]);
-      const [row] = executions;
-      if (row === undefined) throw new Error(`No execution ${id} recorded.`);
-      const execution = executionFromRow(T.decode(T.executions, row) as ExecutionRow);
-      const containerRuns = containerRunsFromTables({ runs, permutations, parameters, turns, tokenCosts, measures });
-      const comparison = await comparisonOf(execution.task, metricsHash);
-      return { summary: summariseExecution(execution, containerRuns, { comparison, scores: scoresOf(runs, values) }), containerRuns };
+      const page = await executionPage(reader, id, metricsHash);
+      if (page === undefined) throw new Error(`No execution ${id} recorded.`);
+      return page;
     },
-    async getTask(task) {
-      const [found] = await rows<{ description: string | null }>("tasks", `select=description&task=eq.${encodeURIComponent(task)}`);
-      const description = found?.description ?? undefined;
-      return { task, ...(description === undefined ? {} : { description }) };
-    },
+    getTask: (task) => taskInfo(reader, task),
   };
 }
-
-type MetricValueRow = { container_run_id: string; measurement: string; metric: string; metric_hash: string; scored_at: string; outcome: MetricValue["outcome"]; value: number | null; message: string | null; pass: number };
-
-/**
- * Each run's current scores, from its row and the metric values of its current pass: those last
- * scored, as the store's scoresOf gives them. A run never scored is left out.
- */
-export function scoresOf(runs: ContainerRunRow[], values: MetricValueRow[]): RunScores[] {
-  return runs.flatMap((run) => {
-    if (run.metrics_hash === null || run.measured_pass === null) return [];
-    const ofRun = values.filter((v) => v.container_run_id === run.container_run_id && v.pass === run.measured_pass);
-    const scoredAt = ofRun.map((v) => v.scored_at).reduce<string | undefined>((a, b) => (a === undefined || b > a ? b : a), undefined);
-    if (scoredAt === undefined) return [];
-    return [
-      {
-        containerRunId: run.container_run_id,
-        pass: run.measured_pass,
-        metricsHash: run.metrics_hash,
-        scoredAt,
-        values: ofRun
-          .filter((v) => v.scored_at === scoredAt)
-          .map((v) => ({
-            measurement: v.measurement,
-            metric: v.metric,
-            metricHash: v.metric_hash,
-            outcome: v.outcome,
-            ...(v.value === null ? {} : { value: Number(v.value) }),
-            ...(v.message === null ? {} : { message: v.message }),
-          })),
-      },
-    ];
-  });
-}
-
-/** How the page should read its data, as its server's `view-config.json` says. */
-export type ViewConfig = { source: "api" } | ({ source: "supabase" } & SupabaseConfig);
 
 /** A data source that also loads ahead, e.g. when a link is hovered, so the click finds it loaded. */
 export type CachedDataSource = ViewDataSource & { prefetch(load: (source: ViewDataSource) => Promise<unknown>): void };
 
 /**
- * `source`, each answer kept for `ttlMs` and shared by whoever asks for it meanwhile, so a hover's
+ * `source`, each answer kept for `ttlMs` by `clock` and shared by whoever asks for it meanwhile, so a hover's
  * prefetch and the click after it make one request. A failed answer isn't kept.
  */
-export function cachedDataSource(source: ViewDataSource, ttlMs = 30_000, now = () => Date.now()): CachedDataSource {
+export function cachedDataSource(source: ViewDataSource, clock: Pick<Clock, "now">, ttlMs = 30_000): CachedDataSource {
   const cache = new Map<string, { at: number; answer: Promise<unknown> }>();
   const cached = <T>(key: string, ask: () => Promise<T>): Promise<T> => {
     const hit = cache.get(key);
-    if (hit && now() - hit.at < ttlMs) return hit.answer as Promise<T>;
+    if (hit && clock.now() - hit.at < ttlMs) return hit.answer as Promise<T>;
     const answer = ask();
-    cache.set(key, { at: now(), answer });
+    cache.set(key, { at: clock.now(), answer });
     answer.catch(() => cache.get(key)?.answer === answer && cache.delete(key));
     return answer;
   };
@@ -245,10 +86,15 @@ export function cachedDataSource(source: ViewDataSource, ttlMs = 30_000, now = (
   return self;
 }
 
-/** The data source `config` names, cached. */
-export const dataSourceFor = (config: ViewConfig): CachedDataSource => cachedDataSource(config.source === "supabase" ? supabaseDataSource(config) : apiDataSource());
+/** Every read rejects: the context's value until main.tsx, a story or a test provides a data source. */
+const noDataSource: ViewDataSource = {
+  listExecutions: () => Promise.reject(new Error("No data source was provided.")),
+  listTasks: () => Promise.reject(new Error("No data source was provided.")),
+  getExecution: () => Promise.reject(new Error("No data source was provided.")),
+  getTask: () => Promise.reject(new Error("No data source was provided.")),
+};
 
-export const DataSourceContext = createContext<ViewDataSource>(apiDataSource());
+export const DataSourceContext = createContext<ViewDataSource>(noDataSource);
 
 /** Loads ahead what `load` asks for, if the data source caches; otherwise does nothing. */
 export function usePrefetch(): (load: (source: ViewDataSource) => Promise<unknown>) => void {

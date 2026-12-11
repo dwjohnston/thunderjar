@@ -2,9 +2,11 @@
 // host, standing in for a measurement container.
 import { afterAll, describe, expect, test } from "bun:test";
 import { $, Glob } from "bun";
-import type { MeasurementContext, Reply, SkillsInvoked, ToolCall, ToolCalls } from "../api/declarations.ts";
-import { TMP_DIR } from "../testing/cli.ts";
-import { bunTestFile, fileCreated, fileRead, grep, instruments, isInstrumentName, jsAst, replyMatches, shell, skillInvoked, STDOUT_LIMIT, toolCalled } from "./instruments.ts";
+import type { MeasurementContext, Reply, SkillsInvoked, ToolCall, ToolCalls } from "../domain/declarations.ts";
+import { bunTestFile, fileCreated, fileRead, grep, instruments, jsAst, replyMatches, shell, skillInvoked, STDOUT_LIMIT, toolCalled } from "./instruments.ts";
+
+/** Where this test keeps its temporary folders. */
+const TMP_DIR = `${Bun.env.TMPDIR || "/tmp"}/thunderjar-tests`;
 
 const ROOT = `${TMP_DIR}/instruments-${crypto.randomUUID()}`;
 
@@ -45,6 +47,8 @@ async function contextWith(files: string[] | Record<string, string>, reply: Repl
     writeFile: async (path, contents) => {
       await Bun.write(`${workdir}/${path}`, contents);
     },
+    // The files that come with a measurement are on the host: a test gives their paths there.
+    readBundledFile: (path) => Bun.file(path).text(),
     glob: async (pattern) => (await Array.fromAsync(new Glob(pattern).scan({ cwd: workdir, dot: true }))).toSorted(),
   };
 }
@@ -461,7 +465,4 @@ test("every instrument versions its value, and every built-in one but filesChang
   }
   // Version 1's value was whether the command exited 0.
   expect(shell.version).toBe(2);
-  expect(isInstrumentName("grep")).toBe(true);
-  expect(isInstrumentName("fileCraeted")).toBe(false);
-  expect(isInstrumentName("toString")).toBe(false);
 });

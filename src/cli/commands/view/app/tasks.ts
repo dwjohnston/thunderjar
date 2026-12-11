@@ -1,12 +1,3 @@
-import type { TaskCount } from "../view.ts";
-
-/** Each task in `executions` and how many ran it, most first, then by name. */
-export function countTasks(executions: readonly { task: string }[]): TaskCount[] {
-  const counts = new Map<string, number>();
-  for (const { task } of executions) counts.set(task, (counts.get(task) ?? 0) + 1);
-  return [...counts].map(([task, executions]) => ({ task, executions })).sort((a, b) => b.executions - a.executions || a.task.localeCompare(b.task));
-}
-
 /** The Tasks tab's state: whether it's detailed, and which tasks are open. */
 export type TasksState = { detailed: boolean; open: ReadonlySet<string> };
 

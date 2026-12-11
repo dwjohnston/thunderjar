@@ -10,8 +10,8 @@
  */
 
 // A container run's measures, as `run` shows them under it.
-import type { RecordedMeasure, RecordedOutcome } from "../../../store/runDataStore.ts";
-import type { Paint } from "../../../cli/colour.ts";
+import type { RecordedMeasure, RecordedOutcome } from "../../RunDataStore/RunDataStore.ts";
+import type { Paint } from "../../../utils/colour.ts";
 
 /** A measured value as `run` prints it: JSON, but with an object's keys unquoted, `{passed: 4, failed: 1}`. */
 const showValue = (value: unknown): string =>

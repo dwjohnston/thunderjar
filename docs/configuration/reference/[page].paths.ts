@@ -1,4 +1,4 @@
-// The declaration reference, built from the `@docs` comments in src/api/declarations.ts.
+// The declaration reference, built from the `@docs` comments in src/domain/declarations.ts.
 // To change it, change those comments: see scripts/docgen.ts for the tags. `bun run docs:data`
 // renders it into .vitepress/data.generated.json: see the note in .vitepress/config.ts.
 import { sectionPage } from "./sectionPage.ts";

@@ -1,10 +1,19 @@
 // Records split into the relational store's rows (tables.ts), and put back together. A record
 // comes back exactly as it was recorded, including which optional fields it lacked: what columns
 // can't say goes in a container run's `detail`.
-import type { Reply, Resolved, TokenCosts } from "../../../api/declarations.ts";
-import type { Axis } from "../../../config/permutations.ts";
-import { containerRunId } from "../../../execution/containerRunId.ts";
-import type { ContainerRunRecord, ExecutionRecord, Execution, FoundSecret, PostrunPurge, RecordedMeasure } from "../RunDataStore.ts";
+import type { Axis, ContainerRunRecord, ExecutionRecord, Execution, FoundSecret, PostrunPurge, RecordedMeasure, Reply, Resolved, TokenCosts } from "../RunDataStore.ts";
+
+/**
+ * The key a container run's rows are stored under, `container_run_id`: its execution's ID, the
+ * first 8 characters of its permutation's hash, and its iteration counting from 0, two digits at
+ * least, e.g. `01K4X9J2E8MQZ3V7R5T0WABCDE-h4f9a21c8-i00`. A RunScores names its run by it.
+ */
+export const containerRunKey = ({ executionId, permutationHash, iteration }: Pick<ContainerRunRecord, "executionId" | "permutationHash" | "iteration">) =>
+  `${executionId}-h${permutationHash.slice(0, 8)}-i${String(iteration - 1).padStart(2, "0")}`;
+
+/** The pass `run`'s `result` is, `measured_pass`: 1 more than its earlier results, or 0 if it was never measured. */
+export const measuredPassOf = (run: Pick<ContainerRunRecord, "result" | "earlierResults">) =>
+  Object.keys(run.result).length === 0 && run.earlierResults === undefined ? 0 : 1 + (run.earlierResults?.length ?? 0);
 
 /** A JSON column's value: anything JSON can hold, null included, or undefined for SQL's NULL. */
 type Json = unknown;
@@ -192,7 +201,7 @@ function measureFromRow(row: MeasureRow): RecordedMeasure {
 }
 
 export function containerRunRows(record: ContainerRunRecord): ContainerRunRows {
-  const id = containerRunId(record);
+  const id = containerRunKey(record);
   const { execution } = record;
   const ended = endedOf(execution);
 

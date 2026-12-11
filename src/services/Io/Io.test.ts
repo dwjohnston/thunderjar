@@ -15,6 +15,17 @@ describe("createIoService", () => {
         expect(signals).toEqual(["SIGINT", "SIGTERM"]);
     });
 
+    test("setExitCode sets the code the process ends with", () => {
+        const before = process.exitCode;
+        const io = createIoService();
+
+        io.setExitCode(3);
+        const set = process.exitCode;
+        process.exitCode = before ?? 0;
+
+        expect(set).toBe(3);
+    });
+
     test("Its outputs say whether they're terminals, and how wide only if they are", () => {
         const { stdout, stderr } = createIoService();
 

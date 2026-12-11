@@ -1,7 +1,5 @@
 // The same checks against FakeRunDataStore and the real SQLite store, so the fake can't drift from it.
-import { $ } from "bun";
 import { afterEach, describe, expect, test } from "bun:test";
-import { TMP_DIR } from "../../testing/cli.ts";
 import { FakeRunDataStore } from "./FakeRunDataStore.ts";
 import {
   type ContainerRunRecord,
@@ -9,24 +7,17 @@ import {
   type PostrunPurge,
   type RunDataStore,
   RunDataStoreError,
-  sqliteStore,
   storeFileIn,
 } from "./RunDataStore.ts";
+import { removeTempDirs, tempDir, testSqliteStore } from "./RunDataStoreTestSupport.ts";
 
-const dirs: string[] = [];
-afterEach(async () => {
-  for (const dir of dirs.splice(0)) await $`rm -rf ${dir}`.quiet();
-});
+afterEach(removeTempDirs);
 
 const stores: [string, () => RunDataStore][] = [
   ["FakeRunDataStore", () => new FakeRunDataStore()],
   [
     "sqliteStore",
-    () => {
-      const dir = `${TMP_DIR}/data-${crypto.randomUUID()}`;
-      dirs.push(dir);
-      return sqliteStore(storeFileIn(dir));
-    },
+    () => testSqliteStore(storeFileIn(tempDir())),
   ],
 ];
 

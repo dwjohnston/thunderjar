@@ -16,7 +16,7 @@
 // Exits 1, printing the failing command's output, if a step fails. The temporary folder is removed
 // either way.
 import { $ } from "bun";
-import { packThunderjar } from "../src/cli/commands/capture/sampleRepoImage.ts";
+import { packThunderjar } from "./sampleRepoImage.ts";
 
 const TEMP = `${Bun.env.TMPDIR || "/tmp"}/thunderjar-package-${crypto.randomUUID()}`;
 const PROJECT = `${TEMP}/project`;

@@ -60,4 +60,15 @@ describe(FakeInterrupts, () => {
     stop();
     expect(interrupts.listening).toBe(false);
   });
+
+  test("its exit code is 130 for Ctrl+C, and 143 for SIGTERM", () => {
+    const pressed = new FakeInterrupts();
+    const terminated = new FakeInterrupts();
+
+    pressed.press();
+    terminated.terminate();
+
+    expect(pressed.exitCode()).toBe(130);
+    expect(terminated.exitCode()).toBe(143);
+  });
 });
