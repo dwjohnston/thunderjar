@@ -1,5 +1,33 @@
 # thunderjar
 
+## 0.7.0
+
+### Minor Changes
+
+- f47294f: `codeStateGitCheckout` fetches only the commit (`noHistory`) and removes `.thunderjar/` (`removeThunderjar`), both by default. Set either to `false` for the old behaviour.
+- 11fe74c: Put each parameter's name in the permutation hash, so two parameters with the same output, e.g. two empty prompt sets, no longer give their permutations one hash and collide. Every permutation hash changes once: executions from before this release won't match later ones by permutation hash. A test case whose permutations still share a hash, e.g. one listing a parameter twice, is rejected.
+- 5c9c478: Run data is read from and written to the relational tables.
+
+  - **Postgres**: run `thunderjar db migrate` with the admin URL after upgrading. Migration 4 copies every execution and container run into the relational tables: a remeasured run's latest result is its latest pass, each earlier result a lower one. The old record tables become read-only, so an older thunderjar can no longer write to the database.
+  - **Supabase viewer**: the views in the viewer schema are rebuilt over the new tables. Roles that could read the old views, e.g. `anon`, are granted the new ones. Redeploy the viewer page.
+  - **SQLite**: a file written by an older thunderjar is deleted the first time a command uses it, with one line saying so. Its runs aren't copied.
+
+### Patch Changes
+
+- f47294f: `bunTestFile` takes `files`: other files its test imports, written beside it.
+- e0c58ed: Scores are stored, under hashes of the metrics that gave them.
+
+  - `run` scores each of its container runs as it's recorded, and `remeasure` each run it measures again. The task's description, and the definitions of its measurements and metrics, are stored with them.
+  - `thunderjar rescore <task>` scores the stored measures of every run of a task by its metrics as they are now, with no container: e.g. after changing a metric from mean to median. Runs whose measurements have changed since need `remeasure`, and are listed.
+
+- 0121a4c: `show` and `view` read metrics and task descriptions from the store, not the project's code. A task's runs are grouped by complete metrics hash, and the newest group is shown; pick another with `show --metrics-hash` or the viewer's picker. Runs outside it are outdated: their metrics are blank, their costs and timings shown. Purged runs have a `purged` badge. Harnesses declare a `collectorsVersion`, stored on each measure, and a run measured with older collectors gets an asterisk. `remeasure` takes a new pass of every measurement. A Postgres store needs `thunderjar db migrate` for migration 5, its viewer views of metrics.
+- f47294f: Add `promptSetGitCheckout()`, a prompt set made of a git repository's prompt files at a commit, a branch or a tag: every `AGENTS.md` and `CLAUDE.md`, the `.claude/`, `.agents/` and `.opencode/` folders, and Copilot's files in `.github/`. They replace the code state's own, and the change is committed.
+- e8bbd1f: Add the relational run data store's tables, beside the record tables. Nothing reads or writes them yet. A Postgres store needs `thunderjar db migrate`, with the admin URL, after upgrading: until it's run, commands that use the store stop and say so. A SQLite store migrates itself.
+- f47294f: `remeasure` runs its measurement containers on the configured runtime, as `checkout` does, not always on the local Docker daemon.
+- d81bb17: A task can have a `description.md` in its folder. `thunderjar view` reads it from the project and shows it in the Tasks tab's detailed view. `view --supabase` doesn't show it.
+- daf9c8a: `view` pages its lists, loads only what a page shows, and loads a link's page when you hover it.
+- d81bb17: `thunderjar view` has tabs for Executions and Tasks. The Tasks tab lists each task and how many executions ran it.
+
 ## 0.6.1
 
 ### Patch Changes
