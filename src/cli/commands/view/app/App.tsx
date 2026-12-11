@@ -665,7 +665,7 @@ export function Tasks({ query }: { query: string }) {
   // leaves the tab rather than undoing each click.
   const { detailed, open } = parseTasksQuery(query);
   const update = (state: TasksState) => location.replace(tasksHash(state));
-  const setDetailed = (detailed: boolean) => update({ detailed, open });
+  const _setDetailed = (detailed: boolean) => update({ detailed, open });
   const toggle = (task: string) => {
     const next = new Set(open);
     if (!next.delete(task)) next.add(task);
