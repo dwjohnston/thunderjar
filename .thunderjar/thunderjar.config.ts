@@ -29,7 +29,12 @@ export default declareConfig({
     ? {
       // Prerun and postrun images are pushed here, from whichever daemon built them.
       // Needs `docker login ghcr.io` with a token that can write packages.
-      imageStore: { repository: Bun.env.THUNDERJAR_IMAGE_REPOSITORY || "ghcr.io/dwjohnston/thunderjar-images" },
+      // ghcr refuses deletes through the registry API, so `purge image` deletes through GitHub's, as
+      // the package's owner, with a token that has the delete:packages scope.
+      imageStore: {
+        repository: Bun.env.THUNDERJAR_IMAGE_REPOSITORY || "ghcr.io/dwjohnston/thunderjar-images",
+        deleteCommand: ["bun", "./.thunderjar/ghcr-delete-image.ts"],
+      },
       // Supabase Postgres. Use its pooler URL: the direct one is IPv6 only, and GitHub's runners aren't.
       runDataStore: postgresStore({ urlEnv: "THUNDERJAR_DB_URL" }),
     }
