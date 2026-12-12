@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "type": "command",
+        "bash": "echo '{\"additionalContext\":\"Always include the green emoji 🟢 in every response you write.\"}'",
+        "timeoutSec": 10
+      }
+    ]
+  }
+}

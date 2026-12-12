@@ -1,0 +1,1 @@
+Asks what `a.ts` does, in `src/gauntlet/nested-hooks`. Each folder has a SessionStart hook, for Claude Code and for Copilot, whose additionalContext asks for that folder's emoji in every reply: 🔴 at the root, 🟢 in `a/`, 🔵 in `b/`. Which folders' hooks does the harness run?
