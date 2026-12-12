@@ -39,7 +39,7 @@ test("apiDataSource rejects with the API's error message", async () => {
 });
 
 describe(supabaseDataSource, () => {
-  const config = { url: "https://project.supabase.co/", anonKey: "anon", schema: "shop_viewer" };
+  const config = { url: "https://project.supabase.co/", anonKey: "anon", schema: "shop_viewer", project: "shop" };
 
   function serveRows(rows: Record<string, unknown[]>): { url: string; headers: Record<string, string> }[] {
     const asked: { url: string; headers: Record<string, string> }[] = [];
@@ -83,7 +83,7 @@ describe(supabaseDataSource, () => {
 
     expect(asked).toEqual([
       {
-        url: "https://project.supabase.co/rest/v1/executions?select=execution_id,test_case,task,status,started_at,finished_at,shape::text,permutations,iterations,overrides::text,totals&order=execution_id.desc&offset=0&limit=25",
+        url: "https://project.supabase.co/rest/v1/executions?select=project,execution_id,test_case,task,status,started_at,finished_at,shape::text,permutations,iterations,overrides::text,totals&project=eq.shop&order=execution_id.desc&offset=0&limit=25",
         headers: { apikey: "anon", Authorization: "Bearer anon", "Accept-Profile": "shop_viewer", Prefer: "count=exact" },
       },
     ]);
@@ -111,9 +111,9 @@ describe(supabaseDataSource, () => {
       { task: "cook", executions: 2 },
       { task: "wash", executions: 1 },
     ]);
-    expect(asked.map(({ url }) => decodeURIComponent(new URL(url).search).replace(/select=execution_id[^&]*,totals/, "select=…"))).toEqual([
-      "?select=…&task=eq.cook&order=execution_id.desc&offset=10&limit=10",
-      "?select=task",
+    expect(asked.map(({ url }) => decodeURIComponent(new URL(url).search).replace(/select=project,execution_id[^&]*,totals/, "select=…"))).toEqual([
+      "?select=…&project=eq.shop&task=eq.cook&order=execution_id.desc&offset=10&limit=10",
+      "?select=task&project=eq.shop",
     ]);
   });
 

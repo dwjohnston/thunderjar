@@ -25,7 +25,7 @@ const stores: [string, () => Promise<RunDataStore>][] = [
     async () => {
       const dir = `${TMP_DIR}/data-${crypto.randomUUID()}`;
       dirs.push(dir);
-      return relationalSqliteStore(storeFileIn(dir));
+      return relationalSqliteStore(storeFileIn(dir), { project: "shop" });
     },
   ],
   ...(POSTGRES_URL === undefined
@@ -37,7 +37,7 @@ const stores: [string, () => Promise<RunDataStore>][] = [
             const schema = `tj_test_${crypto.randomUUID().replaceAll("-", "")}`;
             schemas.push(schema);
             await setupPostgres(POSTGRES_URL, schema);
-            return relationalPostgresStore(POSTGRES_URL, "test database", { schema, retryDelaysMs: [] });
+            return relationalPostgresStore(POSTGRES_URL, "test database", { project: "shop", schema, retryDelaysMs: [] });
           },
         ],
       ] as [string, () => Promise<RunDataStore>][])),

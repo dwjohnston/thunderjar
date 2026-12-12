@@ -1,6 +1,6 @@
 import { $ } from "bun";
 import { Command } from "commander";
-import { type Repository, scaffold } from "./scaffold.ts";
+import { projectNameOf, type Repository, scaffold } from "./scaffold.ts";
 import { painter } from "../../colour.ts";
 import { print } from "../../output.ts";
 
@@ -40,7 +40,8 @@ async function projectRepository(dir: string): Promise<Repository | undefined> {
 /**
  * Scaffolds `<projectDir>/.thunderjar/`. Never overwrites a file, so running it again only adds what's missing.
  * A nested `package.json` is created only when the project has no `package.json` of its own.
- * Its code state clones the project's `origin` at its current commit, when it has one.
+ * Its code state clones the project's `origin` at its current commit, when it has one. Its config
+ * names the project after its folder.
  */
 export async function init(projectDir: string): Promise<InitResult> {
   const root = `${projectDir}/${FOLDER}`;
@@ -50,7 +51,7 @@ export async function init(projectDir: string): Promise<InitResult> {
   const repository = await projectRepository(projectDir);
 
   const result: InitResult = { createdFolder, created: [], existing: [] };
-  for (const [path, content] of Object.entries(scaffold({ nestedPackage, repository }))) {
+  for (const [path, content] of Object.entries(scaffold({ nestedPackage, repository, project: projectNameOf(projectDir.split("/").filter(Boolean).at(-1) ?? "") }))) {
     const file = Bun.file(`${root}/${path}`);
     if (await file.exists()) {
       result.existing.push(path);

@@ -127,14 +127,14 @@ export function startSupabaseViewServer(config: SupabaseConfig, port: number, de
 
 /** The Supabase project the page reads, from SUPABASE_URL and SUPABASE_ANON_KEY, and the project's postgresStore's viewer schema. */
 async function supabaseConfig(root: string): Promise<SupabaseConfig> {
-  const { runDataStore } = await loadProjectConfig(root);
+  const { project, runDataStore } = await loadProjectConfig(root);
   if (runDataStore.kind !== "postgres") throw new ConfigError("view --supabase reads a postgresStore's viewer schema, but the run data store is a SQLite file.");
   const url = Bun.env.SUPABASE_URL;
   const anonKey = Bun.env.SUPABASE_ANON_KEY;
   if (!url || !anonKey) {
     throw new ConfigError("view --supabase needs SUPABASE_URL and SUPABASE_ANON_KEY: the project's URL and its anon (publishable) key, from its API settings in Supabase.");
   }
-  return { url, anonKey, schema: viewerSchema(runDataStore.schema) };
+  return { url, anonKey, schema: viewerSchema(runDataStore.schema), project };
 }
 
 /**

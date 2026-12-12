@@ -44,8 +44,8 @@ describe.skipIf(!Bun.env.THUNDERJAR_DOCKER_TESTS)("checkout, against real Docker
     const options = { docker: "real" as const, env: { FAKE_HARNESS_KEY: "fake-key" }, paths: { "<PREFIX>": PREFIX } };
     const ran = await thunderjar(dir, ["run", "two-harnesses", "--image-prefix", PREFIX], options);
     expect(ran.exitCode, ran.stdout + ran.stderr).toBe(0);
-    const [execution] = await sqliteStore(`${dir}/.thunderjar/.data/runs.sqlite`).listExecutions();
-    const [run] = await sqliteStore(`${dir}/.thunderjar/.data/runs.sqlite`).containerRunsOf(execution!.executionId);
+    const [execution] = await sqliteStore(`${dir}/.thunderjar/.data/runs.sqlite`, { project: "fixture-0202" }).listExecutions();
+    const [run] = await sqliteStore(`${dir}/.thunderjar/.data/runs.sqlite`, { project: "fixture-0202" }).containerRunsOf(execution!.executionId);
     const hash = abbreviateHash(run!.permutationHash);
 
     const { stdout, stderr, exitCode } = await thunderjar(dir, ["checkout", `${run!.executionId}-h${hash}-i00`], options);

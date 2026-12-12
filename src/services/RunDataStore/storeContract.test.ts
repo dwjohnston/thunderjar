@@ -57,7 +57,7 @@ async function writerUrl(schema: string): Promise<string> {
 type Kind = "fake" | "sqlite" | "postgres";
 const stores: [string, Kind, () => Promise<RunDataStore>][] = [
   ["FakeRunDataStore", "fake", async () => new FakeRunDataStore()],
-  ["relationalSqliteStore", "sqlite", async () => relationalSqliteStore(sqliteFile())],
+  ["relationalSqliteStore", "sqlite", async () => relationalSqliteStore(sqliteFile(), { project: "shop" })],
   ...(POSTGRES_URL === undefined
     ? []
     : ([
@@ -66,7 +66,7 @@ const stores: [string, Kind, () => Promise<RunDataStore>][] = [
           "postgres",
           async () => {
             const schema = await freshSchema();
-            return relationalPostgresStore(await writerUrl(schema), "test database", { schema, retryDelaysMs: [] });
+            return relationalPostgresStore(await writerUrl(schema), "test database", { project: "shop", schema, retryDelaysMs: [] });
           },
         ],
       ] as [string, Kind, () => Promise<RunDataStore>][])),
@@ -283,7 +283,7 @@ for (const [name, kind, create] of stores) {
     if (kind === "sqlite") {
       test("reading a missing file is an empty store, and doesn't create it", async () => {
         const file = sqliteFile();
-        const store = relationalSqliteStore(file);
+        const store = relationalSqliteStore(file, { project: "shop" });
 
         expect(await store.listExecutions()).toEqual([]);
         expect(await store.containerRunsOf(EXECUTION_ID)).toEqual([]);
@@ -298,7 +298,7 @@ for (const [name, kind, create] of stores) {
 
       test("records the task's description and the definitions runs were scored by", async () => {
         const file = sqliteFile();
-        const store = relationalSqliteStore(file);
+        const store = relationalSqliteStore(file, { project: "shop" });
         await store.recordExecution(richExecutions[0]!);
         await store.recordContainerRun(richRuns.plain);
         await store.recordScores(scoring([scoresFor(richRuns.plain, 1, "h1", 1)]));
@@ -317,7 +317,7 @@ for (const [name, kind, create] of stores) {
 
       test("a bare definition is added, but never replaces a full one", async () => {
         const file = sqliteFile();
-        const store = relationalSqliteStore(file);
+        const store = relationalSqliteStore(file, { project: "shop" });
         await store.recordExecution(richExecutions[0]!);
         const full = scoring([]).measurements[0]!;
         const { config: _config, ...bare } = full;

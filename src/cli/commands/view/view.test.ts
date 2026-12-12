@@ -15,7 +15,7 @@ const servers: ReturnType<typeof startViewServer>[] = [];
 
 /** A viewer of `dataDir`'s store on a free port, stopped after the test. */
 function serve(dataDir = STORE()) {
-  const server = startViewServer(sqliteStore(storeFileIn(dataDir)), 0);
+  const server = startViewServer(sqliteStore(storeFileIn(dataDir), { project: "fixture-0203" }), 0);
   servers.push(server);
   return (path: string) => fetch(new URL(path, server.url));
 }
@@ -121,7 +121,7 @@ describe("a copy of 0203's store with postrun images purged", () => {
     await $`mkdir -p ${data} && cp -R ${STORE()}/. ${data}`.quiet();
     try {
       const purge = { purgedAt: "2026-11-19T09:00:00.000Z", from: "imageStore", reason: "held leaked keys" } as const;
-      await sqliteStore(storeFileIn(data)).markPostrunsPurged("01m3ygz4g89aqh8yey8em0twpq", purge, [{ permutation: 2, iteration: 1 }]);
+      await sqliteStore(storeFileIn(data), { project: "fixture-0203" }).markPostrunsPurged("01m3ygz4g89aqh8yey8em0twpq", purge, [{ permutation: 2, iteration: 1 }]);
 
       const body = (await (await serve(data)("/api/executions/01m3ygz4g89aqh8yey8em0twpq")).json()) as ExecutionPage;
 

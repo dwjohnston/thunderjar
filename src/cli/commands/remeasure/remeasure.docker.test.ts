@@ -43,7 +43,7 @@ describe.skipIf(!Bun.env.THUNDERJAR_DOCKER_TESTS)("remeasure, against real Docke
     const options = { docker: "real" as const, env: { FAKE_HARNESS_KEY: "fake-key" }, paths: { "<PREFIX>": PREFIX } };
     const ran = await thunderjar(copy.dir, ["run", "two-harnesses", "--image-prefix", PREFIX], options);
     expect(ran.exitCode).toBe(0);
-    const [execution] = await sqliteStore(`${copy.dir}/.thunderjar/.data/runs.sqlite`).listExecutions();
+    const [execution] = await sqliteStore(`${copy.dir}/.thunderjar/.data/runs.sqlite`, { project: "fixture-0202" }).listExecutions();
     const id = execution!.executionId;
     const metric = async () => (await thunderjar(copy!.dir, ["show", id, "1-1"], options)).stdout.match(/tsIgnoreCount\.count +(.*)\n/)?.[1];
     expect(await metric()).toBe("1");

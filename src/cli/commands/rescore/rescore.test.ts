@@ -31,7 +31,7 @@ async function project(): Promise<ProjectCopy> {
   return copy;
 }
 
-const store = (copy: ProjectCopy) => sqliteStore(`${copy.dir}/.thunderjar/.data/runs.sqlite`);
+const store = (copy: ProjectCopy) => sqliteStore(`${copy.dir}/.thunderjar/.data/runs.sqlite`, { project: "fixture-0203" });
 
 /** Rewrites 0203's tsIgnoreCount with `config` and `metrics`, as source text. */
 const tsIgnoreCount = (copy: ProjectCopy, { pattern = "@ts-ignore", metrics = `{ count: { stat: "mean" } }` } = {}) =>

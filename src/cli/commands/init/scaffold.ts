@@ -10,9 +10,18 @@ const declaration = (fn: string, body: string) =>
 
 const json = (value: unknown) => JSON.stringify(value, null, 2) + "\n";
 
-const config = `import { declareConfig, sqliteStore } from "thunderjar";
+/** `name`, e.g. a folder's, as a project name: lower-case, with anything else a `-`. `project` if nothing's left. */
+export function projectNameOf(name: string): string {
+  const slug = name.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^[-_]+|-+$/g, "");
+  return slug === "" ? "project" : slug;
+}
+
+const config = (project: string) => `import { declareConfig, sqliteStore } from "thunderjar";
 
 export default declareConfig({
+  // The name this project's runs are recorded under. Projects that share a run data store, e.g.
+  // one Postgres database, never see each other's runs.
+  project: ${JSON.stringify(project)},
   // Images stay in the local Docker daemon. To push them to a registry, name its repository,
   // e.g. { repository: "ghcr.io/your-org/thunderjar-images" }, and \`docker login\` to it.
   imageStore: null,
@@ -274,14 +283,14 @@ const P = "parameters";
  * `nestedPackage` is for a project without its own `package.json`: `.thunderjar/` gets one, with thunderjar as its dependency.
  * `repository` is the project's remote and the commit it is at, if it has them, for the code state to clone.
  */
-export function scaffold({ nestedPackage, repository }: { nestedPackage: boolean; repository?: Repository }): Record<string, string> {
+export function scaffold({ nestedPackage, repository, project }: { nestedPackage: boolean; repository?: Repository; project: string }): Record<string, string> {
   return {
     ...(nestedPackage && {
       "package.json": json({ name: "thunderjar-config", private: true, type: "module", dependencies: { thunderjar: "latest" } }),
     }),
     "tsconfig.json": tsconfig,
     ".gitignore": ["_generated/", ".data/", "logs/", ...(nestedPackage ? ["node_modules/"] : [])].join("\n") + "\n",
-    "thunderjar.config.ts": config,
+    "thunderjar.config.ts": config(project),
     "AGENTS.md": agentsMd,
     "test-cases/compare-models.ts": compareModels,
     "test-cases/compare-harnesses.ts": compareHarnesses,

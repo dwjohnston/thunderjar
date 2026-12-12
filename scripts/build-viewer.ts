@@ -11,8 +11,10 @@ const ENTRY = "src/cli/commands/view/app/index.html";
 const url = Bun.env.SUPABASE_URL;
 const anonKey = Bun.env.SUPABASE_ANON_KEY;
 const schema = Bun.env.SUPABASE_VIEWER_SCHEMA;
-if (!url || !anonKey || !schema) {
-  console.error("Needs SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_VIEWER_SCHEMA (e.g. thunderjar_viewer).");
+// The Thunderjar project whose runs it shows, as its config's `project`.
+const project = Bun.env.SUPABASE_VIEWER_PROJECT;
+if (!url || !anonKey || !schema || !project) {
+  console.error("Needs SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_VIEWER_SCHEMA (e.g. thunderjar_viewer) and SUPABASE_VIEWER_PROJECT (e.g. thunderjar).");
   process.exit(1);
 }
 
@@ -22,5 +24,5 @@ if (!result.success) {
   process.exit(1);
 }
 
-await write(`${OUT_DIR}/view-config.json`, JSON.stringify({ source: "supabase", url, anonKey, schema } satisfies ViewConfig));
+await write(`${OUT_DIR}/view-config.json`, JSON.stringify({ source: "supabase", url, anonKey, schema, project } satisfies ViewConfig));
 console.log(`Viewer built to ${OUT_DIR}`);

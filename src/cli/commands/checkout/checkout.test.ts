@@ -34,7 +34,7 @@ async function project(): Promise<ProjectCopy> {
   return copy;
 }
 
-const storeOf = (copy: ProjectCopy) => sqliteStore(`${copy.dir}/.thunderjar/.data/runs.sqlite`);
+const storeOf = (copy: ProjectCopy) => sqliteStore(`${copy.dir}/.thunderjar/.data/runs.sqlite`, { project: "fixture-0203" });
 
 /** A container run's ID: its execution's, its permutation's abbreviated hash, and its iteration's index. */
 const runId = (run: ContainerRunRecord) => `${run.executionId}-h${abbreviateHash(run.permutationHash)}-i${String(run.iteration - 1).padStart(2, "0")}`;

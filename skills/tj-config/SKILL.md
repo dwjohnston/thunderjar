@@ -5,12 +5,13 @@ description: Edit a project's `.thunderjar/thunderjar.config.ts`, i.e. where ima
 
 # Edit `thunderjar.config.ts`
 
-The config has four fields.
+The config has five fields.
 
 ```ts
 import { declareConfig, sqliteStore } from "thunderjar";
 
 export default declareConfig({
+  project: "widgets",
   imageStore: null,
   runDataStore: sqliteStore({ path: "./.thunderjar/.data/runs.sqlite" }),
   build: { secrets: [{ id: "github", env: "GITHUB_TOKEN" }], ssh: true },
@@ -20,10 +21,29 @@ export default declareConfig({
 
 | Field | What it is | Required |
 |---|---|---|
+| `project` | The name this project's runs are recorded under | Yes |
 | `imageStore` | The registry repository prerun and postrun images are pushed to, or `null` | Yes |
 | `runDataStore` | Where run results are recorded: `sqliteStore` or `postgresStore` | Yes |
 | `build` | Secrets and the SSH agent for prerun builds, and how many build at once | No |
 | `runtime` | Where `run` runs containers, instead of the local Docker daemon | No |
+
+## `project`
+
+The name every command records and reads runs under: lower-case letters, digits, `-` and `_`. `init` names it after the project's folder.
+
+```ts
+project: "widgets",
+```
+
+- Every command reads and writes only this project's runs. Projects that share a run data store never see each other's runs, even with tasks of the same name.
+- So several repositories can share one Postgres schema, set up once.
+- Outside any project, `--data-dir` reads every project's runs in the file, and can't write.
+
+✅ **Do** give each project its own name.
+
+❌ **Don't** rename a project that has runs recorded.
+
+**Why:** its runs stay under the old name, and the project no longer sees them. `db migrate --rename-project old=new` moves them.
 
 ## `imageStore`
 
@@ -83,6 +103,16 @@ runDataStore: postgresStore({ urlEnv: "THUNDERJAR_DB_URL", schema: "evals", admi
 - `thunderjar db migrate` creates the schema and the tables, or brings them up to date, with the URL in `adminUrlEnv`, by default `THUNDERJAR_DB_URL_ADMIN`. Running it again is harmless. `db setup` is another name for it.
   - Other commands never create or change them. If they're missing or out of date, they and `doctor` stop, saying to run `db migrate`.
   - After upgrading thunderjar, run `db migrate` again.
+  - It migrates every project's runs in the schema, from any one of them. It needs no other project's config.
+  - A store migrated by a newer thunderjar is refused, by every command and by `db migrate`, until the project upgrades thunderjar. So once one project sharing the schema upgrades and migrates, the others stop until they upgrade too.
+- Runs recorded before projects (migration 6) belong to the project `default`. Give them to a project once:
+
+  ```sh
+  thunderjar db migrate --rename-project default=widgets
+  ```
+
+  - It refuses if `widgets` has executions already, and changes nothing.
+  - A SQLite file needs none of this: it's one project's, so its `default` runs become the project's as it's migrated.
 - Errors name the store as `Postgres at $THUNDERJAR_DB_URL`, never by its URL.
 
 ✅ **Do** have the user run `thunderjar db migrate` with an admin URL, e.g. the database owner's, before the first `run` and after each upgrade.
@@ -100,6 +130,8 @@ runDataStore: postgresStore({ urlEnv: "THUNDERJAR_DB_URL", schema: "evals", admi
 #### Viewing it from Supabase, with `view --supabase`
 
 `thunderjar view --supabase` serves only the page. The browser reads the runs from Supabase's Data API, as the anon role, out of read-only views in the `<schema>_viewer` schema, e.g. `thunderjar_viewer`, which `db migrate` creates.
+
+- The page shows only the config's project's runs. The anon role can still read every project's rows in the views, so anyone with the page can query them all.
 
 - It needs `SUPABASE_URL` and `SUPABASE_ANON_KEY`, the project's URL and anon (publishable) key.
 - The views are the relational tables', e.g. `executions`, `container_runs`, `turns` and `measures`, so the page is put together from rows. A page built before migration 4 reads views that no longer exist: deploy the page again after `db migrate`.

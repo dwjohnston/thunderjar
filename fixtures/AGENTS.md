@@ -67,6 +67,8 @@ bun run fixture 0202 plan is-prime-baseline
 
 ## Scenario catalogue
 
+Every scenario with a config names its project `fixture-<id>`, e.g. `project: "fixture-0202"`. A test that writes to a scenario's store gives the store that project, or the CLI, reading the scenario's config, won't see what it wrote.
+
 - **What the scenarios share**
   - Initialised scenarios start from what `init` scaffolds in an empty project: base image `node20`, code state `baseline`, prompt set `snerk`, task `is-prime` with initial prompt `plain` and measurement `isPrimeTsExists`, and, where `init` scaffolds them, `isPrimeTests` (a `bunTestFile`, its metric `passRate`), `isPrimeShape` (a `shell` command printing JSON, read by three metrics) and `tsIgnoreCount`. Each measurement declares `metrics`, one per statistic. In place of init's test cases, which use real harnesses, they have test case `example`: one fake agent, one iteration.
   - `node20` installs `bun` and sets a git identity for every user. Code state `baseline` leaves `/workspace` empty, and prompt set `snerk` adds nothing, as `init` scaffolds them outside a git repository.
@@ -89,6 +91,7 @@ bun run fixture 0202 plan is-prime-baseline
     - Test cases: `example`, and `is-prime-baseline`: both prompt sets, `fake-harness-alpha/fake-model-small-001` and `fake-harness-beta/fake-model-large-001`, `plain` and `terse`, 5 iterations. Matrix shape 1/1/2/2/2. `two-harnesses`: alpha and beta, one iteration each. `quoting`: `fake-echo` with `awkward`.
   - `0203_recorded_executions`: `0202_typical_project` as it was before 1600, with a run data store checked in at `.thunderjar/.data/`, as if four executions had already run. Fixed execution IDs and timestamps, in UTC.
     - `.thunderjar/.gitignore` ignores `.data/`, so its files are force-added.
+    - Its runs are project `fixture-0203`'s, at migration 6. A thunderjar with a newer migration refuses the file: open it once with that thunderjar's store, of project `fixture-0203`, to migrate it, and force-add it again.
     - `01m3vf68s54p5eyn5s3t1ygkdj`: `is-prime-baseline`, started 2026-10-01 10:12, complete. All 40 container runs, 8 permutations × 5 iterations, every agent exiting 0.
     - `01m3ygz4g89aqh8yey8em0twpq`: `two-harnesses`, started 2026-10-02 14:40, failed. Both container runs: permutation 1, `fake-harness-alpha`, exits 0; permutation 2, `fake-harness-beta`, exits 3 and leaves no result file.
     - `01m40g5972dza3k7g3d36k55zw`: `example`, started 2026-10-03 09:05, still running. 1 × 1, with no container run recorded yet.

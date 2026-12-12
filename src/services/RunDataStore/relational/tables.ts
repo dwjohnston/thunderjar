@@ -1,8 +1,10 @@
 // The relational store's tables, as one description both SQLite and Postgres are built from: by
 // migration 3 (migrations.ts), and by the store's reads and writes (relationalStore.ts).
 //
-// Migration 3 creates these as they're described here. Before a later migration alters one, copy
-// migration 3's statements into it as text, so it keeps creating what it created when released.
+// Migration 3 creates them as migration 3 released them, the `AT_MIGRATION_3` list; later
+// migrations alter them into what's described here. Before a later migration alters a table, add
+// its shape before that change to `AT_MIGRATION_3`, so migration 3 keeps creating what it created
+// when released. Migration 6 added `project` to six of them.
 //
 // Two names are taken by the record tables they replace, so they're `_v2` until those are dropped.
 // Postgres's names are prefixed `thunderjar_`, as the record tables' are.
@@ -19,6 +21,10 @@
 //   measurement_definitions  a measurement, by task, name and measurement hash
 //   metric_definitions       a metric, by task, measurement and metric hash
 //   metric_values            a measure's score, per metric hash
+//
+// Every project in one database is kept apart by `project`: on the tables keyed by a name, and on
+// executions and container runs. The rest hang off a container run or execution ID, a ULID, so
+// they belong to one project already.
 
 /** How a column is stored: `json` is JSONB in Postgres, and text in SQLite. */
 export type ColumnType = "text" | "int" | "bigint" | "real" | "json";
@@ -34,19 +40,19 @@ export type Table = {
 
 const table = (t: Table) => t;
 
-export const tasks = table({
+const tasksAtMigration3 = table({
   name: "tasks",
   columns: { task: "text!", description: "text" },
   primaryKey: ["task"],
 });
 
-export const harnesses = table({
+const harnessesAtMigration3 = table({
   name: "harnesses",
   columns: { harness: "text!", collectors_version: "int" },
   primaryKey: ["harness"],
 });
 
-export const executions = table({
+const executionsAtMigration3 = table({
   name: "executions_v2",
   columns: {
     execution_id: "text!",
@@ -89,7 +95,7 @@ export const permutationParameters = table({
   indexes: [["axis", "parameter_hash"]],
 });
 
-export const containerRuns = table({
+const containerRunsAtMigration3 = table({
   name: "container_runs_v2",
   columns: {
     // `<execution id>-h<abbreviated permutation hash>-i<iteration>`, as checkout.ts's containerRunId.
@@ -184,13 +190,13 @@ export const measures = table({
   indexes: [["measurement_hash"]],
 });
 
-export const measurementDefinitions = table({
+const measurementDefinitionsAtMigration3 = table({
   name: "measurement_definitions",
   columns: { task: "text!", measurement: "text!", measurement_hash: "text!", instrument: "text!", config: "json", description: "text" },
   primaryKey: ["task", "measurement", "measurement_hash"],
 });
 
-export const metricDefinitions = table({
+const metricDefinitionsAtMigration3 = table({
   name: "metric_definitions",
   columns: {
     task: "text!",
@@ -224,6 +230,52 @@ export const metricValues = table({
   primaryKey: ["container_run_id", "pass", "measurement", "metric_hash"],
   indexes: [["metric_hash"]],
 });
+
+/**
+ * `t` with a `project` column, first: in its primary key if `keyed`, to keep two projects' names
+ * apart, or else indexed.
+ */
+const withProject = (t: Table, keyed: boolean): Table => ({
+  ...t,
+  columns: { project: "text!", ...t.columns },
+  primaryKey: keyed ? ["project", ...t.primaryKey] : t.primaryKey,
+  ...(keyed ? {} : { indexes: [["project"], ...(t.indexes ?? [])] }),
+});
+
+export const tasks = withProject(tasksAtMigration3, true);
+export const harnesses = withProject(harnessesAtMigration3, true);
+export const executions = withProject(executionsAtMigration3, false);
+export const containerRuns = withProject(containerRunsAtMigration3, false);
+export const measurementDefinitions = withProject(measurementDefinitionsAtMigration3, true);
+export const metricDefinitions = withProject(metricDefinitionsAtMigration3, true);
+
+/** The tables migration 6 gave a `project` column. */
+export const PROJECT_TABLES: readonly Table[] = [tasks, harnesses, executions, containerRuns, measurementDefinitions, metricDefinitions];
+
+/**
+ * Every table as migration 3 created it, in the order it did, before migration 6 added
+ * `project`. Migration 3, and migration 4's backfill, use these. Never change them.
+ */
+export const AT_MIGRATION_3 = {
+  tasks: tasksAtMigration3,
+  harnesses: harnessesAtMigration3,
+  executions: executionsAtMigration3,
+  containerRuns: containerRunsAtMigration3,
+  all: [
+    tasksAtMigration3,
+    harnessesAtMigration3,
+    executionsAtMigration3,
+    permutations,
+    permutationParameters,
+    containerRunsAtMigration3,
+    turns,
+    tokenCosts,
+    measures,
+    measurementDefinitionsAtMigration3,
+    metricDefinitionsAtMigration3,
+    metricValues,
+  ] as readonly Table[],
+};
 
 /** Every table, in the order they're created. */
 export const TABLES: readonly Table[] = [

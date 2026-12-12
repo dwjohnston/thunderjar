@@ -1029,12 +1029,33 @@ export type RuntimeConfig = {
  *
  * ```ts
  * export default declareConfig({
+ *   project: "widgets",
  *   imageStore: null,
  *   runDataStore: sqliteStore({ path: "./run-data.sqlite" }),
  * });
  * ```
  */
 export type ConfigDeclaration = {
+  /**
+   * @docs
+   * @name project
+   * @type {string}
+   * @description
+   * The name this project's runs are recorded under. Every command reads and writes only this
+   * project's runs, so several projects can share one run data store, e.g. one Postgres schema,
+   * without seeing each other's.
+   *
+   * Lower-case letters, digits, `-` and `_`.
+   *
+   * ```ts
+   * export default declareConfig({
+   *   project: "widgets",
+   *   imageStore: null,
+   *   runDataStore: postgresStore({ urlEnv: "THUNDERJAR_DB_URL" }),
+   * });
+   * ```
+   */
+  project: string;
   /**
    * @docs
    * @name imageStore
@@ -1046,6 +1067,7 @@ export type ConfigDeclaration = {
    *
    * ```ts
    * export default declareConfig({
+   *   project: "widgets",
    *   imageStore: { repository: "ghcr.io/acme/thunderjar-images" },
    *   runDataStore: sqliteStore({ path: "./run-data.sqlite" }),
    * });
@@ -1056,6 +1078,7 @@ export type ConfigDeclaration = {
    *
    * ```ts
    * export default declareConfig({
+   *   project: "widgets",
    *   imageStore: {
    *     repository: "ghcr.io/acme/thunderjar-images",
    *     deleteCommand: ["./scripts/delete-image.sh"],
@@ -1075,6 +1098,7 @@ export type ConfigDeclaration = {
    *
    * ```ts
    * export default declareConfig({
+   *   project: "widgets",
    *   imageStore: { repository: "ghcr.io/acme/thunderjar-images" },
    *   runDataStore: postgresStore({ urlEnv: "THUNDERJAR_DB_URL" }),
    * });
@@ -1091,6 +1115,7 @@ export type ConfigDeclaration = {
    *
    * ```ts
    * export default declareConfig({
+   *   project: "widgets",
    *   imageStore: null,
    *   runDataStore: sqliteStore({ path: "./run-data.sqlite" }),
    *   build: {
@@ -1121,6 +1146,7 @@ export type ConfigDeclaration = {
    *
    * ```ts
    * export default declareConfig({
+   *   project: "widgets",
    *   imageStore: { repository: "ghcr.io/acme/thunderjar-images" },
    *   runDataStore: postgresStore({ urlEnv: "THUNDERJAR_DB_URL" }),
    *   runtime: {

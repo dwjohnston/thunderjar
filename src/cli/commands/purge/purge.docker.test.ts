@@ -74,7 +74,7 @@ async function project(repository: string, deleteCommand?: string[]): Promise<Pr
   const store = `{ repository: ${JSON.stringify(repository)}${deleteCommand ? `, deleteCommand: ${JSON.stringify(deleteCommand)}` : ""} }`;
   await Bun.write(
     `${copy.dir}/.thunderjar/thunderjar.config.ts`,
-    `import { declareConfig, sqliteStore } from "thunderjar";\n\nexport default declareConfig({\n  imageStore: ${store},\n  runDataStore: sqliteStore({ path: "./.thunderjar/.data/runs.sqlite" }),\n});\n`,
+    `import { declareConfig, sqliteStore } from "thunderjar";\n\nexport default declareConfig({\n  project: "fixture-0203",\n  imageStore: ${store},\n  runDataStore: sqliteStore({ path: "./.thunderjar/.data/runs.sqlite" }),\n});\n`,
   );
   const db = new Database(`${copy.dir}/.thunderjar/.data/runs.sqlite`, { strict: true });
   db.query("UPDATE container_runs_v2 SET postrun_image = $repository || ':postrun-' || permutation || '-' || iteration WHERE execution_id = $id").run({
@@ -140,7 +140,7 @@ describe.skipIf(!Bun.env.THUNDERJAR_DOCKER_TESTS)("purge image, against real Doc
     expect(await manifestStatus(`${repository}:postrun-1-1`)).toBe(404);
     expect(await manifestStatus(`${repository}:postrun-2-1`)).toBe(404);
     expect(await localTags(repository)).toEqual([]);
-    expect((await sqliteStore(`${copy.dir}/.thunderjar/.data/runs.sqlite`).containerRunsOf(TWO_HARNESSES)).map((run) => run.postrunPurge)).toEqual(
+    expect((await sqliteStore(`${copy.dir}/.thunderjar/.data/runs.sqlite`, { project: "fixture-0203" }).containerRunsOf(TWO_HARNESSES)).map((run) => run.postrunPurge)).toEqual(
       [1, 2].map(() => ({ purgedAt: expect.any(String), from: "both", reason: "test" })),
     );
   });
@@ -174,6 +174,6 @@ describe.skipIf(!Bun.env.THUNDERJAR_DOCKER_TESTS)("purge image, against real Doc
     expect(stderr).toStartWith(`Error: ${registry.host} refused to delete images (405 UNSUPPORTED`);
     expect(exitCode).toBe(1);
     expect(await manifestStatus(`${repository}:postrun-1-1`)).toBe(200);
-    expect((await sqliteStore(`${copy.dir}/.thunderjar/.data/runs.sqlite`).containerRunsOf(TWO_HARNESSES)).map((run) => run.postrunPurge)).toEqual([undefined, undefined]);
+    expect((await sqliteStore(`${copy.dir}/.thunderjar/.data/runs.sqlite`, { project: "fixture-0203" }).containerRunsOf(TWO_HARNESSES)).map((run) => run.postrunPurge)).toEqual([undefined, undefined]);
   });
 });

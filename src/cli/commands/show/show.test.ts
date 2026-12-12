@@ -39,7 +39,7 @@ function changeStore(dataDir: string, sql: string, params: Record<string, string
 
 /** Records again, changed by `change`, the container runs of permutation `permutation` of execution `id` in the store in `dataDir`. */
 async function changeRuns(dataDir: string, id: string, permutation: number, change: (run: ContainerRunRecord) => ContainerRunRecord) {
-  const store = sqliteStore(storeFileIn(dataDir));
+  const store = sqliteStore(storeFileIn(dataDir), { project: "fixture-0203" });
   for (const run of await store.containerRunsOf(id)) if (run.permutation === permutation) await store.recordContainerRun(change(run));
 }
 
@@ -372,7 +372,7 @@ ${Array.from({ length: 19 }, (_, i) => `  retrying ${i + 6}`).join("\n")}
 
   test("an execution whose postrun images were all purged says so in one line below the table, its measures still aggregated", async () => {
     const data = await copyOfStore();
-    await sqliteStore(storeFileIn(data)).markPostrunsPurged(TWO_HARNESSES, PURGE);
+    await sqliteStore(storeFileIn(data), { project: "fixture-0203" }).markPostrunsPurged(TWO_HARNESSES, PURGE);
 
     const { stdout, exitCode } = await thunderjar(scenario("0203"), ["show", TWO_HARNESSES, "--data-dir", data]);
 
@@ -386,7 +386,7 @@ Postrun images purged:
 
   test("an execution with some postrun images purged lists them, a line per purge", async () => {
     const data = await copyOfStore();
-    const store = sqliteStore(storeFileIn(data));
+    const store = sqliteStore(storeFileIn(data), { project: "fixture-0203" });
     await store.markPostrunsPurged(BASELINE, PURGE, [{ permutation: 1, iteration: 2 }, { permutation: 3, iteration: 5 }]);
     await store.markPostrunsPurged(BASELINE, { purgedAt: "2026-11-18T23:59:00.000Z", from: "daemon" }, [{ permutation: 8, iteration: 1 }]);
 
@@ -401,7 +401,7 @@ Postrun images purged:
 
   test("a container run whose postrun image was purged says when, where from and why, beside it; --json has it", async () => {
     const data = await copyOfStore();
-    await sqliteStore(storeFileIn(data)).markPostrunsPurged(BASELINE, { ...PURGE, from: "both" }, [{ permutation: 6, iteration: 3 }]);
+    await sqliteStore(storeFileIn(data), { project: "fixture-0203" }).markPostrunsPurged(BASELINE, { ...PURGE, from: "both" }, [{ permutation: 6, iteration: 3 }]);
 
     const run = await thunderjar(scenario("0203"), ["show", BASELINE, "6-3", "--data-dir", data]);
     const record = JSON.parse((await thunderjar(scenario("0203"), ["show", BASELINE, "6-3", "--data-dir", data, "--json"])).stdout);
@@ -524,8 +524,10 @@ Harness      fake-harness-beta 1.0.0
 
   test("--data-dir reads a container run outside any project", async () => {
     const store = `${scenario("0203")}/.thunderjar/.data`;
+    // Outside the repo, whose own .thunderjar/ would otherwise be found above it, and its project read.
+    await using outside = await copyScenarioProject("0101", { outsideRepo: true });
 
-    const { stdout, exitCode } = await thunderjar(TMP_DIR, ["show", BASELINE, "1-1", "--data-dir", store]);
+    const { stdout, exitCode } = await thunderjar(outside.dir, ["show", BASELINE, "1-1", "--data-dir", store]);
 
     expect(stdout).toStartWith("Container run  1-1\n");
     expect(exitCode).toBe(0);
@@ -546,7 +548,7 @@ Harness      fake-harness-beta 1.0.0
   test("a run scored under another metrics hash is outdated: left out of every metric, its costs and timings still shown; a purged one says it can't be remeasured", async () => {
     const data = await copyOfStore();
     changeStore(data, "UPDATE container_runs_v2 SET metrics_hash = 'older' WHERE execution_id = $id AND permutation = 2", { id: TIMED_OUT });
-    await sqliteStore(storeFileIn(data)).markPostrunsPurged(TIMED_OUT, PURGE, [{ permutation: 2, iteration: 1 }]);
+    await sqliteStore(storeFileIn(data), { project: "fixture-0203" }).markPostrunsPurged(TIMED_OUT, PURGE, [{ permutation: 2, iteration: 1 }]);
     changeStore(data, "UPDATE container_runs_v2 SET metrics_hash = 'older' WHERE execution_id = $id AND permutation = 1", { id: BASELINE });
 
     const { stdout, exitCode } = await thunderjar(scenario("0203"), ["show", TIMED_OUT, "--data-dir", data]);
@@ -617,7 +619,7 @@ describe("0101 empty project", () => {
 describe("an execution run with overrides", () => {
   test("says so, below its matrix", async () => {
     const data = await copyOfStore();
-    const store = sqliteStore(storeFileIn(data));
+    const store = sqliteStore(storeFileIn(data), { project: "fixture-0203" });
     const running = (await store.listExecutions()).find(({ executionId }) => executionId === RUNNING)!;
     await store.recordExecution({ ...running, overrides: { promptSet: ["glurk"], iterations: 3 } });
 

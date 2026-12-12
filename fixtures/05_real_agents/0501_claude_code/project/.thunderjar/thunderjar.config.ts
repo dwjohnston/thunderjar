@@ -1,6 +1,9 @@
 import { declareConfig, sqliteStore } from "thunderjar";
 
 export default declareConfig({
+  // The name this project's runs are recorded under. Projects that share a run data store, e.g.
+  // one Postgres database, never see each other's runs.
+  project: "fixture-0501",
   // Images stay in the local Docker daemon. To push them to a registry, name its repository,
   // e.g. { repository: "ghcr.io/your-org/thunderjar-images" }, and `docker login` to it.
   imageStore: null,

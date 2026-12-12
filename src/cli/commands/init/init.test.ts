@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { $, Glob } from "bun";
 import { copyScenarioProject, TMP_DIR, thunderjar } from "../../../testing/cli.ts";
 import { REPO_ROOT, scenario } from "../../../testing/scenario.ts";
+import { projectNameOf } from "./scaffold.ts";
 
 /** What running thunderjar in a project leaves there, ignored by its .gitignore: never part of a fixture. */
 const RUN_OUTPUT = ["logs/", ".data/", "node_modules/"];
@@ -12,6 +13,9 @@ const filesIn = (dir: string) =>
   [...new Glob("**/*").scanSync({ cwd: `${dir}/.thunderjar`, dot: true })].filter((path) => !RUN_OUTPUT.some((folder) => path.startsWith(folder))).toSorted();
 
 const read = (dir: string, path: string) => Bun.file(`${dir}/.thunderjar/${path}`).text();
+
+/** `text` with its config's project, if it names one, as `<project>`: a scenario names its own. */
+const anyProject = (text: string) => text.replace(/^  project: ".*",$/m, '  project: "<project>",');
 
 const P = "parameters";
 
@@ -70,6 +74,9 @@ describe("0101 empty project", () => {
     expect(await read(copy.dir, "thunderjar.config.ts")).toBe(`import { declareConfig, sqliteStore } from "thunderjar";
 
 export default declareConfig({
+  // The name this project's runs are recorded under. Projects that share a run data store, e.g.
+  // one Postgres database, never see each other's runs.
+  project: "${projectNameOf(copy.dir.split("/").at(-1)!)}",
   // Images stay in the local Docker daemon. To push them to a registry, name its repository,
   // e.g. { repository: "ghcr.io/your-org/thunderjar-images" }, and \`docker login\` to it.
   imageStore: null,
@@ -290,7 +297,7 @@ describe("0201 minimal existing setup", () => {
 
     expect(existing).toEqual([...scaffolded, `${ALPHA}index.ts`, ...CUSTOM, `${P}/tasks/is-prime/measurements/skillsInvoked.ts`, "test-cases/example.ts", GENERATED].toSorted());
     for (const path of scaffolded) {
-      expect(await read(scenario("0201"), path), path).toBe(await read(copy.dir, path));
+      expect(anyProject(await read(scenario("0201"), path)), path).toBe(anyProject(await read(copy.dir, path)));
     }
   });
 });
@@ -301,7 +308,7 @@ describe("0501 Claude Code", () => {
     await init(copy.dir);
 
     for (const path of filesIn(copy.dir)) {
-      expect(await read(scenario("0501"), path), path).toBe(await read(copy.dir, path));
+      expect(anyProject(await read(scenario("0501"), path)), path).toBe(anyProject(await read(copy.dir, path)));
     }
   });
 });

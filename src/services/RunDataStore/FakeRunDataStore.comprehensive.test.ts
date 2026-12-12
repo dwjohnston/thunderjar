@@ -25,7 +25,7 @@ const stores: [string, () => RunDataStore][] = [
     () => {
       const dir = `${TMP_DIR}/data-${crypto.randomUUID()}`;
       dirs.push(dir);
-      return sqliteStore(storeFileIn(dir));
+      return sqliteStore(storeFileIn(dir), { project: "shop" });
     },
   ],
 ];

@@ -23,15 +23,32 @@ export function resolvePath(cwd: string, path: string): string {
 /** An open run data store, and where it is: an absolute file path, or a description of a database. */
 export type OpenStore = { store: RunDataStore; where: string };
 
-/** A SQLite store at `path` that says, in one line, when it deletes an old store's file. */
-const sqliteAt = (path: string) =>
-  sqliteStore(path, { onDeleted: (deleted) => print(`Deleted the run data store at ${deleted}: it was written by an older thunderjar, in a format this one doesn't read.`) });
+/** A SQLite store at `path`, of `project`'s runs, that says, in one line, when it deletes an old store's file. */
+const sqliteAt = (path: string, project: string | undefined) =>
+  sqliteStore(path, {
+    project,
+    onDeleted: (deleted) => print(`Deleted the run data store at ${deleted}: it was written by an older thunderjar, in a format this one doesn't read.`),
+  });
+
+/** The project of the `.thunderjar/` folder in `cwd` or above it, or undefined if there's none. */
+async function projectAbove(cwd: string): Promise<string | undefined> {
+  let root: string;
+  try {
+    root = await findThunderjarRoot(cwd);
+  } catch (error) {
+    if (error instanceof ConfigError) return undefined;
+    throw error;
+  }
+  return (await loadProjectConfig(root)).project;
+}
 
 /**
- * The run data store: the SQLite file `runs.sqlite` in `dataDir`, resolved against `cwd`, or else
- * the config's `runDataStore`: a SQLite path resolved against the project folder holding `root`,
- * the `.thunderjar/` folder, or a Postgres database whose URL is in the variable it names. `root`
- * is found from `cwd` if not given, and only if it's needed. Throws a ConfigError if that variable is unset.
+ * The run data store, of the config's `project`'s runs: the SQLite file `runs.sqlite` in `dataDir`,
+ * resolved against `cwd`, or else the config's `runDataStore`: a SQLite path resolved against the
+ * project folder holding `root`, the `.thunderjar/` folder, or a Postgres database whose URL is in
+ * the variable it names. `root` is found from `cwd` if not given. With `dataDir` and no
+ * `.thunderjar/` folder, the store reads every project's runs, and can't write. Throws a
+ * ConfigError if that variable is unset.
  */
 export async function openStore(
   cwd: string,
@@ -41,10 +58,11 @@ export async function openStore(
 ): Promise<OpenStore> {
   if (dataDir !== undefined) {
     const where = storeFileIn(resolvePath(cwd, dataDir));
-    return { store: sqliteAt(where), where };
+    const project = root === undefined ? await projectAbove(cwd) : (await loadProjectConfig(root)).project;
+    return { store: sqliteAt(where, project), where };
   }
   const thunderjarRoot = root ?? (await findThunderjarRoot(cwd));
-  const { runDataStore } = await loadProjectConfig(thunderjarRoot);
+  const { project, runDataStore } = await loadProjectConfig(thunderjarRoot);
   if (runDataStore.kind === "postgres") {
     const url = env[runDataStore.urlEnv];
     if (!url) {
@@ -53,10 +71,10 @@ export async function openStore(
       );
     }
     const where = `Postgres at $${runDataStore.urlEnv}`;
-    return { store: postgresStore(url, where, { schema: runDataStore.schema, adminUrlEnv: runDataStore.adminUrlEnv }), where };
+    return { store: postgresStore(url, where, { project, schema: runDataStore.schema, adminUrlEnv: runDataStore.adminUrlEnv }), where };
   }
   const where = resolvePath(resolvePath(thunderjarRoot, ".."), runDataStore.path);
-  return { store: sqliteAt(where), where };
+  return { store: sqliteAt(where, project), where };
 }
 
 /** `path`, an absolute path, relative to `cwd` if it's inside it. */
