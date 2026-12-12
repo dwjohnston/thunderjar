@@ -33,7 +33,6 @@ function useLoaded<T>(load: (source: ViewDataSource) => Promise<T>, key: string)
       current = false;
     };
     // `load` is a fresh closure each render; `key` says when what it loads has changed.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source, key]);
   return loaded;
 }
