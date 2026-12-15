@@ -157,6 +157,8 @@ export async function resolveTestCase(testCaseName: string, given: Given, deps: 
     concurrency: given.concurrency ?? deps.settings.concurrency ?? runtime?.concurrency ?? 1,
     imageStore: project.imageStore,
     build: project.build,
+    ...(project.scheduler !== null && { scheduler: project.scheduler }),
+    schedulerSleepMs: project.defaultSchedulerSleepMs,
     hooks: {
       ...(runtime?.beforeExecution !== undefined && { beforeExecution: runtime.beforeExecution }),
       ...(runtime?.afterExecution !== undefined && { afterExecution: runtime.afterExecution }),

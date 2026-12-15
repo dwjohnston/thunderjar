@@ -29,7 +29,8 @@ export async function runTestCase(config: TestCaseConfig, deps: Dependencies, mo
   if (mode === "dry-run") return; // the displayer shows it
   await runHook("beforeExecution", manifest, config);
   try {
-    await ensureImages(manifest, config, deps);
+    // The config's scheduler builds the images itself, as it runs.
+    if (mode === "build-only" || config.scheduler === undefined) await ensureImages(manifest, config, deps);
     if (mode === "build-only") return;
     return await runManifest(manifest, config, deps);
   } finally {

@@ -10,6 +10,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
+import { pipelinedScheduler } from "../../api/scheduler.ts";
 import { config, fakes } from "../testing/fixtures.ts";
 import { runTestCase } from "./runTestCase.ts";
 
@@ -55,6 +56,46 @@ describe(runTestCase, () => {
     await deps.clock.advance(0);
 
     expect(await deps.runStore.listExecutions()).toEqual([]);
+  });
+
+  describe("with the config's scheduler", () => {
+    const scheduler = pipelinedScheduler({ concurrency: 2, cacheWarmupMs: 0 });
+
+    test("builds and runs as the scheduler says, and records the execution complete", async () => {
+      const deps = fakes();
+      deps.random.setUlids("01exec");
+
+      const records = await runTestCase(config({ permutationCount: 2, scheduler }), deps);
+
+      expect(records?.map(({ runId, outcome }) => `${runId} ${outcome}`)).toEqual(["01exec-oooooooo-i1 completed", "01exec-xxxxxxxx-i1 completed"]);
+      expect(deps.state.get().run.images).toEqual({ "thunderjar-prerun:i1000000": "ready", "thunderjar-prerun:i2000000": "ready" });
+      expect(await deps.runStore.listExecutions()).toMatchObject([{ status: "complete" }]);
+    });
+
+    test("an image that can't be built abandons only its own container runs, the rest run, and its error is thrown", async () => {
+      const deps = fakes();
+      deps.random.setUlids("01exec");
+      deps.runtimeDocker.failNext("build", new Error("no such base image"));
+
+      const failed = runTestCase(config({ permutationCount: 2, scheduler }), deps).catch((error: unknown) => error);
+      await deps.clock.advance(0);
+
+      expect(((await failed) as Error).message).toBe("no such base image");
+      expect(Object.fromEntries(Object.entries(deps.state.get().run.runs).map(([runId, { status }]) => [runId, status]))).toEqual({
+        "01exec-oooooooo-i1": "abandoned",
+        "01exec-xxxxxxxx-i1": "committed",
+      });
+      expect(await deps.runStore.listExecutions()).toMatchObject([{ status: "failed" }]);
+    });
+
+    test("build-only still builds every image, and runs nothing", async () => {
+      const deps = fakes();
+
+      expect(await runTestCase(config({ permutationCount: 2, scheduler }), deps, "build-only")).toBeUndefined();
+
+      expect(deps.state.get().run.images).toEqual({ "thunderjar-prerun:i1000000": "ready", "thunderjar-prerun:i2000000": "ready" });
+      expect(deps.runtimeDocker.calls.some((call) => call.startsWith("run "))).toBe(false);
+    });
   });
 
   test("traces each container run under its own span, and each image under its own, beneath the root span", async () => {

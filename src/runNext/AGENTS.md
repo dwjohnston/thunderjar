@@ -41,7 +41,9 @@ Never build a service here or in the command: add it to `Services` and build it 
 - `runManifest/`
   - Level 3. Records the execution, schedules the runs, drains the uploads.
 - `scheduler/`
-  - One worker per concurrency slot, prompt-cache warm-up, upload backpressure.
+  - The built-in scheduler: one worker per concurrency slot, prompt-cache warm-up, upload backpressure. Used when the config gives no `scheduler`.
+- `scheduleLoop/`
+  - Runs the config's `scheduler` (src/api/scheduler.ts): calls its `schedule(state, actions)`, carries out the actions, and builds images as it's asked, so `runTestCase` skips `ensureImages`.
 - `runPermutation/`
   - One run: agent, commit, record, then upload and measure. Never throws.
 - `uploadQueue/`

@@ -19,6 +19,8 @@ import { moduleLogger } from "../../log/logger.ts";
 import { patchRun, updateRun } from "../../services/ApplicationState/ApplicationState.ts";
 import type { ExecutionRecord, ExecutionStatus, RunDataStore } from "../../services/RunDataStore/RunDataStore.ts";
 import { abandonRun, runPermutation } from "../runPermutation/runPermutation.ts";
+import { createImagePreparer } from "../ensureImages/ensureImages.ts";
+import { scheduleLoop } from "../scheduleLoop/scheduleLoop.ts";
 import { createScheduler } from "../scheduler/scheduler.ts";
 import type { Dependencies, Manifest, RunRecord, TestCaseConfig } from "../types.ts";
 import { createUploadQueue } from "../uploadQueue/uploadQueue.ts";
@@ -114,14 +116,37 @@ export async function runManifest(manifest: Manifest, config: TestCaseConfig, de
 
   let records: RunRecord[] = [];
   let failure: unknown;
+  let imageFailure: { error: unknown } | undefined;
   try {
     const context = { manifest, config };
-    records = await scheduler.run(
-      manifest,
-      (run) => runPermutation(run, context, runDeps, uploads),
-      (run) => abandonRun(run, context, runDeps, "beforeStart"),
-    );
+    if (config.scheduler === undefined) {
+      records = await scheduler.run(
+        manifest,
+        (run) => runPermutation(run, context, runDeps, uploads),
+        (run) => abandonRun(run, context, runDeps, "beforeStart"),
+      );
+    } else {
+      // The config's scheduler builds the images too, so a container run can start before every image is ready.
+      const images = createImagePreparer(manifest, config, deps);
+      const imageOf = new Map(manifest.permutations.map(({ number, imageHash }) => [number, imageHash]));
+      const result = await scheduleLoop(
+        config.scheduler,
+        {
+          prerunImages: images.images.map(({ imageHash, prerunImage }) => ({ id: imageHash, image: prerunImage })),
+          containerRuns: manifest.runs.map((run) => ({ run, prerunImageId: imageOf.get(run.permutation) as string })),
+          buildImage: (id) => images.ensure(id),
+          startContainerRun: (run) => runPermutation(run, context, runDeps, uploads),
+          abandonContainerRun: (run) => abandonRun(run, context, runDeps, "beforeStart"),
+          uploadBacklog: () => uploads.backlog(),
+        },
+        { clock, stop: forceQuit, defaultSleepMs: config.schedulerSleepMs },
+      );
+      records = result.records;
+      imageFailure = result.imageFailures[0];
+    }
     await uploads.drain(); // resolves early on Ctrl+C
+    // Thrown once the container runs that could run have, and their images have uploaded.
+    if (imageFailure !== undefined) throw imageFailure.error;
   } catch (error) {
     failure = error;
     throw error;

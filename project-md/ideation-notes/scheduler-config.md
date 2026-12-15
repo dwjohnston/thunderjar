@@ -88,11 +88,20 @@ export default declareConfig({
 - `actions.addFlyMachine()` exists because `extraActions` declares it, and takes the same arguments as the function given.
 - `thunderjar/scheduler` exports ready-made readers such as `hostResources`, so most users don't write their own.
 
-## Still to decide
+## How it was built
 
-- The built-in state's exact shape and statuses.
-- How an extra action shows in progress in the state, so `addFlyMachine` isn't asked for twice while one is being created.
-- Whether an extra state value may be read on demand as well as on a timer.
-- Whether a change, e.g. a container run finishing, wakes `schedule` before its sleep is up.
-- What happens if `schedule` returns more than one `sleep`: the shortest wins?
-- What Thunderjar does by default after a container finishes: collect, measure, record, upload.
+The code is in `src/api/scheduler.ts` (the API and `pipelinedScheduler`) and `src/runNext/scheduleLoop/` (the loop). Without a `scheduler`, `run` works as before.
+
+Decisions taken where this note left them open:
+
+- **Waking early:** a change ends a sleep early: an image ready or failed, a container run or extra action finished, or an extra state value read.
+- **Several sleeps:** the shortest wins.
+- **Extra actions in progress:** Thunderjar tracks them, in `state.extraActionsInProgress`.
+- **After a container finishes:** `startContainerRun` runs it to the end: collect, measure, record, upload.
+- **Built-in state:** `now`, `prerunImages`, `containerRuns`, `uploadBacklog` and `extraActionsInProgress`.
+- **Ignored actions:** a build of an image that isn't `not-built`, or a start of a container run that isn't `not-run` or whose image isn't `ready`.
+- **`false`, `null` and `undefined`** in the returned array are skipped, so an action can sit behind `&&`.
+- **An image that fails:** only its own container runs are abandoned. The rest run, then its error is thrown and the execution is failed.
+- **Stalls:** if nothing is in progress and `schedule` starts nothing for 10 minutes, the rest are abandoned and the execution fails.
+
+Not built: `thunderjar/scheduler` and its `hostResources` reader. A scheduler reads the host itself for now.

@@ -8,6 +8,7 @@ import type {
   PromptSetNames,
   TaskNames,
 } from "./parameterNames.ts";
+import type { AnySchedulerDeclaration } from "./scheduler.ts";
 
 // Each declareX() marks what it returns with its own name, so the config loader can tell a wrapped
 // default export from a bare one. Symbol.for, so the mark is recognised even when the user's
@@ -1162,6 +1163,64 @@ export type ConfigDeclaration = {
    * ```
    */
   runtime?: RuntimeConfig;
+  /**
+   * @docs
+   * @name scheduler
+   * @type {SchedulerDeclaration}
+   * @default the built-in scheduler: every image first, then the runtime's concurrency of container runs at a time
+   * @description
+   * Decides what `run` does next. Thunderjar calls `schedule(state, actions)` with the execution as
+   * it is now, and carries out the actions it returns.
+   *
+   * - `state`: each image and container run with its status, plus `extraState`, values read on a timer.
+   * - `actions`: `buildImage`, `startContainerRun` and `sleep`, plus `extraActions`, functions of your own.
+   *
+   * `pipelinedScheduler` is a ready-made one that starts each container run as soon as its own image is ready.
+   *
+   * ```ts
+   * export default declareConfig({
+   *   project: "widgets",
+   *   imageStore: null,
+   *   runDataStore: sqliteStore({ path: "./run-data.sqlite" }),
+   *   scheduler: declareScheduler({
+   *     extraState: {
+   *       // Read every 5 s, and added to `state`.
+   *       freeMemoryBytes: { every: 5_000, read: readFreeMemory },
+   *     },
+   *     extraActions: {
+   *       // Added to `actions`.
+   *       notify: async (message: string) => postToSlack(message),
+   *     },
+   *     schedule: (state, actions) => [
+   *       ...state.prerunImages.filter((image) => image.status === "not-built").map(actions.buildImage),
+   *       state.freeMemoryBytes < 4e9 && actions.notify("Memory is low"),
+   *       actions.sleep(5_000),
+   *     ],
+   *   }),
+   * });
+   * ```
+   */
+  scheduler?: AnySchedulerDeclaration;
+  /**
+   * @docs
+   * @name defaultSchedulerSleepMs
+   * @type {number}
+   * @default 1000
+   * @description
+   * How long Thunderjar waits between calls to the `scheduler`'s `schedule` when it returns no
+   * `sleep`. A change, e.g. a container run finishing, calls it again sooner.
+   *
+   * ```ts
+   * export default declareConfig({
+   *   project: "widgets",
+   *   imageStore: null,
+   *   runDataStore: sqliteStore({ path: "./run-data.sqlite" }),
+   *   scheduler: declareScheduler(pipelinedScheduler({ concurrency: 4 })),
+   *   defaultSchedulerSleepMs: 2_000,
+   * });
+   * ```
+   */
+  defaultSchedulerSleepMs?: number;
 };
 
 export function declareConfig(config: ConfigDeclaration): ConfigDeclaration {
