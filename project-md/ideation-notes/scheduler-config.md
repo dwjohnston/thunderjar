@@ -12,47 +12,89 @@ Humans: add your notes here
 
 # Scheduler config: example
 
-A sketch of what a user writes to schedule an execution themselves. The scheduler's logic is left blank: this only shows where it goes and what it gets.
+A sketch of what a user writes to schedule an execution themselves.
 
 ## The idea
 
-Thunderjar calls the scheduler with the current state of the execution and some helpers, and the scheduler returns what it wants done next.
+Thunderjar calls `schedule(state, actions)` with the execution as it is now. The function returns what it wants to happen next.
 
 ```mermaid
 flowchart LR
-  S[State as it is now] --> F["scheduler(state, helpers)"]
+  S[State] --> F["schedule(state, actions)"]
   F --> A[Actions]
   A --> T[Thunderjar carries them out]
   T --> S
 ```
 
-- The state says what is built, running, measured and so on.
-- Helpers either read something, e.g. the host's free memory, or describe an action, e.g. building an image. Thunderjar carries the actions out.
-- Thunderjar calls the scheduler again each time something changes, and on a timer.
+Both arguments have two parts:
+
+| | Built in | Added by the user |
+|---|---|---|
+| **State** | Thunderjar's own: images, container runs and their statuses | `extraState`: values read on a timer, e.g. the host's free memory |
+| **Actions** | Thunderjar's own: build an image, start a container run | `extraActions`: anything else, e.g. scale up a Fly machine |
+
+- Thunderjar calls `schedule` each time something changes, including when an extra state value is read again.
+- `schedule` is synchronous. Anything slow to read belongs in `extraState`, which Thunderjar reads on its own timer.
+- An action returned by `schedule` is a description. Thunderjar carries it out and shows it in progress in the state, so the next call doesn't ask for it again.
 
 ## Example configuration
 
 ```ts
 // .thunderjar/thunderjar.config.ts
 import { declareConfig, declareScheduler } from "thunderjar";
+import { hostResources } from "thunderjar/scheduler";
+
+const GB = 1024 ** 3;
 
 export default declareConfig({
-  scheduler: declareScheduler(
-    async (state, helpers) => {
-      // Look at `state`, read what you need through `helpers`,
-      // and return the actions you want to happen next.
-      return [];
+  scheduler: declareScheduler({
+    // Read on a timer, then added to `state`.
+    extraState: {
+      freeMemoryBytes: { every: 5_000, read: async () => (await hostResources()).memoryFreeBytes },
+      flyMachines: { every: 30_000, read: async () => (await fetchFlyMachines()).length },
     },
-    {
-      // Optional: replace any read helper with your own function, or a fixed value.
-      helpers: {},
+
+    // Added to `actions`. Thunderjar runs them when `schedule` returns them.
+    extraActions: {
+      addFlyMachine: async () => {
+        await createFlyMachine();
+      },
     },
-  ),
+
+    schedule(state, actions) {
+      const todo = [];
+
+      // Built-in state, built-in action: build two images at a time.
+      const building = state.prerunImages.filter((image) => image.status === "building");
+      const unbuilt = state.prerunImages.filter((image) => image.status === "not-built");
+      todo.push(...unbuilt.slice(0, 2 - building.length).map(actions.buildImage));
+
+      // Extra state decides a built-in action: start one container run while 4 GB is free.
+      const ready = new Set(state.prerunImages.filter((image) => image.status === "ready").map((image) => image.id));
+      const next = state.containerRuns.find((run) => run.status === "not-run" && ready.has(run.prerunImageId));
+      if (next && state.freeMemoryBytes > 4 * GB) todo.push(actions.startContainerRun(next));
+
+      // Extra state decides an extra action: add a machine when memory is short and runs are waiting.
+      const waiting = state.containerRuns.filter((run) => run.status === "not-run").length;
+      if (waiting > 10 && state.freeMemoryBytes < 4 * GB && state.flyMachines < 3) todo.push(actions.addFlyMachine());
+
+      return todo;
+    },
+  }),
 });
 ```
 
+`fetchFlyMachines` and `createFlyMachine` stand for the user's own code.
+
+## What the types give you
+
+- `state.freeMemoryBytes` is a `number` and `state.flyMachines` a `number`, inferred from each `read`.
+- `actions.addFlyMachine()` exists because `extraActions` declares it, and takes the same arguments as the function given.
+- `thunderjar/scheduler` exports ready-made readers such as `hostResources`, so most users don't write their own.
+
 ## Still to decide
 
-- The state's exact shape and statuses.
-- Which helpers exist, and which of them can be replaced.
+- The built-in state's exact shape and statuses.
+- How an extra action shows in progress in the state, so `addFlyMachine` isn't asked for twice while one is being created.
+- Whether an extra state value may be read on demand as well as on a timer.
 - What Thunderjar does by default after a container finishes: collect, measure, record, upload.
