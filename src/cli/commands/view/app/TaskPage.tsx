@@ -71,7 +71,6 @@ export function TaskPage({ task, query }: { task: string; query: string }) {
         <a href="#/tasks">← Tasks</a>
       </p>
       <h1>{task}</h1>
-      <p className="muted">Every container run of this task, whichever execution it came from, grouped by its parameters.</p>
       <Pending loaded={loaded}>
         {(data) => <Groupings data={data} query={query} onMerges={(hash) => history.replaceState(null, "", hash)} />}
       </Pending>
