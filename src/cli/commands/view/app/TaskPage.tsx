@@ -280,28 +280,33 @@ function RunRows({ grouping, times, metrics, span, onDetail }: { grouping: Group
   return (
     <>
       {runs.map((run, i) => (
-        <tr key={run.containerRunId} className={`run-row${i === runs.length - 1 ? " last" : ""}`}>
-          <td colSpan={span}>
-            <span className="run-head">
-              <button type="button" className="small-button" aria-label={`Details of container run ${run.name}`} onClick={() => onDetail(run)}>
-                Details
-              </button>
-              <time className="run-time" dateTime={run.ranAt}>
-                {ranAtLabel(run.ranAt)}
-              </time>
-              <code className="run-id" title={run.containerRunId}>
-                {runName(run)}
-              </code>
-            </span>
-            {mixed.map((axis) => {
-              const v = variantOf(run, axis);
-              return (
-                <span key={axis} className="raw-hash" style={axisStyle(axis)} title={`${AXIS_LABELS[axis]}: ${v.name} @ ${v.hash}`}>
-                  {AXIS_LABELS[axis]} <code>{abbreviateHash(v.hash)}</code>
-                </span>
-              );
-            })}
-          </td>
+        <Fragment key={run.containerRunId}>
+          {/* Its own row, across every column, so its full ID doesn't widen the caret column. */}
+          <tr className="run-row run-head-row">
+            <td colSpan={span + 1 + times.length + metrics.length}>
+              <span className="run-head">
+                <button type="button" className="small-button" aria-label={`Details of container run ${run.name}`} onClick={() => onDetail(run)}>
+                  Details
+                </button>
+                <time className="run-time" dateTime={run.ranAt}>
+                  {ranAtLabel(run.ranAt)}
+                </time>
+                <code className="run-id" title={run.containerRunId}>
+                  {runName(run)}
+                </code>
+              </span>
+              {mixed.map((axis) => {
+                const v = variantOf(run, axis);
+                return (
+                  <span key={axis} className="raw-hash" style={axisStyle(axis)} title={`${AXIS_LABELS[axis]}: ${v.name} @ ${v.hash}`}>
+                    {AXIS_LABELS[axis]} <code>{abbreviateHash(v.hash)}</code>
+                  </span>
+                );
+              })}
+            </td>
+          </tr>
+          <tr className={`run-row${i === runs.length - 1 ? " last" : ""}`}>
+            <td colSpan={span} />
           <td className="num">
             <span className={run.clean ? "status-complete" : "status-failed"}>{run.end}</span>
           </td>
@@ -318,7 +323,8 @@ function RunRows({ grouping, times, metrics, span, onDetail }: { grouping: Group
               </td>
             );
           })}
-        </tr>
+          </tr>
+        </Fragment>
       ))}
     </>
   );

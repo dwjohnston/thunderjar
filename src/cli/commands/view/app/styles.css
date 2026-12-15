@@ -395,6 +395,11 @@ tr.run-row td {
 tr.run-row td:first-child {
   box-shadow: inset 3px 0 0 var(--faint);
 }
+/* A run's head row sits flush on the row of its values beneath. */
+tr.run-head-row td {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
 tr.run-row.last td {
   border-bottom: 2px solid var(--faint);
 }
