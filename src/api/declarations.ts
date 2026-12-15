@@ -1167,7 +1167,7 @@ export type ConfigDeclaration = {
    * @docs
    * @name scheduler
    * @type {SchedulerDeclaration}
-   * @default the built-in scheduler: every image first, then the runtime's concurrency of container runs at a time
+   * @default pipelinedScheduler, with the runtime's concurrency: each container run starts once its own image is ready
    * @description
    * Decides what `run` does next. Thunderjar calls `schedule(state, actions)` with the execution as
    * it is now, and carries out the actions it returns.

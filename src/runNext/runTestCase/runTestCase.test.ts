@@ -48,14 +48,15 @@ describe(runTestCase, () => {
     expect(await deps.runStore.listExecutions()).toMatchObject([{ status: "complete" }]);
   });
 
-  test("an image that can't be built is thrown, and nothing is run or recorded", async () => {
+  test("an image that can't be built is thrown, nothing is run, and the execution is recorded failed", async () => {
     const deps = fakes();
     deps.runtimeDocker.failNext("build", new Error("no such base image"));
 
     expect(runTestCase(config(), deps)).rejects.toThrow("no such base image");
     await deps.clock.advance(0);
 
-    expect(await deps.runStore.listExecutions()).toEqual([]);
+    expect(deps.runtimeDocker.calls.filter((call) => call.startsWith("run "))).toEqual([]);
+    expect(await deps.runStore.listExecutions()).toMatchObject([{ status: "failed" }]);
   });
 
   describe("with the config's scheduler", () => {

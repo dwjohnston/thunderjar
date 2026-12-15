@@ -65,15 +65,15 @@ describe(runTestCase, () => {
         expect(deps.runtimeDocker.calls).toMatchInlineSnapshot(`
       [
         "imagesIn thunderjar-prerun",
-        "build thunderjar-prerun:i1000000",
-        "build thunderjar-prerun:i2000000",
         "diskUsage",
+        "build thunderjar-prerun:i1000000",
         "run thunderjar-prerun:i1000000 thunderjar-run-01exec-1-1",
         "readFile thunderjar-run-01exec-1-1 /thunderjar/run.json",
         "readFile thunderjar-run-01exec-1-1 /thunderjar/result.json",
         "readFile thunderjar-run-01exec-1-1 /thunderjar/stderr.log",
         "commit thunderjar-run-01exec-1-1 thunderjar-postrun:01exec-1-1",
         "removeContainer thunderjar-run-01exec-1-1",
+        "build thunderjar-prerun:i2000000",
         "run thunderjar-prerun:i2000000 thunderjar-run-01exec-2-1",
         "readFile thunderjar-run-01exec-2-1 /thunderjar/run.json",
         "readFile thunderjar-run-01exec-2-1 /thunderjar/result.json",

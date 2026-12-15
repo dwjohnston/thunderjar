@@ -12,8 +12,8 @@ flowchart TD
   cmd -->|"on action"| deps["dependencies(services): renames, picks: no new services"]
   deps -->|"Dependencies"| L1["runCommand(name, options, deps)"]
   L1 -->|"resolveTestCase, preflight"| L2["runTestCase(config, deps, mode)"]
-  L2 -->|"plan, ensureImages"| L3["runManifest(manifest, config, deps)"]
-  L3 -->|"scheduler"| run["runPermutation(run, context, deps, uploads)"]
+  L2 -->|"plan (ensureImages only for --build-only)"| L3["runManifest(manifest, config, deps)"]
+  L3 -->|"scheduleLoop: builds images, starts runs"| run["runPermutation(run, context, deps, uploads)"]
 ```
 
 `dependencies()` only maps one shape onto the other:
@@ -40,10 +40,8 @@ Never build a service here or in the command: add it to `Services` and build it 
   - Pulls or builds each pre-run image the runtime lacks.
 - `runManifest/`
   - Level 3. Records the execution, schedules the runs, drains the uploads.
-- `scheduler/`
-  - The built-in scheduler: one worker per concurrency slot, prompt-cache warm-up, upload backpressure. Used when the config gives no `scheduler`.
 - `scheduleLoop/`
-  - Runs the config's `scheduler` (src/api/scheduler.ts): calls its `schedule(state, actions)`, carries out the actions, and builds images as it's asked, so `runTestCase` skips `ensureImages`.
+  - Runs the scheduler: the config's `scheduler`, or else `pipelinedScheduler` (src/api/scheduler.ts) with the run's concurrency, cache warm-up and upload backlog cap. Calls its `schedule(state, actions)`, carries out the actions, and builds images as it's asked, so a container run starts once its own image is ready.
 - `runPermutation/`
   - One run: agent, commit, record, then upload and measure. Never throws.
 - `uploadQueue/`

@@ -11,7 +11,7 @@
 
 // Level 2: plan the execution, then build its images, then run it, stopping early for the mode.
 import { addNote, updateRun } from "../../services/ApplicationState/ApplicationState.ts";
-import { ensureImages } from "../ensureImages/ensureImages.ts";
+import { createImagePreparer, ensureImages } from "../ensureImages/ensureImages.ts";
 import { runHook } from "../hooks/hooks.ts";
 import { plan } from "../plan/plan.ts";
 import { runManifest } from "../runManifest/runManifest.ts";
@@ -29,10 +29,15 @@ export async function runTestCase(config: TestCaseConfig, deps: Dependencies, mo
   if (mode === "dry-run") return; // the displayer shows it
   await runHook("beforeExecution", manifest, config);
   try {
-    // The config's scheduler builds the images itself, as it runs.
-    if (mode === "build-only" || config.scheduler === undefined) await ensureImages(manifest, config, deps);
-    if (mode === "build-only") return;
-    return await runManifest(manifest, config, deps);
+    if (mode === "build-only") {
+      await ensureImages(manifest, config, deps);
+      return;
+    }
+    // The scheduler builds the images as it runs, so a container run starts once its own image is ready.
+    // Which the runtime has is found first, so a runtime that can't be reached stops it before anything is recorded.
+    const images = createImagePreparer(manifest, config, deps);
+    await images.inspect();
+    return await runManifest(manifest, config, deps, images);
   } finally {
     await runHook("afterExecution", manifest, config).catch((error: unknown) => {
       const why = `The runtime's afterExecution failed: ${error instanceof Error ? error.message : String(error)}`;
