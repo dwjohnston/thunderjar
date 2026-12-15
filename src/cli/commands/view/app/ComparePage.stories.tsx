@@ -58,6 +58,7 @@ export const TimeAndCostOpen: StoryObj = {
   },
 };
 
+/** The table view: Table is filled in the Dots and Table switch. */
 export const AsATable: StoryObj = { render: () => page(withGaps, () => true, { view: "table" }) };
 
 export const OneGrouping: StoryObj = { render: () => page(complete, (g) => g.runs.length > 5 && g.variants.promptSet[0]!.name === "none" && g.variants.codeState[0]!.name === "before-is-prime" && g.variants.harnessModel[0]!.modelId === "claude-opus") };

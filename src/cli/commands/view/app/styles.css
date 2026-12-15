@@ -268,7 +268,8 @@ tr.outdated td.measure {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-main button:not(.link):not(.icon-button):not(.expand):not(.pill-button) {
+/* :where keeps this at the weight of `main button`, so a button's own class or state overrides it. */
+main button:where(:not(.link, .icon-button, .expand, .pill-button)) {
   font: inherit;
   font-size: 13px;
   color: var(--fg);
@@ -825,9 +826,25 @@ table.parameters tr.off td:not(:first-child) {
   font-size: 12px;
   color: var(--muted);
 }
+/* A segmented control: one choice of several, the chosen one filled. */
 .toggle {
   display: inline-flex;
-  gap: 4px;
+}
+main .toggle button {
+  border-radius: 0;
+}
+main .toggle button + button {
+  margin-left: -1px;
+}
+main .toggle button:first-child {
+  border-radius: 8px 0 0 8px;
+}
+main .toggle button:last-child {
+  border-radius: 0 8px 8px 0;
+}
+main .toggle button[aria-pressed="true"] {
+  position: relative;
+  font-weight: 600;
 }
 .measurement-row {
   display: grid;
