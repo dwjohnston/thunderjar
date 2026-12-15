@@ -13,7 +13,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { DataSourceContext } from "./dataSource.ts";
 import { mergesAsItems, taskHash, variantsOf } from "./groupings.ts";
 import { sampleTaskRuns, sampleTaskSource } from "./sampleTaskRuns.ts";
-import { RunDetail, TaskPage, VariantsPopover } from "./TaskPage.tsx";
+import { FilterPopover, RunDetail, TaskPage, VariantsPopover } from "./TaskPage.tsx";
 
 /** Polls until `find` returns an element: the page loads its runs from the data source first. */
 async function waitFor<T>(find: () => T | null): Promise<T> {
@@ -61,6 +61,25 @@ export const SomeGroupingsTicked: StoryObj = {
     const box = await waitFor(() => canvasElement.querySelector<HTMLInputElement>('input[aria-label="Tick grouping"]'));
     box.click();
   },
+};
+
+/** One prompt set left out by the filter in the URL: its groupings and their runs are gone. */
+export const Filtered: StoryObj = {
+  render: () => page(taskHash(data.task, [], undefined, [{ axis: "promptSet", items: variantsOf(data.runs, "promptSet").filter((v) => v.name === "agents-md") }]).split("?")[1]!),
+};
+
+/** The filter popover of the prompt set, one value unticked. */
+export const FilterPopoverOpen: StoryObj = {
+  render: () => (
+    <FilterPopover
+      axis="promptSet"
+      runs={data.runs}
+      hidden={[variantsOf(data.runs, "promptSet")[0]!.key]}
+      style={{ position: "static" }}
+      onChange={() => {}}
+      onClose={() => {}}
+    />
+  ),
 };
 
 export const WithHashesTreatedAsTheSame: StoryObj = { render: () => page(agentsMdMerged) };

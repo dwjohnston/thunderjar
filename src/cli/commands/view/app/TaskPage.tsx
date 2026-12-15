@@ -31,6 +31,12 @@ import {
   showValue,
   splitAxes,
   taskHash,
+  filterRuns,
+  filtersFromItems,
+  mergesAfterFilter,
+  parseTaskFilters,
+  setFilter,
+  type Filter,
   axisSortKey,
   compareSortValues,
   parseTaskSort,
@@ -39,7 +45,7 @@ import {
   variantsOf,
 } from "./groupings.ts";
 import { Pending, useLoaded } from "./loaded.tsx";
-import { AXIS_LABELS, AxisLabel, axisStyle, betterArrow, DotStrip, inDisplayOrder, metricLabel, Pill, rangeOf, TIME_AND_COST, useDismiss } from "./taskParts.tsx";
+import { AXIS_LABELS, AxisLabel, axisStyle, betterArrow, CogIcon, FunnelIcon, SortIcon, DotStrip, inDisplayOrder, metricLabel, Pill, rangeOf, TIME_AND_COST, useDismiss } from "./taskParts.tsx";
 import type { TaskMetric, TaskRun, TaskRuns } from "./taskRuns.ts";
 
 /** A run's short name: the end of its execution's ID, and its place in it. */
@@ -70,8 +76,8 @@ export function TaskPage({ task, query }: { task: string; query: string }) {
         {(data) => <Groupings data={data} query={query} onMerges={(hash) => history.replaceState(null, "", hash)} />}
       </Pending>
       <p className="muted small page-note">
-        A grouping is every container run whose five parameters are the same, after any treated as the same. Click a parameter&apos;s column header, or its pill in
-        &ldquo;Same in every grouping&rdquo;, to treat some of its variants as the same. In a time or cost column, each dot is one container run and the dark tick is the
+        A grouping is every container run whose five parameters are the same, after any treated as the same. A parameter&apos;s cog pools some of its values, treating them as the
+        same; its funnel leaves values out; its arrows sort. In a time or cost column, each dot is one container run and the dark tick is the
         median. A measurement&apos;s value leaves out the runs that don&apos;t have it.
       </p>
     </>
@@ -87,16 +93,38 @@ export function Groupings({ data, query = "", onMerges }: { data: TaskRuns; quer
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [columns, setColumns] = useState<ReadonlySet<string>>(() => new Set(defaultColumns(metrics)));
   const [sort, setSort] = useState<Sort>(() => parseTaskSort(query));
-  const [popover, setPopover] = useState<{ axis: Axis; top: number; left: number } | undefined>();
+  const [filters, setFiltersState] = useState<Filter[]>(() => filtersFromItems(runs, parseTaskFilters(query)));
+  const [popover, setPopover] = useState<{ kind: "pool" | "filter"; axis: Axis; top: number; left: number } | undefined>();
   const [detail, setDetail] = useState<TaskRun | undefined>();
 
+  const link = (m: readonly Merge[], s: Sort, f: readonly Filter[]) => onMerges?.(taskHash(task, mergesAsItems(runs, m), s, mergesAsItems(runs, f)));
   const setMerges = (next: Merge[]) => {
     setMergesState(next);
     setTicked(new Set());
-    onMerges?.(taskHash(task, mergesAsItems(runs, next), sort));
+    link(next, sort, filters);
   };
-  const groupings = useMemo(() => groupingsOf(runs, merges), [runs, merges]);
+  /** Filters out `keys` of `axis`, unsetting its pools if any of them is pooled. */
+  const setFilters = (axis: Axis, keys: readonly string[]) => {
+    const nextFilters = setFilter(filters, axis, keys);
+    const nextMerges = mergesAfterFilter(merges, axis, keys);
+    setFiltersState(nextFilters);
+    setMergesState(nextMerges);
+    setTicked(new Set());
+    link(nextMerges, sort, nextFilters);
+  };
+  const visible = useMemo(() => filterRuns(runs, filters), [runs, filters]);
+  const groupings = useMemo(() => groupingsOf(visible, merges), [visible, merges]);
   if (runs.length === 0) return <p className="muted">No container runs of this task recorded.</p>;
+  if (visible.length === 0) {
+    return (
+      <p className="muted">
+        The filters leave out every container run.{" "}
+        <button type="button" className="link" onClick={() => (setFiltersState([]), link(merges, sort, []))}>
+          Clear the filters
+        </button>
+      </p>
+    );
+  }
 
   const { varying, same } = splitAxes(groupings);
   const shownMetrics = metrics.filter((m) => columns.has(m.key));
@@ -108,47 +136,73 @@ export function Groupings({ data, query = "", onMerges }: { data: TaskRuns; quer
     if (!next.delete(key)) next.add(key);
     return next;
   };
-  const openPopover = (axis: Axis, anchor: HTMLElement) => {
-    if (popover?.axis === axis) return setPopover(undefined);
+  const openPopover = (axis: Axis, anchor: HTMLElement, kind: "pool" | "filter" = "pool") => {
+    if (popover?.axis === axis && popover.kind === kind) return setPopover(undefined);
     const r = anchor.getBoundingClientRect();
-    setPopover({ axis, top: r.bottom + scrollY + 6, left: Math.max(8, Math.min(r.left + scrollX, scrollX + innerWidth - 416)) });
+    setPopover({ kind, axis, top: r.bottom + scrollY + 6, left: Math.max(8, Math.min(r.left + scrollX, scrollX + innerWidth - 416)) });
   };
   /** Sorts by `key`, or flips it if already sorted by it. A parameter starts A to Z, a number largest first. */
   const sortBy = (key: string, first: 1 | -1 = -1) => {
     const next: Sort = sort.key === key ? { key, dir: sort.dir === 1 ? -1 : 1 } : { key, dir: first };
     setSort(next);
-    onMerges?.(taskHash(task, mergesAsItems(runs, merges), next));
+    link(merges, next, filters);
   };
-  const arrow = (key: string) => <span className="muted">{sort.key === key ? (sort.dir > 0 ? " ↑" : " ↓") : ""}</span>;
-  const header = (key: string, label: React.ReactNode, className?: string) => (
-    <th className={className}>
-      <button type="button" className={`sort${sort.key === key ? " on" : ""}`} onClick={() => sortBy(key)}>
-        {label}
-        {arrow(key)}
+  /** The sort button of a column: ⇅ until it's sorted by, then which way. */
+  const sortButton = (key: string, label: string, first: 1 | -1 = -1) => {
+    const on = sort.key === key;
+    const title = on ? `Sorted by ${label}, ${sort.dir > 0 ? "ascending" : "descending"}. Click to reverse.` : `Sort by ${label}`;
+    return (
+      <button type="button" className={`icon-button${on ? " on" : ""}`} aria-label={title} title={title} onClick={() => sortBy(key, first)}>
+        <SortIcon dir={on ? sort.dir : undefined} />
       </button>
+    );
+  };
+  const header = (key: string, label: string, className?: string, title?: string) => (
+    <th className={className} title={title}>
+      <span className="column-head">
+        {label}
+        {sortButton(key, label)}
+      </span>
     </th>
   );
-  const ranges = Object.fromEntries(TIME_AND_COST.map((c) => [c.key, rangeOf(runs.flatMap((r) => c.of(r) ?? []))]));
+  const filtered = (axis: Axis) => filters.some((f) => f.axis === axis);
+  const filterButton = (axis: Axis) => (
+    <button
+      type="button"
+      className={`icon-button${filtered(axis) ? " on" : ""}`}
+      data-anchor
+      aria-label={`Filter ${AXIS_LABELS[axis]}`}
+      title={filtered(axis) ? `Filter ${AXIS_LABELS[axis]}: some values left out` : `Filter ${AXIS_LABELS[axis]}`}
+      aria-expanded={popover?.axis === axis && popover.kind === "filter"}
+      onClick={(e) => openPopover(axis, e.currentTarget, "filter")}
+    >
+      <FunnelIcon />
+    </button>
+  );
+  const ranges = Object.fromEntries(TIME_AND_COST.map((c) => [c.key, rangeOf(visible.flatMap((r) => c.of(r) ?? []))]));
 
   return (
     <>
-      <MergeChips runs={runs} merges={merges} onUndo={(i) => setMerges(merges.filter((_, j) => j !== i))} />
+      <MergeChips runs={visible} merges={merges} onUndo={(i) => setMerges(merges.filter((_, j) => j !== i))} />
       <div className="controls-row">
         {same.length ? (
           <>
             <span className="muted">Same in every grouping:</span>
             {inDisplayOrder(same).map((axis) => (
+              <span key={axis} className="same-axis">
               <button
                 type="button"
-                key={axis}
                 className="pill-button"
                 data-anchor
-                aria-expanded={popover?.axis === axis}
-                aria-label={`${AXIS_LABELS[axis]} variants`}
+                aria-expanded={popover?.axis === axis && popover.kind === "pool"}
+                aria-label={`Pool ${AXIS_LABELS[axis]}`}
+                title={`Pool ${AXIS_LABELS[axis]}`}
                 onClick={(e) => openPopover(axis, e.currentTarget)}
               >
                 <Pill axis={axis} variants={groupings[0]!.variants[axis]} />
               </button>
+              {filterButton(axis)}
+              </span>
             ))}
           </>
         ) : (
@@ -177,20 +231,27 @@ export function Groupings({ data, query = "", onMerges }: { data: TaskRuns; quer
               </th>
               {inDisplayOrder(varying).map((axis) => (
                 <th key={axis}>
-                  <span className="axis-header" style={axisStyle(axis)}>
-                    <button type="button" className={`sort${sort.key === axis ? " on" : ""}`} aria-label={`Sort by ${AXIS_LABELS[axis]}`} onClick={() => sortBy(axis, 1)}>
-                      {AXIS_LABELS[axis]}
-                      {arrow(axis)}
+                  <span className="column-head axis-header" style={axisStyle(axis)}>
+                    {AXIS_LABELS[axis]}
+                    <button
+                      type="button"
+                      className="icon-button"
+                      data-anchor
+                      aria-label={`Pool ${AXIS_LABELS[axis]}`}
+                      title={`Pool ${AXIS_LABELS[axis]}: treat some of its values as the same`}
+                      aria-expanded={popover?.axis === axis && popover.kind === "pool"}
+                      onClick={(e) => openPopover(axis, e.currentTarget)}
+                    >
+                      <CogIcon />
                     </button>
-                    <button type="button" className="sort" data-anchor aria-label={`${AXIS_LABELS[axis]} variants`} aria-expanded={popover?.axis === axis} onClick={(e) => openPopover(axis, e.currentTarget)}>
-                      <span className="muted">▾</span>
-                    </button>
+                    {filterButton(axis)}
+                    {sortButton(axis, AXIS_LABELS[axis], 1)}
                   </span>
                 </th>
               ))}
               {header("runs", "Runs", "num")}
               {shownTimes.map((c) => header(c.key, c.label, undefined))}
-              {shownMetrics.map((m) => header(m.key, `${metricLabel(m)} ${betterArrow(m)}`, "num"))}
+              {shownMetrics.map((m) => header(m.key, metricLabel(m), "num", m.better && `${m.better === "higher" ? "Higher" : "Lower"} is better`))}
             </tr>
           </thead>
           <tbody>
@@ -246,10 +307,20 @@ export function Groupings({ data, query = "", onMerges }: { data: TaskRuns; quer
           Compare {chosen.length >= 2 ? `${chosen.length} ` : ""}→
         </a>
       </div>
-      {popover && (
-        <VariantsPopover
+      {popover?.kind === "filter" && (
+        <FilterPopover
           axis={popover.axis}
           runs={runs}
+          hidden={filters.find((f) => f.axis === popover.axis)?.keys ?? []}
+          style={{ top: popover.top, left: popover.left }}
+          onChange={(keys) => setFilters(popover.axis, keys)}
+          onClose={() => setPopover(undefined)}
+        />
+      )}
+      {popover?.kind === "pool" && (
+        <VariantsPopover
+          axis={popover.axis}
+          runs={visible}
           merges={merges}
           style={{ top: popover.top, left: popover.left }}
           onMerges={setMerges}
@@ -419,6 +490,72 @@ export function ColumnsMenu({ metrics, columns, onChange }: { metrics: readonly 
           {times.length + measured.length === 0 && <p className="muted small">No match</p>}
         </div>
       )}
+    </div>
+  );
+}
+
+/** One parameter's raw values, never pooled, each with a checkbox: unticking one leaves out its container runs. */
+export function FilterPopover({
+  axis,
+  runs,
+  hidden,
+  style,
+  onChange,
+  onClose,
+}: {
+  axis: Axis;
+  runs: readonly TaskRun[];
+  hidden: readonly string[];
+  style?: React.CSSProperties;
+  onChange: (hidden: string[]) => void;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useDismiss(ref, true, onClose);
+  const variants = variantsOf(runs, axis);
+  const keys = variants.map((v) => v.key);
+  const shown = new Set(keys.filter((k) => !hidden.includes(k)));
+  const show = (next: ReadonlySet<string>) => onChange(keys.filter((k) => !next.has(k)));
+  return (
+    <div className="popover" role="dialog" aria-label={`Filter ${AXIS_LABELS[axis]}`} style={{ ...axisStyle(axis), ...style }} ref={ref}>
+      <div className="popover-head">
+        <AxisLabel axis={axis} />
+        <button type="button" className="small-button" onClick={onClose}>
+          Close
+        </button>
+      </div>
+      {[...new Set(variants.map((v) => v.name))].map((name) => (
+        <div key={name} className="variant-name">
+          <b>{name}</b>
+          {variants
+            .filter((v) => v.name === name)
+            .map((v) => (
+              <label key={v.key} className="variant">
+                <input
+                  type="checkbox"
+                  checked={shown.has(v.key)}
+                  onChange={() => {
+                    const next = new Set(shown);
+                    if (!next.delete(v.key)) next.add(v.key);
+                    show(next);
+                  }}
+                  aria-label={`${name} ${abbreviateHash(v.hash)}`}
+                />
+                <code className="hash-tag">{abbreviateHash(v.hash)}</code>
+                <span className="muted">
+                  {plural(v.runs, "run")}
+                  {v.modelId !== undefined && ` · ${v.modelId}`}
+                </span>
+              </label>
+            ))}
+        </div>
+      ))}
+      <div className="popover-foot">
+        <button type="button" className="link" onClick={() => show(toggleAll(shown, keys))}>
+          {allTicked(shown, keys) ? "Clear" : "Select all"}
+        </button>
+        <span className="muted small">{hidden.length ? `${plural(hidden.length, "value")} left out` : "All shown"}</span>
+      </div>
     </div>
   );
 }
