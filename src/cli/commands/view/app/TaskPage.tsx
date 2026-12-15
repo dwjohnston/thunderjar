@@ -89,7 +89,7 @@ export function TaskPage({ task, query }: { task: string; query: string }) {
   const loaded = useLoaded((source) => source.getTaskRuns(task), `taskRuns:${task}`);
   return (
     <>
-      <p>
+      <p className="crumb">
         <a href="#/tasks">← Tasks</a>
       </p>
       <h1>{task}</h1>
@@ -226,7 +226,7 @@ export function Groupings({ data, query = "", onMerges }: { data: TaskRuns; quer
         <span className="spacer" />
         <ColumnsMenu metrics={metrics} columns={columns} onChange={setColumns} />
       </div>
-      <div className="scroll">
+      <div className="scroll card">
         <table className="groupings">
           <thead>
             <tr>

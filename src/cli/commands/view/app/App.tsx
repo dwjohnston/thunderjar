@@ -197,7 +197,9 @@ export function Executions({ query = "" }: { query?: string }) {
             <p className="muted">No executions recorded.</p>
           ) : (
             <>
-              <ExecutionsTable executions={items} />
+              <div className="card">
+                <ExecutionsTable executions={items} />
+              </div>
               <Pager
                 page={page}
                 size={PAGE_SIZE}
@@ -478,6 +480,7 @@ export function Permutations({ summary, containerRuns }: ExecutionPage) {
           ))}
         </p>
       )}
+      <div className="card">
       <table>
         <thead>
           <tr>
@@ -516,7 +519,18 @@ export function Permutations({ summary, containerRuns }: ExecutionPage) {
           ))}
         </tbody>
       </table>
+      </div>
     </>
+  );
+}
+
+/** A figure on an execution's page, e.g. its duration, with its label above. */
+function Stat({ label, value, title }: { label: string; value: React.ReactNode; title?: string }) {
+  return (
+    <div className="stat" title={title}>
+      <span className="stat-label">{label}</span>
+      <span className="stat-value">{value}</span>
+    </div>
   );
 }
 
@@ -525,7 +539,7 @@ export function Execution({ id }: { id: string }) {
   const loaded = useLoaded((source) => source.getExecution(id, metricsHash), `${id}:${metricsHash ?? ""}`);
   return (
     <>
-      <p>
+      <p className="crumb">
         <a href="#/">← Executions</a>
       </p>
       <Pending loaded={loaded}>
@@ -535,15 +549,22 @@ export function Execution({ id }: { id: string }) {
           return (
             <>
               <h1>
-                {execution.testCase} <span className="muted">· {minute(execution.startedAt)} UTC ·</span> <Status status={execution.status} />
+                {execution.testCase} <Status status={execution.status} />
               </h1>
-              <p className="muted">
-                <code>{execution.executionId}</code> · task {execution.task} · {plural(execution.matrix.permutations, "permutation")} ×{" "}
-                {plural(execution.matrix.iterations, "iteration")}
+              <p className="page-meta">
+                <span>Started {minute(execution.startedAt)} UTC</span>
+                <span>
+                  Task <a href={`#/task/${encodeURIComponent(execution.task)}`}>{execution.task}</a>
+                </span>
+                <code>{execution.executionId}</code>
               </p>
-              <p>
-                Took {executionDuration(execution)} · <TokensTotal totals={totals} /> tokens · <CostTotal totals={totals} />
-              </p>
+              <div className="stats">
+                <Stat label="Duration" value={executionDuration(execution)} />
+                <Stat label="Matrix" value={`${execution.matrix.permutations} × ${execution.matrix.iterations}`} title={`${plural(execution.matrix.permutations, "permutation")} × ${plural(execution.matrix.iterations, "iteration")}`} />
+                <Stat label="Clean runs" value={<CleanRuns totals={totals} />} />
+                <Stat label="Tokens" value={<TokensTotal totals={totals} />} />
+                <Stat label="Cost" value={<CostTotal totals={totals} />} />
+              </div>
               {page.containerRuns.length === 0 ? (
                 <p className="muted">No container runs recorded.</p>
               ) : (
@@ -665,11 +686,12 @@ export function Tasks({ query }: { query: string }) {
           tasks.length === 0 ? (
             <p className="muted">No executions recorded.</p>
           ) : (
+            <div className="card">
             <table>
               <thead>
                 <tr>
                   <th>Task</th>
-                  <th>Executions</th>
+                  <th className="num">Executions</th>
                 </tr>
               </thead>
               <tbody>
@@ -682,13 +704,15 @@ export function Tasks({ query }: { query: string }) {
                       aria-expanded={open.has(task)}
                     >
                       <td>
-                        <span className="chevron">▶</span> {task}{" "}
-                        <a href={`#/task/${encodeURIComponent(task)}`} className="muted" onClick={(e) => e.stopPropagation()}>
+                        <span className="task-name">
+                          <span className="chevron">▶</span> {task}
+                        </span>
+                        <a href={`#/task/${encodeURIComponent(task)}`} className="button task-link" onClick={(e) => e.stopPropagation()}>
                           Groupings →
                         </a>
                         {detailed && <TaskDetail task={task} />}
                       </td>
-                      <td>{executions}</td>
+                      <td className="num">{executions}</td>
                     </tr>
                     {open.has(task) && (
                       <tr className="nested">
@@ -701,6 +725,7 @@ export function Tasks({ query }: { query: string }) {
                 ))}
               </tbody>
             </table>
+            </div>
           )
         }
       </Pending>
@@ -765,10 +790,25 @@ export function App({ projects }: { projects?: { current?: string } } = {}) {
   const path = hash.split("?")[0]!;
   const tab: Tab = path === "#/tasks" || path.startsWith("#/task/") ? "tasks" : "executions";
   return (
-    <main>
-      {projects && <ProjectSelector current={projects.current} />}
-      <Tabs active={tab} />
-      <Page hash={hash} />
-    </main>
+    <>
+      <header className="app-bar">
+        <div className="app-bar-inner">
+          <a href="#/" className="brand">
+            <span className="brand-mark" aria-hidden>
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                <path d="M9.5 1 3 9h4.5L6.5 15 13 7H8.5z" />
+              </svg>
+            </span>
+            Thunderjar
+          </a>
+          <Tabs active={tab} />
+          <span className="spacer" />
+          {projects && <ProjectSelector current={projects.current} />}
+        </div>
+      </header>
+      <main>
+        <Page hash={hash} />
+      </main>
+    </>
   );
 }

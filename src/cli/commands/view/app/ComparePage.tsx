@@ -48,11 +48,11 @@ export function ComparePage({ task, query }: { task: string; query: string }) {
   const parsed = useMemo(() => parseCompareQuery(query), [query]);
   return (
     <>
-      <p>
-        <a href={taskHash(task, mergesOfQuery(parsed))}>← Groupings</a>
+      <p className="crumb">
+        <a href={taskHash(task, mergesOfQuery(parsed))}>← {task}</a>
       </p>
       <h1>
-        Comparison <span className="muted">· {task}</span>
+        Comparison <span className="h1-sub">· {task}</span>
       </h1>
       <Pending loaded={loaded}>
         {(data) => {
@@ -320,7 +320,11 @@ function DotsRow({ row, letters }: { row: MeasurementRow; letters: number[] }) {
         )}
       </div>
       <span className="measurement-best">
-        {row.best !== undefined && `${letter(letters[row.best]!)} best`}
+        {row.best !== undefined && (
+          <span className="best-of">
+            <Letter index={letters[row.best]!} /> best
+          </span>
+        )}
         {noData.length > 0 && <span className="muted no-data">{noData.join(", ")}: no data</span>}
       </span>
     </div>
