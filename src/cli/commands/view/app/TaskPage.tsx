@@ -200,7 +200,6 @@ export function Groupings({ data, query = "", onMerges }: { data: TaskRuns; quer
               >
                 <Pill axis={axis} variants={groupings[0]!.variants[axis]} />
               </button>
-              {filterButton(axis)}
               </span>
             ))}
           </>
