@@ -340,6 +340,10 @@ export interface RunDataStore {
   recordContainerRun(record: ContainerRunRecord): Promise<void>;
   /** Saves the summary of execution `executionId`, replacing any saved before. */
   recordSummary(executionId: string, saved: SavedSummary): Promise<void>;
+  /** Every project with an execution recorded, by name: of a database projects share, each of theirs. */
+  listProjects(): Promise<string[]>;
+  /** The same store, reading and writing `project`'s runs instead of its own. */
+  forProject(project: string): RunDataStore;
   /** Every execution recorded, newest first. */
   listExecutions(): Promise<ExecutionRecord[]>;
   /** Execution `executionId`, or undefined if none is recorded. */
@@ -483,6 +487,8 @@ export function lazyRunDataStore(open: () => Promise<RunDataStore>): RunDataStor
     recordExecution: async (record) => (await store()).recordExecution(record),
     recordContainerRun: async (record) => (await store()).recordContainerRun(record),
     recordSummary: async (executionId, saved) => (await store()).recordSummary(executionId, saved),
+    listProjects: async () => (await store()).listProjects(),
+    forProject: (project) => lazyRunDataStore(async () => (await store()).forProject(project)),
     listExecutions: async () => (await store()).listExecutions(),
     getExecution: async (executionId) => (await store()).getExecution(executionId),
     executionsPage: async (query) => (await store()).executionsPage(query),

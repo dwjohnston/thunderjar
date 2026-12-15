@@ -96,6 +96,8 @@ export async function runManifest(manifest: Manifest, config: TestCaseConfig, de
         void save(executionRecord("running"));
       },
       recordSummary: (executionId, saved) => runStore.recordSummary(executionId, saved),
+      listProjects: () => runStore.listProjects(),
+      forProject: (project) => runStore.forProject(project),
       listExecutions: () => runStore.listExecutions(),
       getExecution: (executionId) => runStore.getExecution(executionId),
       executionsPage: (query) => runStore.executionsPage(query),
