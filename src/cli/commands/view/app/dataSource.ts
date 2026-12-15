@@ -22,6 +22,8 @@ import { type TaskRuns, taskMetrics, taskRunsOf } from "./taskRuns.ts";
 import type { ExecutionPage, ExecutionsQuery, ExecutionSummary, Page, TaskCount, TaskInfo } from "../view.ts";
 
 export interface ViewDataSource {
+  /** Every project there is to pick from, by name. */
+  listProjects(): Promise<string[]>;
   /** A page of executions, newest first, and how many match in all. */
   listExecutions(query: ExecutionsQuery): Promise<Page<ExecutionSummary>>;
   /** Each task and how many executions ran it, most first. */
@@ -45,26 +47,32 @@ async function getJson<T>(url: string): Promise<T> {
   return body as T;
 }
 
-/** Reads `thunderjar view`'s JSON API, served at `base`, by default the page's own server. */
-export function apiDataSource(base = ""): ViewDataSource {
+/**
+ * Reads `thunderjar view`'s JSON API, served at `base`, by default the page's own server: of
+ * `project`, if given, else of the server's own project.
+ */
+export function apiDataSource(base = "", project?: string): ViewDataSource {
+  /** `path` with `params`, and the project. */
+  const at = (path: string, params: Record<string, string> = {}) => {
+    const query = new URLSearchParams({ ...params, ...(project !== undefined && { project }) }).toString();
+    return `${base}${path}${query === "" ? "" : `?${query}`}`;
+  };
   return {
-    listExecutions: ({ offset, limit, task }) => {
-      const params = new URLSearchParams({ offset: String(offset), limit: String(limit), ...(task !== undefined && { task }) });
-      return getJson(`${base}/api/executions?${params}`);
-    },
-    listTasks: () => getJson(`${base}/api/tasks`),
-    getExecution: (id, metricsHash) =>
-      getJson(`${base}/api/executions/${encodeURIComponent(id)}${metricsHash === undefined ? "" : `?metricsHash=${encodeURIComponent(metricsHash)}`}`),
-    getTask: (task) => getJson(`${base}/api/tasks/${encodeURIComponent(task)}`),
-    getTaskRuns: (task) => getJson(`${base}/api/tasks/${encodeURIComponent(task)}/runs`),
+    listProjects: () => getJson(`${base}/api/projects`),
+    listExecutions: ({ offset, limit, task }) => getJson(at("/api/executions", { offset: String(offset), limit: String(limit), ...(task !== undefined && { task }) })),
+    listTasks: () => getJson(at("/api/tasks")),
+    getExecution: (id, metricsHash) => getJson(at(`/api/executions/${encodeURIComponent(id)}`, metricsHash === undefined ? {} : { metricsHash })),
+    getTask: (task) => getJson(at(`/api/tasks/${encodeURIComponent(task)}`)),
+    getTaskRuns: (task) => getJson(at(`/api/tasks/${encodeURIComponent(task)}/runs`)),
   };
 }
 
 /**
  * Where a Supabase project's Data API is, the viewer schema to read, and the Thunderjar project
- * whose runs to show, as `view-config.json` gives it.
+ * whose runs to show, as `view-config.json` gives it. With `allProjects`, the page may show any
+ * project's instead, picked by a selector.
  */
-export type SupabaseConfig = { url: string; anonKey: string; schema: string; project: string };
+export type SupabaseConfig = { url: string; anonKey: string; schema: string; project: string; allProjects?: boolean };
 
 /** How many rows the Data API gives at most per request, by default: longer lists are read in pages of this. */
 export const SUPABASE_PAGE = 1000;
@@ -159,6 +167,15 @@ export function supabaseDataSource({ url, anonKey, schema, project }: SupabaseCo
     return { containerRuns: containerRunsFromTables({ runs, permutations, parameters, turns, tokenCosts, measures }), scores: scoresOf(runs, values) };
   };
   return {
+    async listProjects() {
+      // The Data API has no DISTINCT: each execution's project, a page at a time.
+      const found = new Set([project]);
+      for (let offset = 0; ; offset += SUPABASE_PAGE) {
+        const page = await rows<{ project: string }>("executions", `select=project&order=project&offset=${offset}&limit=${SUPABASE_PAGE}`);
+        for (const row of page) found.add(row.project);
+        if (page.length < SUPABASE_PAGE) return [...found].sort();
+      }
+    },
     async listExecutions({ offset, limit, task }) {
       const filter = task === undefined ? "" : `&task=eq.${encodeURIComponent(task)}`;
       const { rows: executions, total } = await counted<T.Row & { totals: RunTotals | null }>(
@@ -243,8 +260,11 @@ export function scoresOf(runs: ContainerRunRow[], values: MetricValueRow[]): Run
   });
 }
 
-/** How the page should read its data, as its server's `view-config.json` says. */
-export type ViewConfig = { source: "api" } | ({ source: "supabase" } & SupabaseConfig);
+/**
+ * How the page should read its data, as its server's `view-config.json` says. With `allProjects`,
+ * it shows the project its URL's `?project=` names, or else `project`, and a selector of them.
+ */
+export type ViewConfig = { source: "api"; allProjects?: boolean; project?: string } | ({ source: "supabase" } & SupabaseConfig);
 
 /** A data source that also loads ahead, e.g. when a link is hovered, so the click finds it loaded. */
 export type CachedDataSource = ViewDataSource & { prefetch(load: (source: ViewDataSource) => Promise<unknown>): void };
@@ -264,6 +284,7 @@ export function cachedDataSource(source: ViewDataSource, ttlMs = 30_000, now = (
     return answer;
   };
   const self: CachedDataSource = {
+    listProjects: () => cached("projects", () => source.listProjects()),
     listExecutions: (query) => cached(`executions:${JSON.stringify([query.offset, query.limit, query.task])}`, () => source.listExecutions(query)),
     listTasks: () => cached("tasks", () => source.listTasks()),
     getExecution: (id, metricsHash) => cached(`execution:${id}:${metricsHash ?? ""}`, () => source.getExecution(id, metricsHash)),
@@ -274,8 +295,18 @@ export function cachedDataSource(source: ViewDataSource, ttlMs = 30_000, now = (
   return self;
 }
 
-/** The data source `config` names, cached. */
-export const dataSourceFor = (config: ViewConfig): CachedDataSource => cachedDataSource(config.source === "supabase" ? supabaseDataSource(config) : apiDataSource());
+/**
+ * The project the page shows: with `allProjects`, the one `search`, the URL's query, names, or
+ * else the config's; undefined if neither names one, for the server's own. Without, the config's.
+ */
+export function shownProject(config: ViewConfig, search: string): string | undefined {
+  const asked = config.allProjects ? new URLSearchParams(search).get("project") || undefined : undefined;
+  return asked ?? config.project;
+}
+
+/** The data source `config` names, of `project`, cached. */
+export const dataSourceFor = (config: ViewConfig, project = config.project): CachedDataSource =>
+  cachedDataSource(config.source === "supabase" ? supabaseDataSource({ ...config, project: project ?? config.project }) : apiDataSource("", project));
 
 export const DataSourceContext = createContext<ViewDataSource>(apiDataSource());
 

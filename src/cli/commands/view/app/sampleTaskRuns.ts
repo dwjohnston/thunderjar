@@ -124,6 +124,7 @@ export function sampleTaskRuns({ gaps = true }: { gaps?: boolean } = {}): TaskRu
 /** A data source with only `data`, a task's runs: what the task page's stories read, never the network. */
 export function sampleTaskSource(data: TaskRuns): ViewDataSource {
   return {
+    listProjects: async () => [],
     listExecutions: async () => ({ items: [], total: 0 }),
     listTasks: async () => [{ task: data.task, executions: new Set(data.runs.map((r) => r.executionId)).size }],
     getExecution: async (id) => {

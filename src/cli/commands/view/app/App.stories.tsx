@@ -69,6 +69,7 @@ const executions = [
 ];
 
 const fakeSource: ViewDataSource = {
+  listProjects: async () => ["shop"],
   listExecutions: async ({ offset, limit, task }) => {
     const matching = executions.filter((e) => task === undefined || e.task === task);
     return { items: matching.slice(offset, offset + limit), total: matching.length };

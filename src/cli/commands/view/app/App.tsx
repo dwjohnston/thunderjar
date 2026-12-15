@@ -15,6 +15,7 @@ import { Pending, useLoaded } from "./loaded.tsx";
 import { parseTasksQuery, tasksHash, type TasksState } from "./tasks.ts";
 import { TaskPage } from "./TaskPage.tsx";
 import { ComparePage } from "./ComparePage.tsx";
+import { ProjectSelector } from "./ProjectSelector.tsx";
 
 /** How many executions a page lists. */
 export const PAGE_SIZE = 25;
@@ -755,12 +756,17 @@ function Page({ hash }: { hash: string }) {
   return path === "#/tasks" ? <Tasks query={query} /> : <Executions query={query} />;
 }
 
-export function App() {
+/**
+ * The viewer. With `projects`, every project in the store may be shown: a selector above the tabs
+ * picks one, `projects.current` is shown.
+ */
+export function App({ projects }: { projects?: { current?: string } } = {}) {
   const hash = useHash();
   const path = hash.split("?")[0]!;
   const tab: Tab = path === "#/tasks" || path.startsWith("#/task/") ? "tasks" : "executions";
   return (
     <main>
+      {projects && <ProjectSelector current={projects.current} />}
       <Tabs active={tab} />
       <Page hash={hash} />
     </main>
