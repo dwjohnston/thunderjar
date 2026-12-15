@@ -31,9 +31,9 @@ Both arguments have two parts:
 | | Built in | Added by the user |
 |---|---|---|
 | **State** | Thunderjar's own: images, container runs and their statuses | `extraState`: values read on a timer, e.g. the host's free memory |
-| **Actions** | Thunderjar's own: build an image, start a container run | `extraActions`: anything else, e.g. scale up a Fly machine |
+| **Actions** | Thunderjar's own: build an image, start a container run, sleep | `extraActions`: anything else, e.g. scale up a Fly machine |
 
-- Thunderjar calls `schedule` each time something changes, including when an extra state value is read again.
+- After each call, Thunderjar waits, then calls `schedule` again. How long is set by the built-in `actions.sleep(ms)` if `schedule` returns one, and otherwise by `defaultSchedulerSleepMs` in the config.
 - `schedule` is synchronous. Anything slow to read belongs in `extraState`, which Thunderjar reads on its own timer.
 - An action returned by `schedule` is a description. Thunderjar carries it out and shows it in progress in the state, so the next call doesn't ask for it again.
 
@@ -45,6 +45,9 @@ import { declareConfig, declareScheduler } from "thunderjar";
 import { hostResources } from "thunderjar/scheduler";
 
 export default declareConfig({
+  // How long Thunderjar waits between calls to `schedule` when it returns no `sleep`.
+  defaultSchedulerSleepMs: 1_000,
+
   scheduler: declareScheduler({
     // Read on a timer, then added to `state`.
     extraState: {
@@ -70,6 +73,7 @@ export default declareConfig({
         actions.startContainerRun(state.containerRuns[0]), // built in
         actions.addFlyMachine(), // from extraActions
         actions.notify("Memory is low"), // from extraActions, with an argument
+        actions.sleep(5_000), // built in: call `schedule` again in 5 s, instead of the default
       ];
     },
   }),
@@ -89,4 +93,6 @@ export default declareConfig({
 - The built-in state's exact shape and statuses.
 - How an extra action shows in progress in the state, so `addFlyMachine` isn't asked for twice while one is being created.
 - Whether an extra state value may be read on demand as well as on a timer.
+- Whether a change, e.g. a container run finishing, wakes `schedule` before its sleep is up.
+- What happens if `schedule` returns more than one `sleep`: the shortest wins?
 - What Thunderjar does by default after a container finishes: collect, measure, record, upload.
