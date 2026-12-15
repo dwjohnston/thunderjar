@@ -96,11 +96,6 @@ export function TaskPage({ task, query }: { task: string; query: string }) {
       <Pending loaded={loaded}>
         {(data) => <Groupings data={data} query={query} onMerges={(hash) => history.replaceState(null, "", hash)} />}
       </Pending>
-      <p className="muted small page-note">
-        A grouping is every container run whose five parameters are the same, after any treated as the same. A parameter&apos;s cog pools some of its values, treating them as the
-        same; its funnel leaves values out; its arrows sort. In a time or cost column, each dot is one container run and the dark tick is the
-        median. A measurement&apos;s value leaves out the runs that don&apos;t have it.
-      </p>
     </>
   );
 }

@@ -238,13 +238,6 @@ tr.outdated td.measure {
 .small {
   font-size: 12px;
 }
-.page-note {
-  margin-top: 24px;
-  max-width: 80ch;
-}
-.page-note p {
-  margin: 0 0 6px;
-}
 .scroll {
   overflow-x: auto;
 }
