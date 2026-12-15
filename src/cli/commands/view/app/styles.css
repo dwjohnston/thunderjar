@@ -727,6 +727,30 @@ a.button.disabled {
 .box h3 {
   margin: 0 0 8px;
 }
+/* A box that opens from its heading, with a caret like a grouping's. */
+details.collapsible > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  list-style: none;
+}
+details.collapsible > summary::-webkit-details-marker {
+  display: none;
+}
+details.collapsible > summary::before {
+  content: "▸";
+  color: var(--muted);
+}
+details.collapsible[open] > summary::before {
+  content: "▾";
+}
+details.collapsible > summary h3 {
+  margin: 0;
+}
+details.collapsible[open] > summary {
+  margin-bottom: 8px;
+}
 .warn {
   border-left: 3px solid var(--axis-4);
   padding: 2px 10px;

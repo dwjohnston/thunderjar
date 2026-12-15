@@ -46,6 +46,18 @@ export const SeveralParametersDiffer: StoryObj = { render: () => page(complete, 
 
 export const MeasurementsMissingOnSomeRuns: StoryObj = { render: () => page(withGaps, () => true) };
 
+/** Time, tokens and cost opened: it starts collapsed. */
+export const TimeAndCostOpen: StoryObj = {
+  render: () => page(complete, promptSetsOnOpus),
+  play: async ({ canvasElement }) => {
+    for (;;) {
+      const details = canvasElement.querySelector<HTMLDetailsElement>("details.collapsible");
+      if (details) return void (details.open = true);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  },
+};
+
 export const AsATable: StoryObj = { render: () => page(withGaps, () => true, { view: "table" }) };
 
 export const OneGrouping: StoryObj = { render: () => page(complete, (g) => g.runs.length > 5 && g.variants.promptSet[0]!.name === "none" && g.variants.codeState[0]!.name === "before-is-prime" && g.variants.harnessModel[0]!.modelId === "claude-opus") };
