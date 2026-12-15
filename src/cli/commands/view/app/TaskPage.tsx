@@ -39,6 +39,13 @@ import { AXIS_LABELS, AxisLabel, axisStyle, betterArrow, DotStrip, inDisplayOrde
 import type { TaskMetric, TaskRun, TaskRuns } from "./taskRuns.ts";
 
 /** A run's short name: the end of its execution's ID, and its place in it. */
+/** Whether every one of `keys` is ticked. */
+export const allTicked = (ticked: ReadonlySet<string>, keys: readonly string[]) => keys.length > 0 && keys.every((k) => ticked.has(k));
+
+/** Ticks every one of `keys`, or none if they're all ticked already. */
+export const toggleAll = (ticked: ReadonlySet<string>, keys: readonly string[]): ReadonlySet<string> =>
+  allTicked(ticked, keys) ? new Set() : new Set(keys);
+
 /** A container run's full name: its execution's ID and its `<permutation>-<iteration>`. */
 export const runName = (run: TaskRun) => `${run.executionId} ${run.name}`;
 
@@ -477,6 +484,9 @@ export function VariantsPopover({
         </div>
       )}
       <div className="popover-foot">
+        <button type="button" className="link" onClick={() => setPicked(toggleAll(picked, variants.map((v) => v.key)))}>
+          {allTicked(picked, variants.map((v) => v.key)) ? "Clear" : "Select all"}
+        </button>
         <button type="button" disabled={picked.size < 2} onClick={() => merge([...picked])}>
           Treat {picked.size >= 2 ? `${picked.size} ` : ""}ticked as the same
         </button>

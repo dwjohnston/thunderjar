@@ -582,6 +582,10 @@ main .chip button {
   gap: 6px;
 }
 .popover-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   padding-top: 8px;
   border-top: 1px solid var(--line);
 }

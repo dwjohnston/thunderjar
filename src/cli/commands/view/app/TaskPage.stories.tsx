@@ -59,6 +59,14 @@ export const Variants: StoryObj = {
   render: () => <VariantsPopover axis="promptSet" runs={data.runs} merges={[]} style={{ position: "static" }} onMerges={() => {}} onClose={() => {}} />,
 };
 
+/** Every variant ticked with Select all, which then reads Clear. */
+export const VariantsAllSelected: StoryObj = {
+  render: Variants.render,
+  play: async ({ canvasElement }) => {
+    [...canvasElement.querySelectorAll<HTMLButtonElement>("button.link")].find((b) => b.textContent === "Select all")?.click();
+  },
+};
+
 export const RunDetails: StoryObj = { render: () => <RunDetail run={data.runs[0]!} onClose={() => {}} /> };
 
 export const RunWithoutAReply: StoryObj = {
