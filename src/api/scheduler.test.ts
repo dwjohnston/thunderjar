@@ -38,6 +38,7 @@ function state(
   return {
     now: 10_000,
     uploadBacklog: 0,
+    permutations: [],
     extraActionsInProgress: [],
     prerunImages: images.map((status, i) => ({ id: "abcdefgh"[i]!, image: `image-${i}`, status })),
     containerRuns: runs.map(([runId, permutationHash, prerunImageId, status, startedAt], i) => ({

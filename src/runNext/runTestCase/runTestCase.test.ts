@@ -10,7 +10,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { pipelinedScheduler } from "../../api/scheduler.ts";
+import { declareScheduler, pipelinedScheduler } from "../../api/scheduler.ts";
 import { config, fakes } from "../testing/fixtures.ts";
 import { runTestCase } from "./runTestCase.ts";
 
@@ -86,6 +86,34 @@ describe(runTestCase, () => {
         "01exec-xxxxxxxx-i1": "committed",
       });
       expect(await deps.runStore.listExecutions()).toMatchObject([{ status: "failed" }]);
+    });
+
+    test("gives the scheduler each permutation's harness, model and API keys", async () => {
+      const deps = fakes();
+      const seen: unknown[] = [];
+      const watching = declareScheduler({
+        schedule: (state, actions) => {
+          seen.push(state.permutations);
+          return scheduler.schedule(state, actions);
+        },
+      });
+      const resolved = config({ permutationCount: 1, scheduler: watching });
+      resolved.permutations[0]!.env.push("EDITOR_KEY");
+
+      await runTestCase(resolved, deps);
+
+      expect(seen[0]).toEqual([
+        {
+          hash: "o".repeat(64),
+          harnessModel: "harness-1/model",
+          harness: "harness-1",
+          harnessVersion: "1.0.0",
+          modelId: "model",
+          apiKeys: ["EDITOR_KEY"],
+          parameters: { baseImage: "node20", codeState: "baseline", promptSet: "none", harnessModel: "harness-1/model", initialPrompt: "plain" },
+          task: "is-prime",
+        },
+      ]);
     });
 
     test("build-only still builds every image, and runs nothing", async () => {

@@ -11,13 +11,14 @@
 
 // Level 3: run every planned run, up to the concurrency, then wait for the uploads.
 import { hasOverrides } from "../../config/overrides.ts";
-import { matrixShape } from "../../config/permutations.ts";
+import { matrixShape, parsePair } from "../../config/permutations.ts";
 import { executionContainerPrefix } from "../../execution/images.ts";
 import { saveSummary } from "../../execution/saveSummary.ts";
 import { scoreAndRecord } from "../../execution/recordScores.ts";
 import { moduleLogger } from "../../log/logger.ts";
 import { patchRun, updateRun } from "../../services/ApplicationState/ApplicationState.ts";
 import type { ExecutionRecord, ExecutionStatus, RunDataStore } from "../../services/RunDataStore/RunDataStore.ts";
+import type { SchedulerPermutation } from "../../api/scheduler.ts";
 import { abandonRun, runPermutation } from "../runPermutation/runPermutation.ts";
 import { createImagePreparer } from "../ensureImages/ensureImages.ts";
 import { scheduleLoop } from "../scheduleLoop/scheduleLoop.ts";
@@ -134,6 +135,7 @@ export async function runManifest(manifest: Manifest, config: TestCaseConfig, de
         {
           prerunImages: images.images.map(({ imageHash, prerunImage }) => ({ id: imageHash, image: prerunImage })),
           containerRuns: manifest.runs.map((run) => ({ run, prerunImageId: imageOf.get(run.permutation) as string })),
+          permutations: schedulerPermutations(manifest),
           buildImage: (id) => images.ensure(id),
           startContainerRun: (run) => runPermutation(run, context, runDeps, uploads),
           abandonContainerRun: (run) => abandonRun(run, context, runDeps, "beforeStart"),
@@ -172,4 +174,22 @@ export async function runManifest(manifest: Manifest, config: TestCaseConfig, de
     log.info({ executionId: manifest.executionId, status }, "execution finished");
   }
   return records;
+}
+
+/** What the config's scheduler is told about each permutation, e.g. so it can pace the runs that share a model. */
+function schedulerPermutations(manifest: Manifest): SchedulerPermutation[] {
+  return manifest.permutations.map((permutation) => {
+    const parameters = Object.fromEntries(permutation.parameters.map(({ layer, value }) => [layer, value]));
+    const harnessModel = parameters["harnessModel"] ?? "";
+    return {
+      hash: permutation.hash,
+      harnessModel,
+      harness: parsePair(harnessModel).harness,
+      harnessVersion: permutation.harnessVersion,
+      modelId: permutation.modelId,
+      apiKeys: [...permutation.env],
+      parameters,
+      task: manifest.task,
+    };
+  });
 }

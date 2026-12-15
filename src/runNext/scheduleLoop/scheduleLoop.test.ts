@@ -56,6 +56,7 @@ function manualWork(images: string[], runs: { runId: string; image: string; perm
       return { runId: run.runId, outcome: "abandoned", startedAt: 0, finishedAt: 0 };
     },
     uploadBacklog: () => 0,
+    permutations: [],
   };
   return {
     work,
@@ -129,8 +130,32 @@ describe(scheduleLoop, () => {
       ["ready", "not-run"],
       ["ready", "running"],
     ]);
-    expect(states[0]).toMatchObject({ now: 100, uploadBacklog: 0, extraActionsInProgress: [], prerunImages: [{ id: "a", image: "image-a" }] });
+    expect(states[0]).toMatchObject({ now: 100, uploadBacklog: 0, extraActionsInProgress: [], prerunImages: [{ id: "a", image: "image-a" }], permutations: [] });
     expect(states[2]).toMatchObject({ now: 1_100, containerRuns: [{ runId: "r1", prerunImageId: "a", iteration: 1, startedAt: 100 }] });
+  });
+
+  test("gives schedule each permutation, as work describes it", async () => {
+    const clock = new FakeClock();
+    const { scheduler, states } = watching();
+    const { work, finishBuild, finishRun } = manualWork(["a"], [{ runId: "r1", image: "a" }]);
+    const permutation = {
+      hash: "r1",
+      harnessModel: "editor-2/model-x",
+      harness: "editor-2",
+      harnessVersion: "2.0.0",
+      modelId: "model-x",
+      apiKeys: ["EDITOR_KEY"],
+      parameters: { baseImage: "b", codeState: "c", promptSet: "p", harnessModel: "editor-2/model-x", initialPrompt: "i" },
+      task: "t",
+    };
+    const running = loop(scheduler, { ...work, permutations: [permutation] }, clock);
+    await clock.advance(0);
+    finishBuild("a");
+    await clock.advance(0);
+    finishRun("r1");
+    await running;
+
+    expect(states[0]?.permutations).toEqual([permutation]);
   });
 
   test("ignores an action it can't carry out: a second build of an image, or a start whose image isn't ready", async () => {

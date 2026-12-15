@@ -40,6 +40,25 @@ export type SchedulerContainerRun = {
   readonly startedAt?: number;
 };
 
+/** A permutation of the test case: what its container runs have in common. */
+export type SchedulerPermutation = {
+  /** The `permutationHash` of each of its container runs. */
+  readonly hash: string;
+  /** The harness/model pair, e.g. "opencode-1.19.5/openrouter/z-ai/glm-5.3:free". */
+  readonly harnessModel: string;
+  /** The pair's harness, e.g. "opencode-1.19.5". */
+  readonly harness: string;
+  /** The harness's version, e.g. "1.19.5". */
+  readonly harnessVersion: string;
+  /** The model, as the harness is given it, e.g. "openrouter/z-ai/glm-5.3:free". */
+  readonly modelId: string;
+  /** The names of the API key variables its containers get, e.g. ["OPENROUTER_API_KEY"]. */
+  readonly apiKeys: readonly string[];
+  /** Each axis's parameter, by axis: baseImage, codeState, promptSet, harnessModel, initialPrompt. */
+  readonly parameters: Readonly<Record<string, string>>;
+  readonly task: string;
+};
+
 /** An extra action Thunderjar is still carrying out. */
 export type ExtraActionInProgress = { readonly name: string; readonly args: readonly unknown[] };
 
@@ -51,6 +70,8 @@ export type BuiltInSchedulerState = {
   readonly prerunImages: readonly SchedulerPrerunImage[];
   /** In plan order. */
   readonly containerRuns: readonly SchedulerContainerRun[];
+  /** In plan order. A container run's is the one whose `hash` is its `permutationHash`. */
+  readonly permutations: readonly SchedulerPermutation[];
   /** How many post-run images are waiting to upload. */
   readonly uploadBacklog: number;
   readonly extraActionsInProgress: readonly ExtraActionInProgress[];
@@ -105,7 +126,7 @@ export type AnySchedulerDeclaration = {
 };
 
 /** The keys extra state and actions can't take: they're the built-ins'. */
-export const BUILT_IN_STATE_KEYS: readonly string[] = ["now", "prerunImages", "containerRuns", "uploadBacklog", "extraActionsInProgress"];
+export const BUILT_IN_STATE_KEYS: readonly string[] = ["now", "prerunImages", "containerRuns", "permutations", "uploadBacklog", "extraActionsInProgress"];
 export const BUILT_IN_ACTION_KEYS: readonly string[] = ["buildImage", "startContainerRun", "sleep"];
 
 /**

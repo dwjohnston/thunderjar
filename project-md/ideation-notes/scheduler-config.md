@@ -98,7 +98,7 @@ Decisions taken where this note left them open:
 - **Several sleeps:** the shortest wins.
 - **Extra actions in progress:** Thunderjar tracks them, in `state.extraActionsInProgress`.
 - **After a container finishes:** `startContainerRun` runs it to the end: collect, measure, record, upload.
-- **Built-in state:** `now`, `prerunImages`, `containerRuns`, `uploadBacklog` and `extraActionsInProgress`.
+- **Built-in state:** `now`, `prerunImages`, `containerRuns`, `permutations` (each one's harness, model and API key names, so a scheduler can pace runs that share a model), `uploadBacklog` and `extraActionsInProgress`.
 - **Ignored actions:** a build of an image that isn't `not-built`, or a start of a container run that isn't `not-run` or whose image isn't `ready`.
 - **`false`, `null` and `undefined`** in the returned array are skipped, so an action can sit behind `&&`.
 - **An image that fails:** only its own container runs are abandoned. The rest run, then its error is thrown and the execution is failed.

@@ -23,6 +23,7 @@ import type {
   ScheduledAction,
   SchedulerAction,
   SchedulerContainerRun,
+  SchedulerPermutation,
   SchedulerPrerunImage,
 } from "../../api/scheduler.ts";
 import { moduleLogger } from "../../log/logger.ts";
@@ -37,6 +38,8 @@ export type ScheduleLoopWork = {
   prerunImages: { id: string; image: string }[];
   /** In plan order. */
   containerRuns: { run: PlannedRun; prerunImageId: string }[];
+  /** In plan order: passed to `schedule` as they are. */
+  permutations: SchedulerPermutation[];
   /** Makes the image ready in the runtime. Rejects if it can't. */
   buildImage(id: string): Promise<void>;
   /** Runs it to the end. Shouldn't reject: a failure is an outcome. */
@@ -156,6 +159,7 @@ export async function scheduleLoop(scheduler: AnySchedulerDeclaration, work: Sch
       status,
       ...(startedAt !== undefined && { startedAt }),
     })),
+    permutations: work.permutations,
     uploadBacklog: work.uploadBacklog(),
     extraActionsInProgress: extraInProgress.map(({ name, args }) => ({ name, args: [...args] })),
   });
