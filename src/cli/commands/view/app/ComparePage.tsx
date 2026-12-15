@@ -226,11 +226,16 @@ export function Comparison({
   );
 }
 
-/** Each grouping's duration, tokens and cost: a dot per run, its median ticked, on an axis the groupings share. */
+/**
+ * Each grouping's duration, tokens and cost: a dot per run, its median ticked, on an axis the groupings share.
+ * Collapsed at first: the measurements are what a comparison is for.
+ */
 function TimeAndCost({ on }: { on: { g: Grouping; i: number }[] }) {
   return (
-    <section className="box">
-      <h3>Time, tokens and cost</h3>
+    <details className="box collapsible">
+      <summary>
+        <h3>Time, tokens and cost</h3>
+      </summary>
       <div className="three">
         {TIME_AND_COST.map((c) => {
           const [lo, hi] = rangeOf(on.flatMap(({ g }) => g.runs.flatMap((r) => c.of(r) ?? [])));
@@ -260,7 +265,7 @@ function TimeAndCost({ on }: { on: { g: Grouping; i: number }[] }) {
           );
         })}
       </div>
-    </section>
+    </details>
   );
 }
 
