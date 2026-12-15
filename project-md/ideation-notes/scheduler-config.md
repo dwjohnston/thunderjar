@@ -57,6 +57,9 @@ export default declareConfig({
       addFlyMachine: async () => {
         await createFlyMachine();
       },
+      notify: async (message: string) => {
+        await postToSlack(message);
+      },
     },
 
     schedule(state, actions) {
@@ -66,13 +69,14 @@ export default declareConfig({
         actions.buildImage(state.prerunImages[0]), // built in
         actions.startContainerRun(state.containerRuns[0]), // built in
         actions.addFlyMachine(), // from extraActions
+        actions.notify("Memory is low"), // from extraActions, with an argument
       ];
     },
   }),
 });
 ```
 
-`fetchFlyMachines` and `createFlyMachine` stand for the user's own code.
+`fetchFlyMachines`, `createFlyMachine` and `postToSlack` stand for the user's own code.
 
 ## What the types give you
 
