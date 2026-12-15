@@ -8,6 +8,7 @@ import { scenario } from "../../../testing/scenario.ts";
 import { $ } from "bun";
 import { copyScenarioProject, TMP_DIR, thunderjar } from "../../../testing/cli.ts";
 import { type ExecutionPage, startViewServer } from "./view.ts";
+import type { TaskRuns } from "./app/taskRuns.ts";
 
 const STORE = () => `${scenario("0203")}/.thunderjar/.data`;
 
@@ -37,6 +38,20 @@ describe("0203 recorded executions", () => {
 
   test("/api/tasks/:task: the task's description, as the store has it from its last scoring", async () => {
     expect(await (await serve()("/api/tasks/is-prime")).json()).toEqual({ task: "is-prime", description: "Write an `isPrime` function, with tests." });
+  });
+
+  test("/api/tasks/:task/runs: every container run of the task, from every execution, with its scored values", async () => {
+    const { task, runs, metrics } = (await (await serve()("/api/tasks/is-prime/runs")).json()) as TaskRuns;
+
+    expect(task).toBe("is-prime");
+    expect(runs.length).toBe(44);
+    expect(new Set(runs.map((r) => r.executionId)).size).toBe(3);
+    expect(metrics.map((m) => m.key)).toContain("isPrimeTests.passRate");
+    expect(runs.some((r) => r.values["isPrimeTests.passRate"] !== undefined)).toBe(true);
+  });
+
+  test("/api/tasks/:task/runs: none for a task never run", async () => {
+    expect(await (await serve()("/api/tasks/no-such-task/runs")).json()).toEqual({ task: "no-such-task", metrics: [], runs: [] });
   });
 
   test("/api/tasks/:task: no description for a task without one", async () => {

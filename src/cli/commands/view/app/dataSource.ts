@@ -14,10 +14,11 @@ import {
 } from "../../../../services/RunDataStore/relational/rows.ts";
 import * as T from "../../../../services/RunDataStore/relational/tables.ts";
 import { shownGroup, sortedGroups, sortedMetrics } from "../../../../services/RunDataStore/comparison.ts";
-import type { MetricDefinition, MetricValue, RunScores, TaskComparison } from "../../../../services/RunDataStore/RunDataStore.ts";
+import type { ContainerRunRecord, MetricDefinition, MetricValue, RunScores, TaskComparison } from "../../../../services/RunDataStore/RunDataStore.ts";
 import { summariseExecution } from "../../../../execution/executionSummary.ts";
 import type { RunTotals } from "../../../format.ts";
 import { countTasks } from "./tasks.ts";
+import { type TaskRuns, taskMetrics, taskRunsOf } from "./taskRuns.ts";
 import type { ExecutionPage, ExecutionsQuery, ExecutionSummary, Page, TaskCount, TaskInfo } from "../view.ts";
 
 export interface ViewDataSource {
@@ -32,6 +33,8 @@ export interface ViewDataSource {
   getExecution(id: string, metricsHash?: string): Promise<ExecutionPage>;
   /** A task, and its description as the store has it. */
   getTask(task: string): Promise<TaskInfo>;
+  /** Every container run of a task, whichever execution it came from, with its scored values, and the task's metrics. */
+  getTaskRuns(task: string): Promise<TaskRuns>;
 }
 
 /** The JSON at `url`, or an Error with the API's `error` message. */
@@ -53,6 +56,7 @@ export function apiDataSource(base = ""): ViewDataSource {
     getExecution: (id, metricsHash) =>
       getJson(`${base}/api/executions/${encodeURIComponent(id)}${metricsHash === undefined ? "" : `?metricsHash=${encodeURIComponent(metricsHash)}`}`),
     getTask: (task) => getJson(`${base}/api/tasks/${encodeURIComponent(task)}`),
+    getTaskRuns: (task) => getJson(`${base}/api/tasks/${encodeURIComponent(task)}/runs`),
   };
 }
 
@@ -141,6 +145,19 @@ export function supabaseDataSource({ url, anonKey, schema, project }: SupabaseCo
       if (page.length < SUPABASE_PAGE) return all.map((row) => T.decode(table, row) as R);
     }
   };
+  /** Execution `id`'s container runs, put together from their rows as the store does, and their current scores. */
+  const runsAndScoresOf = async (id: string): Promise<{ containerRuns: ContainerRunRecord[]; scores: RunScores[] }> => {
+    const [runs, permutations, parameters, turns, tokenCosts, measures, values] = await Promise.all([
+      rowsOf<ContainerRunRow>(T.containerRuns, "container_runs", id, "permutation,iteration"),
+      rowsOf<PermutationRow>(T.permutations, "permutations", id, "permutation"),
+      rowsOf<ParameterRow>(T.permutationParameters, "permutation_parameters", id, "permutation,axis"),
+      rowsOf<TurnRow>(T.turns, "turns", id, "container_run_id,turn"),
+      rowsOf<TokenCostRow>(T.tokenCosts, "token_costs", id, "container_run_id,model"),
+      rowsOf<MeasureRow>(T.measures, "measures", id, "container_run_id,pass,measurement"),
+      rowsOf<MetricValueRow>(T.metricValues, "metric_values", id, "container_run_id,measurement,metric"),
+    ]);
+    return { containerRuns: containerRunsFromTables({ runs, permutations, parameters, turns, tokenCosts, measures }), scores: scoresOf(runs, values) };
+  };
   return {
     async listExecutions({ offset, limit, task }) {
       const filter = task === undefined ? "" : `&task=eq.${encodeURIComponent(task)}`;
@@ -161,23 +178,29 @@ export function supabaseDataSource({ url, anonKey, schema, project }: SupabaseCo
       return countTasks(await rows<{ task: string }>("executions", `select=task&${mine}`));
     },
     async getExecution(id, metricsHash) {
-      const eq = `execution_id=eq.${encodeURIComponent(id)}`;
-      const [executions, runs, permutations, parameters, turns, tokenCosts, measures, values] = await Promise.all([
-        rows<T.Row>("executions", `select=${selectOf(T.executions)}&${eq}&${mine}`),
-        rowsOf<ContainerRunRow>(T.containerRuns, "container_runs", id, "permutation,iteration"),
-        rowsOf<PermutationRow>(T.permutations, "permutations", id, "permutation"),
-        rowsOf<ParameterRow>(T.permutationParameters, "permutation_parameters", id, "permutation,axis"),
-        rowsOf<TurnRow>(T.turns, "turns", id, "container_run_id,turn"),
-        rowsOf<TokenCostRow>(T.tokenCosts, "token_costs", id, "container_run_id,model"),
-        rowsOf<MeasureRow>(T.measures, "measures", id, "container_run_id,pass,measurement"),
-        rowsOf<MetricValueRow>(T.metricValues, "metric_values", id, "container_run_id,measurement,metric"),
-      ]);
+      const [executions, { containerRuns, scores }] = await Promise.all([rows<T.Row>("executions", `select=${selectOf(T.executions)}&execution_id=eq.${encodeURIComponent(id)}&${mine}`), runsAndScoresOf(id)]);
       const [row] = executions;
       if (row === undefined) throw new Error(`No execution ${id} recorded.`);
       const execution = executionFromRow(T.decode(T.executions, row) as ExecutionRow);
-      const containerRuns = containerRunsFromTables({ runs, permutations, parameters, turns, tokenCosts, measures });
       const comparison = await comparisonOf(execution.task, metricsHash);
-      return { summary: summariseExecution(execution, containerRuns, { comparison, scores: scoresOf(runs, values) }), containerRuns };
+      return { summary: summariseExecution(execution, containerRuns, { comparison, scores }), containerRuns };
+    },
+    async getTaskRuns(task) {
+      const [executions, comparison] = await Promise.all([
+        rows<{ execution_id: string }>("executions", `select=execution_id&task=eq.${encodeURIComponent(task)}&${mine}&order=execution_id.desc`),
+        comparisonOf(task),
+      ]);
+      const [each, groups] = await Promise.all([
+        Promise.all(executions.map((e) => runsAndScoresOf(e.execution_id))),
+        Promise.all(comparison.groups.map((g) => comparisonOf(task, g.metricsHash))),
+      ]);
+      return taskRunsOf(
+        task,
+        comparison.description,
+        each.flatMap((e) => e.containerRuns),
+        each.flatMap((e) => e.scores),
+        taskMetrics(groups.flatMap((g) => g.metrics)),
+      );
     },
     async getTask(task) {
       const [found] = await rows<{ description: string | null }>("tasks", `select=description&task=eq.${encodeURIComponent(task)}&${mine}`);
@@ -245,6 +268,7 @@ export function cachedDataSource(source: ViewDataSource, ttlMs = 30_000, now = (
     listTasks: () => cached("tasks", () => source.listTasks()),
     getExecution: (id, metricsHash) => cached(`execution:${id}:${metricsHash ?? ""}`, () => source.getExecution(id, metricsHash)),
     getTask: (task) => cached(`task:${task}`, () => source.getTask(task)),
+    getTaskRuns: (task) => cached(`taskRuns:${task}`, () => source.getTaskRuns(task)),
     prefetch: (load) => void load(self).catch(() => {}),
   };
   return self;

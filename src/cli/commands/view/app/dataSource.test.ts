@@ -158,6 +158,25 @@ describe(supabaseDataSource, () => {
     expect(asked.some(({ url }) => url.includes("/group_metrics?") && url.includes("metrics_hash=eq.now"))).toBe(true);
   });
 
+  test("gets every container run of a task, from each of its executions, with its values under the task's metrics", async () => {
+    const run = richRuns.plain;
+    serveRows({
+      executions: [executionRowOf(execution!)],
+      ...viewsOf([run]),
+      container_runs: [asSelected(T.containerRuns, { ...containerRunRows(run).run, metrics_hash: "now" })],
+      metric_groups: [{ metrics_hash: "now", latest_execution_id: execution!.executionId, runs: 1 }],
+      group_metrics: [{ task: "is-prime", measurement: "tests", metric: "passes", metric_hash: "p", measurement_hash: "f", stat: "rate", better: "higher", score_source: "<default score>" }],
+      metric_values: [
+        { execution_id: execution!.executionId, container_run_id: containerRunId(run), pass: 1, measurement: "tests", metric: "passes", metric_hash: "p", scored_at: "2026-12-01", outcome: "scored", value: 1, message: null },
+      ],
+    });
+
+    const { runs, metrics } = await supabaseDataSource(config).getTaskRuns("is-prime");
+
+    expect(metrics.map((m) => m.key)).toEqual(["tests.passes"]);
+    expect(runs.map((r) => [r.containerRunId, r.values])).toEqual([[containerRunId(run), { "tests.passes": 1 }]]);
+  });
+
   test("gets a task's description from the tasks view", async () => {
     serveRows({ tasks: [{ description: "Write isPrime." }] });
 
@@ -194,6 +213,7 @@ describe(cachedDataSource, () => {
       listExecutions: async () => ({ items: [], total: 0 }),
       listTasks: async () => [],
       getExecution: async () => ({}) as never,
+      getTaskRuns: async (task) => ({ task, metrics: [], runs: [] }),
       getTask: async (task) => {
         asked.push(task);
         if (fail) throw new Error("down");
