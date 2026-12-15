@@ -172,6 +172,9 @@ for (const [name, open] of databases) {
       expect(await garden.containerRunsOf(GARDEN_EXECUTION.executionId)).toEqual([GARDEN_RUN]);
       expect((await garden.comparisonOf("is-prime")).description).toBe("Write isPrime, for the garden.");
       expect(await shop.listExecutions()).toEqual([SHOP_EXECUTION]);
+      expect(await garden.containerRunsOfTask("is-prime")).toEqual([GARDEN_RUN]);
+      expect((await garden.scoresOfTask("is-prime")).map((r) => r.metricsHash)).toEqual(["h-garden"]);
+      expect((await shop.scoresOfTask("is-prime")).map((r) => r.metricsHash)).toEqual(["h-shop"]);
     });
 
     test("a store with no project reads every project's executions, and refuses to write", async () => {
