@@ -9,32 +9,33 @@
  * Humans: add your notes here
  */
 
-// Level 3: run every planned run, up to the concurrency, then wait for the uploads.
+// Level 3: run every planned run, measure it and push its image, as the scheduler says.
 import { hasOverrides } from "../../config/overrides.ts";
 import { matrixShape, parsePair } from "../../config/permutations.ts";
 import { executionContainerPrefix } from "../../execution/images.ts";
 import { saveSummary } from "../../execution/saveSummary.ts";
 import { scoreAndRecord } from "../../execution/recordScores.ts";
 import { moduleLogger } from "../../log/logger.ts";
-import { patchRun, updateRun } from "../../services/ApplicationState/ApplicationState.ts";
+import { patchRun, setUploadBacklog, updateRun } from "../../services/ApplicationState/ApplicationState.ts";
 import type { ExecutionRecord, ExecutionStatus, RunDataStore } from "../../services/RunDataStore/RunDataStore.ts";
 import type { SchedulerPermutation } from "../../api/scheduler.ts";
-import { abandonRun, runPermutation } from "../runPermutation/runPermutation.ts";
+import { abandonRun, startContainerRun } from "../runPermutation/runPermutation.ts";
 import { pipelinedScheduler } from "../../api/scheduler.ts";
 import { createImagePreparer, type ImagePreparer } from "../ensureImages/ensureImages.ts";
-import { scheduleLoop } from "../scheduleLoop/scheduleLoop.ts";
+import { type ContainerRunDone, scheduleLoop } from "../scheduleLoop/scheduleLoop.ts";
 import type { Dependencies, Manifest, RunRecord, TestCaseConfig } from "../types.ts";
-import { createUploadQueue } from "../uploadQueue/uploadQueue.ts";
+import { CANCELLED, notPushed, pushPostrunImage } from "../uploadQueue/uploadQueue.ts";
 
 const log = moduleLogger("runNext");
 
 /**
- * Records the execution as `running`, runs each planned run, waits for the uploads, then records it
- * as `complete`, or `failed` if any run didn't complete, anything failed under one, an image
- * couldn't be uploaded, or it was interrupted. Throws a RunDataStoreError if the execution can't be recorded.
+ * Records the execution as `running`, then has the scheduler build the images, start the container
+ * runs, measure them and push their post-run images. Records it as `complete`, or `failed` if any
+ * run didn't complete, anything failed under one, an image couldn't be pushed, or it was
+ * interrupted. Throws a RunDataStoreError if the execution can't be recorded.
  *
- * After `forceQuit`, no run starts: those that never did are recorded as abandoned, and it stops
- * waiting for the uploads.
+ * After `forceQuit`, nothing starts: container runs that never did are recorded as abandoned, and
+ * so are measurement runs and pushes.
  *
  * `config` is here for what a run needs and the manifest leaves out: its harness's functions and
  * the task's measurements.
@@ -48,7 +49,12 @@ export async function runManifest(
 ): Promise<RunRecord[]> {
   const { clock, state, runStore, runtimeDocker } = deps;
   const { forceQuit } = deps.interrupts;
-  const uploads = createUploadQueue(runtimeDocker, deps, deps.settings.uploadConcurrency, { forceQuit });
+  // Post-run images committed but not yet pushed, for the display.
+  let uploadBacklog = 0;
+  const backlogChanged = (by: number) => {
+    uploadBacklog += by;
+    state.update(updateRun((run) => setUploadBacklog(run, uploadBacklog)));
+  };
 
   /** Logs how much disk the runtime's Docker uses: only for a runtime that isn't this machine, whose disk nobody watches. */
   const logDiskUsage = async (when: "before" | "after") => {
@@ -118,6 +124,7 @@ export async function runManifest(
   let records: RunRecord[] = [];
   let failure: unknown;
   let imageFailure: { error: unknown } | undefined;
+  let pushFailures: string[] = [];
   try {
     const context = { manifest, config };
     // Without one in the config, the built-in scheduler: each container run starts once its own image is ready.
@@ -126,6 +133,7 @@ export async function runManifest(
       pipelinedScheduler({
         concurrency: manifest.concurrency,
         builds: manifest.buildConcurrency,
+        pushes: deps.settings.uploadConcurrency,
         cacheWarmupMs: deps.settings.cacheWarmupMs,
         uploadBacklogCap: deps.settings.uploadBacklogCap,
       });
@@ -138,17 +146,35 @@ export async function runManifest(
         prerunImages: images.images.map(({ imageHash, prerunImage }) => ({ id: imageHash, image: prerunImage })),
         containerRuns: manifest.runs.map((run) => ({ run, prerunImageId: imageOf.get(run.permutation) as string })),
         permutations: schedulerPermutations(manifest),
-        buildImage: (id) => images.ensure(id),
-        startContainerRun: (run) => runPermutation(run, context, runDeps, uploads),
+        buildImage: (id, progress) => images.ensure(id, progress),
+        startContainerRun: async (run, progress): Promise<ContainerRunDone> => {
+          const { record, committed, measurement } = await startContainerRun(run, context, runDeps, progress);
+          if (committed === undefined) return { record, ...(measurement !== undefined && { measurement }) };
+          const { image, reference } = committed;
+          if (reference === undefined) return { record, postrunImage: { image }, ...(measurement !== undefined && { measurement }) };
+          const pushing = { runId: run.runId, image, reference };
+          backlogChanged(1);
+          const push = {
+            start: async () => {
+              const reason = await pushPostrunImage(pushing, runtimeDocker, deps, forceQuit);
+              backlogChanged(-1);
+              return reason === undefined;
+            },
+            abandon: () => {
+              state.update(updateRun((s) => patchRun(s, run.runId, { error: notPushed(pushing, CANCELLED) })));
+              backlogChanged(-1);
+            },
+          };
+          return { record, postrunImage: { image, push }, ...(measurement !== undefined && { measurement }) };
+        },
         abandonContainerRun: (run) => abandonRun(run, context, runDeps, "beforeStart"),
-        uploadBacklog: () => uploads.backlog(),
       },
       { clock, stop: forceQuit, defaultSleepMs: config.schedulerSleepMs },
     );
     records = result.records;
+    pushFailures = result.pushFailures;
     imageFailure = result.imageFailures[0];
-    await uploads.drain(); // resolves early on Ctrl+C
-    // Thrown once the container runs that could run have, and their images have uploaded.
+    // Thrown once the container runs that could run have, and their images have been pushed.
     if (imageFailure !== undefined) throw imageFailure.error;
   } catch (error) {
     failure = error;
@@ -167,7 +193,7 @@ export async function runManifest(
       !forceQuit.aborted &&
       records.length === manifest.runs.length &&
       records.every(({ outcome, error }) => outcome === "completed" && error === undefined) &&
-      uploads.failures().length === 0;
+      pushFailures.length === 0;
     const status: ExecutionStatus = clean ? "complete" : "failed";
     const finished = executionRecord(status, new Date(clock.now()).toISOString());
     await record(finished);

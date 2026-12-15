@@ -31,7 +31,7 @@ export type ImagePreparer = {
    * Makes the image with this hash ready: pulled, or built, and pushed to the image store if there
    * is one. Inspects first if that hasn't been done. Throws its error if it can't, after marking it failed.
    */
-  ensure(imageHash: string): Promise<void>;
+  ensure(imageHash: string, progress?: (status: "building" | "pulling" | "pushing") => void): Promise<void>;
 };
 
 /**
@@ -65,13 +65,14 @@ export function createImagePreparer(
       ]),
     ));
 
-  const ensure = async (image: PlannedPermutation) => {
+  const ensure = async (image: PlannedPermutation, progress: (status: "building" | "pulling" | "pushing") => void) => {
     if (forceQuit.aborted) return set(image, "skipped");
     const [built, pulled] = await inspect();
     const { prerunImage, storedPrerunImage: reference } = image;
     const build = async () => {
       if (built.has(prerunImage)) return;
       set(image, "building");
+      progress("building");
       const permutation = dockerfileOf.get(image.imageHash);
       if (permutation === undefined) throw new Error(`No Dockerfile for ${prerunImage}: the manifest isn't this config's.`);
       await timed(deps, "build", () => buildPrerunImage(config.root, { permutation, image: prerunImage }, {}, config.build, runtimeDocker), prerunImage);
@@ -83,10 +84,12 @@ export function createImagePreparer(
         log.info({ reference }, "prerun image already in the runtime");
       } else if (await hostDocker.inRegistry(reference)) {
         set(image, "pulling");
+        progress("pulling");
         await timed(deps, "pullPrerun", () => runtimeDocker.pull(reference), prerunImage);
       } else {
         await build();
         set(image, "pushing");
+        progress("pushing");
         // Pushing it tags it as `reference` in the runtime, which is what its containers start from.
         await timed(deps, "pushPrerun", () => runtimeDocker.push(prerunImage, reference), prerunImage);
       }
@@ -103,10 +106,10 @@ export function createImagePreparer(
     inspect: async () => {
       await inspect();
     },
-    ensure: (imageHash) => {
+    ensure: (imageHash, progress = () => {}) => {
       const image = byHash.get(imageHash);
       if (image === undefined) return Promise.reject(new Error(`No pre-run image ${imageHash} in the manifest.`));
-      return deps.tracer.span("prerun image", { key: image.prerunImage, attributes: { "thunderjar.prerun_image": image.prerunImage } }, () => ensure(image));
+      return deps.tracer.span("prerun image", { key: image.prerunImage, attributes: { "thunderjar.prerun_image": image.prerunImage } }, () => ensure(image, progress));
     },
   };
 }

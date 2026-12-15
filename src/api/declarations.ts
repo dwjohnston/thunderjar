@@ -1172,8 +1172,13 @@ export type ConfigDeclaration = {
    * Decides what `run` does next. Thunderjar calls `schedule(state, actions)` with the execution as
    * it is now, and carries out the actions it returns.
    *
-   * - `state`: each image and container run with its status, plus `extraState`, values read on a timer.
-   * - `actions`: `buildImage`, `startContainerRun` and `sleep`, plus `extraActions`, functions of your own.
+   * - `state`: each pre-run image and container run with its status, from the start. Then each
+   *   post-run image and measurement run, once a container run leaves one. Plus `extraState`, values read on a timer.
+   * - `actions`: `buildImage`, `startContainerRun`, `pushPostrunImage`, `startMeasurementRun` and
+   *   `sleep`, plus `extraActions`, functions of your own.
+   *
+   * The execution ends once every container run is done, and every post-run image is pushed and
+   * every measurement run measured, or has failed.
    *
    * `pipelinedScheduler` is a ready-made one that starts each container run as soon as its own image is ready.
    *

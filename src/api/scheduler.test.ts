@@ -18,6 +18,8 @@ import {
   type BuiltInSchedulerActions,
   type BuiltInSchedulerState,
   type ContainerRunStatus,
+  type MeasurementRunStatus,
+  type PostrunImageStatus,
   type PrerunImageStatus,
   pipelinedScheduler,
   type SchedulerAction,
@@ -26,6 +28,8 @@ import {
 const actions: BuiltInSchedulerActions = {
   buildImage: (image) => ({ kind: "buildImage", prerunImageId: image.id }),
   startContainerRun: (run) => ({ kind: "startContainerRun", runId: run.runId }),
+  pushPostrunImage: (image) => ({ kind: "pushPostrunImage", runId: image.runId }),
+  startMeasurementRun: (run) => ({ kind: "startMeasurementRun", runId: run.runId }),
   sleep: (ms) => ({ kind: "sleep", ms }),
 };
 
@@ -37,7 +41,8 @@ function state(
 ): BuiltInSchedulerState {
   return {
     now: 10_000,
-    uploadBacklog: 0,
+    postrunImages: [],
+    measurementRuns: [],
     permutations: [],
     extraActionsInProgress: [],
     prerunImages: images.map((status, i) => ({ id: "abcdefgh"[i]!, image: `image-${i}`, status })),
@@ -53,12 +58,19 @@ function state(
   };
 }
 
+/** Post-run images, as `[runId, status]`. */
+const postrun = (...images: [string, PostrunImageStatus][]) => images.map(([runId, status]) => ({ runId, image: `postrun-${runId}`, status }));
+/** Measurement runs, as `[runId, status]`. */
+const measurements = (...runs: [string, MeasurementRunStatus][]) => runs.map(([runId, status]) => ({ runId, status }));
+
 /** What `actions` asks for, as `build a` or `start r1`. */
 const described = (asked: readonly (SchedulerAction | false | null | undefined)[]) =>
   asked.flatMap((action) => {
     if (!action) return [];
     if (action.kind === "buildImage") return [`build ${action.prerunImageId}`];
     if (action.kind === "startContainerRun") return [`start ${action.runId}`];
+    if (action.kind === "pushPostrunImage") return [`push ${action.runId}`];
+    if (action.kind === "startMeasurementRun") return [`measure ${action.runId}`];
     return [action.kind];
   });
 
@@ -103,9 +115,35 @@ describe(pipelinedScheduler, () => {
     });
   });
 
-  test("starts nothing while more post-run images than the cap wait to upload, but still builds", () => {
-    const given = state(["not-built", "ready"], [["r1", "p1", "b", "not-run"]], { uploadBacklog: 5 });
+  test("counts committing container runs against the concurrency", () => {
+    expect(schedule({ concurrency: 1 }, state(["ready"], [["r1", "p1", "a", "committing", 0], ["r2", "p2", "a", "not-run"]]))).toEqual([]);
+  });
 
-    expect(schedule({ concurrency: 1, uploadBacklogCap: 4 }, given)).toEqual(["build a"]);
+  test("starts nothing while more post-run images than the cap wait to push, but still builds", () => {
+    const waiting = postrun(["r0", "pushing"], ["r1", "ready"], ["r2", "ready"], ["r3", "ready"], ["r4", "ready"]);
+    const given = state(["not-built", "ready"], [["r5", "p1", "b", "not-run"]], { postrunImages: waiting });
+
+    expect(schedule({ concurrency: 1, uploadBacklogCap: 4, pushes: 1 }, given)).toEqual(["build a"]);
+  });
+
+  test("pushes post-run images as they're ready, up to `pushes` at a time", () => {
+    const given = state([], [], { postrunImages: postrun(["r1", "pushing"], ["r2", "local"], ["r3", "ready"], ["r4", "ready"], ["r5", "ready"]) });
+
+    expect(schedule({ concurrency: 1, pushes: 3 }, given)).toEqual(["push r3", "push r4"]);
+  });
+
+  test("measures before starting more container runs, and both share the concurrency", () => {
+    const given = state(["ready"], [["r1", "p1", "a", "completed", 0], ["r2", "p2", "a", "running", 0], ["r3", "p3", "a", "not-run"]], {
+      measurementRuns: measurements(["r1", "ready"]),
+    });
+
+    expect(schedule({ concurrency: 2 }, given)).toEqual(["measure r1"]);
+    expect(schedule({ concurrency: 3 }, given)).toEqual(["measure r1", "start r3"]);
+  });
+
+  test("counts measuring against the concurrency", () => {
+    const given = state(["ready"], [["r1", "p1", "a", "completed", 0], ["r2", "p2", "a", "not-run"]], { measurementRuns: measurements(["r1", "measuring"]) });
+
+    expect(schedule({ concurrency: 1 }, given)).toEqual([]);
   });
 });

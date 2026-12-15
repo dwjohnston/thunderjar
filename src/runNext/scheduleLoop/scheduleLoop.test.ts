@@ -17,7 +17,7 @@ import { describe, expect, test } from "bun:test";
 import { type AnySchedulerDeclaration, type BuiltInSchedulerState, declareScheduler } from "../../api/scheduler.ts";
 import { FakeClock } from "../../services/Clock/FakeClock.ts";
 import type { PlannedRun, RunRecord } from "../types.ts";
-import { scheduleLoop, type ScheduleLoopWork } from "./scheduleLoop.ts";
+import { type ContainerRunDone, scheduleLoop, type ScheduleLoopWork } from "./scheduleLoop.ts";
 
 const plannedRun = (runId: string, permutationHash = runId): PlannedRun => ({
   runId,
@@ -28,14 +28,20 @@ const plannedRun = (runId: string, permutationHash = runId): PlannedRun => ({
   postrunImage: `postrun-${runId}`,
 });
 
+/** What a finished container run leaves: a post-run image to push, or one with no image store to push to, and a measurement run. */
+type Leaves = { postrun?: "push" | "local"; measure?: boolean };
+
 /**
- * Work whose builds and container runs a test finishes by hand. `log` lists what was started, e.g.
- * `build a` or `start r1`, and `finishBuild`, `failBuild` and `finishRun` end one.
+ * Work whose builds, container runs, pushes and measurement runs a test finishes by hand. `log`
+ * lists what was started, e.g. `build a`, `start r1`, `push r1` or `measure r1`, and `finishBuild`,
+ * `failBuild`, `commit`, `finishRun`, `finishPush` and `finishMeasuring` move one on.
  */
 function manualWork(images: string[], runs: { runId: string; image: string; permutationHash?: string }[]) {
   const log: string[] = [];
   const builds = new Map<string, PromiseWithResolvers<void>>();
-  const started = new Map<string, PromiseWithResolvers<RunRecord>>();
+  const started = new Map<string, { done: PromiseWithResolvers<ContainerRunDone>; committing(): void }>();
+  const pushes = new Map<string, PromiseWithResolvers<boolean>>();
+  const measuring = new Map<string, PromiseWithResolvers<RunRecord>>();
   const work: ScheduleLoopWork = {
     prerunImages: images.map((id) => ({ id, image: `image-${id}` })),
     containerRuns: runs.map(({ runId, image, permutationHash }) => ({ run: plannedRun(runId, permutationHash), prerunImageId: image })),
@@ -45,31 +51,70 @@ function manualWork(images: string[], runs: { runId: string; image: string; perm
       builds.set(id, build);
       return build.promise;
     },
-    startContainerRun: (run) => {
+    startContainerRun: (run, progress) => {
       log.push(`start ${run.runId}`);
-      const running = Promise.withResolvers<RunRecord>();
-      started.set(run.runId, running);
-      return running.promise;
+      const done = Promise.withResolvers<ContainerRunDone>();
+      started.set(run.runId, { done, committing: progress.committing });
+      return done.promise;
     },
     abandonContainerRun: async (run) => {
       log.push(`abandon ${run.runId}`);
       return { runId: run.runId, outcome: "abandoned", startedAt: 0, finishedAt: 0 };
     },
-    uploadBacklog: () => 0,
     permutations: [],
   };
+  const record = (runId: string, outcome: RunRecord["outcome"], error?: string): RunRecord => ({ runId, outcome, startedAt: 0, finishedAt: 0, ...(error !== undefined && { error }) });
   return {
     work,
     log,
     finishBuild: (id: string) => builds.get(id)?.resolve(),
     failBuild: (id: string, error: Error) => builds.get(id)?.reject(error),
-    finishRun: (runId: string, outcome: RunRecord["outcome"] = "completed") => started.get(runId)?.resolve({ runId, outcome, startedAt: 0, finishedAt: 0 }),
+    commit: (runId: string) => started.get(runId)?.committing(),
+    finishRun: (runId: string, outcome: RunRecord["outcome"] = "completed", leaves: Leaves = {}) =>
+      started.get(runId)?.done.resolve({
+        record: record(runId, outcome),
+        ...(leaves.postrun !== undefined && {
+          postrunImage: {
+            image: `postrun-${runId}`,
+            ...(leaves.postrun === "push" && {
+              push: {
+                start: () => {
+                  log.push(`push ${runId}`);
+                  const push = Promise.withResolvers<boolean>();
+                  pushes.set(runId, push);
+                  return push.promise;
+                },
+                abandon: () => log.push(`abandon push ${runId}`),
+              },
+            }),
+          },
+        }),
+        ...(leaves.measure === true && {
+          measurement: {
+            start: () => {
+              log.push(`measure ${runId}`);
+              const measured = Promise.withResolvers<RunRecord>();
+              measuring.set(runId, measured);
+              return measured.promise;
+            },
+            abandon: async () => {
+              log.push(`abandon measuring ${runId}`);
+              return record(runId, outcome, "not measured");
+            },
+          },
+        }),
+      }),
+    finishPush: (runId: string, pushed = true) => pushes.get(runId)?.resolve(pushed),
+    finishMeasuring: (runId: string, error?: string) => measuring.get(runId)?.resolve(record(runId, "completed", error ?? undefined)),
+    measuredRecord: (runId: string) => record(runId, "completed"),
   };
 }
 
-/** Builds every image it can and starts every container run whose image is ready. */
+/** Builds every image it can, starts every container run whose image is ready, and pushes and measures all it can. */
 const greedy = declareScheduler({
   schedule: (state, actions) => [
+    ...state.postrunImages.filter((image) => image.status === "ready").map(actions.pushPostrunImage),
+    ...state.measurementRuns.filter((run) => run.status === "ready").map(actions.startMeasurementRun),
     ...state.prerunImages.filter((image) => image.status === "not-built").map(actions.buildImage),
     ...state.containerRuns
       .filter((run) => run.status === "not-run" && state.prerunImages.some((image) => image.id === run.prerunImageId && image.status === "ready"))
@@ -130,8 +175,98 @@ describe(scheduleLoop, () => {
       ["ready", "not-run"],
       ["ready", "running"],
     ]);
-    expect(states[0]).toMatchObject({ now: 100, uploadBacklog: 0, extraActionsInProgress: [], prerunImages: [{ id: "a", image: "image-a" }], permutations: [] });
+    expect(states[0]).toMatchObject({
+      now: 100,
+      extraActionsInProgress: [],
+      prerunImages: [{ id: "a", image: "image-a" }],
+      postrunImages: [],
+      measurementRuns: [],
+      permutations: [],
+    });
     expect(states[2]).toMatchObject({ now: 1_100, containerRuns: [{ runId: "r1", prerunImageId: "a", iteration: 1, startedAt: 100 }] });
+  });
+
+  test("a container run goes running → committing → its outcome, then its post-run image and measurement run are listed, pushed and measured", async () => {
+    const clock = new FakeClock();
+    const { scheduler, states } = watching();
+    const { work, log, finishBuild, commit, finishRun, finishPush, finishMeasuring } = manualWork(["a"], [{ runId: "r1", image: "a" }]);
+    const running = loop(scheduler, work, clock);
+    await clock.advance(0);
+    finishBuild("a");
+    await clock.advance(1_000); // a sleep, so schedule sees it running
+    commit("r1");
+    await clock.advance(0);
+    finishRun("r1", "completed", { postrun: "push", measure: true });
+    await clock.advance(1_000); // and sees them pushing and measuring
+    finishPush("r1");
+    finishMeasuring("r1");
+    const { records, pushFailures } = await running;
+
+    const seen = states.map(({ containerRuns, postrunImages, measurementRuns }) => [containerRuns[0]?.status, postrunImages[0]?.status, measurementRuns[0]?.status]);
+    expect(seen).toEqual([
+      ["not-run", undefined, undefined],
+      ["not-run", undefined, undefined],
+      ["running", undefined, undefined],
+      ["committing", undefined, undefined],
+      ["completed", "ready", "ready"],
+      ["completed", "pushing", "measuring"],
+    ]);
+    expect(log).toEqual(["build a", "start r1", "push r1", "measure r1"]);
+    expect(records).toEqual([{ runId: "r1", outcome: "completed", startedAt: 0, finishedAt: 0 }]);
+    expect(pushFailures).toEqual([]);
+  });
+
+  test("an agent that times out keeps its outcome, and a local post-run image needs nothing more", async () => {
+    const clock = new FakeClock();
+    const { scheduler, states } = watching();
+    const { work, finishBuild, finishRun } = manualWork(["a"], [{ runId: "r1", image: "a" }]);
+    const running = loop(scheduler, work, clock);
+    await clock.advance(0);
+    finishBuild("a");
+    await clock.advance(0);
+    finishRun("r1", "timedOut", { postrun: "local" });
+    const { records } = await running;
+
+    // A local image needs nothing more, so the loop ends without calling schedule again.
+    expect(states.at(-1)?.postrunImages).toEqual([]);
+    expect(records[0]?.outcome).toBe("timedOut");
+  });
+
+  test("a measurement run's record replaces its container run's, and a failed push comes back", async () => {
+    const clock = new FakeClock();
+    const { work, finishBuild, finishRun, finishPush, finishMeasuring } = manualWork(["a"], [{ runId: "r1", image: "a" }]);
+    const running = loop(greedy, work, clock);
+    await clock.advance(0);
+    finishBuild("a");
+    await clock.advance(0);
+    finishRun("r1", "completed", { postrun: "push", measure: true });
+    await clock.advance(0);
+    finishPush("r1", false);
+    finishMeasuring("r1", "Measuring it failed: boom");
+    const { records, pushFailures } = await running;
+
+    expect(records[0]?.error).toBe("Measuring it failed: boom");
+    expect(pushFailures).toEqual(["r1"]);
+  });
+
+  test("an image's pulling or pushing is shown as it happens", async () => {
+    const clock = new FakeClock();
+    const { scheduler, states } = watching();
+    const statuses: ((status: "building" | "pulling" | "pushing") => void)[] = [];
+    const build = Promise.withResolvers<void>();
+    const { work } = manualWork(["a"], [{ runId: "r1", image: "a" }]);
+    work.buildImage = (_id, progress) => {
+      statuses.push(progress);
+      return build.promise;
+    };
+    const running = loop(scheduler, work, clock).catch((error: unknown) => error);
+    await clock.advance(0);
+    statuses[0]?.("pushing");
+    await clock.advance(0);
+    build.reject(new Error("no"));
+    await running;
+
+    expect(states.map((state) => state.prerunImages[0]?.status)).toEqual(["not-built", "pushing"]);
   });
 
   test("gives schedule each permutation, as work describes it", async () => {
@@ -346,6 +481,31 @@ describe(scheduleLoop, () => {
 
       expect((await running).records).toMatchObject([{ outcome: "completed" }]);
     });
+  });
+
+  test("once stop aborts, measurement runs and pushes not yet started are abandoned too", async () => {
+    const clock = new FakeClock();
+    const stop = new AbortController();
+    const holding = declareScheduler({
+      // Starts container runs, but never pushes or measures.
+      schedule: (state, actions) => [
+        ...state.prerunImages.filter((image) => image.status === "not-built").map(actions.buildImage),
+        ...state.containerRuns.filter((run) => run.status === "not-run" && state.prerunImages[0]?.status === "ready").map(actions.startContainerRun),
+      ],
+    });
+    const { work, log, finishBuild, finishRun } = manualWork(["a"], [{ runId: "r1", image: "a" }]);
+    const running = loop(holding, work, clock, stop.signal);
+    await clock.advance(0);
+    finishBuild("a");
+    await clock.advance(0);
+    finishRun("r1", "completed", { postrun: "push", measure: true });
+    await clock.advance(0);
+    stop.abort();
+    const { records, pushFailures } = await running;
+
+    expect(log).toEqual(["build a", "start r1", "abandon measuring r1", "abandon push r1"]);
+    expect(records[0]?.error).toBe("not measured");
+    expect(pushFailures).toEqual(["r1"]);
   });
 
   test("once stop aborts, nothing more starts, a container run in progress finishes, and the rest are abandoned in order", async () => {

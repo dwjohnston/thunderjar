@@ -97,9 +97,17 @@ Decisions taken where this note left them open:
 - **Waking early:** a change ends a sleep early: an image ready or failed, a container run or extra action finished, or an extra state value read.
 - **Several sleeps:** the shortest wins.
 - **Extra actions in progress:** Thunderjar tracks them, in `state.extraActionsInProgress`.
-- **After a container finishes:** `startContainerRun` runs it to the end: collect, measure, record, upload.
-- **Built-in state:** `now`, `prerunImages`, `containerRuns`, `permutations` (each one's harness, model and API key names, so a scheduler can pace runs that share a model), `uploadBacklog` and `extraActionsInProgress`.
-- **Ignored actions:** a build of an image that isn't `not-built`, or a start of a container run that isn't `not-run` or whose image isn't `ready`.
+- **After a container finishes:** a container run ends at its commit. Its push and its measuring are separate, and the scheduler starts each:
+  - `postrunImages` and `measurementRuns` list them once they exist: a post-run image once its container run is committed, a measurement run once its agent has completed, if the task has measurements.
+  - `actions.pushPostrunImage` and `actions.startMeasurementRun` start them.
+- **Statuses:**
+  - `prerunImages`: `not-built`, `building`, `pulling`, `pushing`, `ready`, `failed`.
+  - `containerRuns`: `not-run`, `running` (its agent), `committing`, then `completed`, `crashed` or `timedOut`; or `abandoned`.
+  - `postrunImages`: `ready`, `pushing`, `pushed`, `failed`, or `local` with no image store.
+  - `measurementRuns`: `ready`, `measuring`, `measured`, `failed`.
+- **Built-in state:** `now`, `prerunImages`, `containerRuns`, `postrunImages`, `measurementRuns`, `permutations` (each one's harness, model and API key names, so a scheduler can pace runs that share a model) and `extraActionsInProgress`.
+- **Ignored actions:** a build of an image that isn't `not-built`, a start of a container run that isn't `not-run` or whose image isn't `ready`, or a push or measurement run that isn't `ready`.
+- **The end:** once every container run is final, and so is everything on `postrunImages` and `measurementRuns`. On Ctrl+C, a stop or a stall, pushes and measurement runs not yet started are abandoned too.
 - **`false`, `null` and `undefined`** in the returned array are skipped, so an action can sit behind `&&`.
 - **An image that fails:** only its own container runs are abandoned. The rest run, then its error is thrown and the execution is failed.
 - **Stalls:** if nothing is in progress and `schedule` starts nothing for 10 minutes, the rest are abandoned and the execution fails.

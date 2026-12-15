@@ -13,7 +13,7 @@ flowchart TD
   deps -->|"Dependencies"| L1["runCommand(name, options, deps)"]
   L1 -->|"resolveTestCase, preflight"| L2["runTestCase(config, deps, mode)"]
   L2 -->|"plan (ensureImages only for --build-only)"| L3["runManifest(manifest, config, deps)"]
-  L3 -->|"scheduleLoop: builds images, starts runs"| run["runPermutation(run, context, deps, uploads)"]
+  L3 -->|"scheduleLoop: builds, starts, pushes, measures"| run["startContainerRun(run, context, deps, progress)"]
 ```
 
 `dependencies()` only maps one shape onto the other:
@@ -39,13 +39,13 @@ Never build a service here or in the command: add it to `Services` and build it 
 - `ensureImages/`
   - Pulls or builds each pre-run image the runtime lacks.
 - `runManifest/`
-  - Level 3. Records the execution, schedules the runs, drains the uploads.
+  - Level 3. Records the execution, and has the scheduler build, run, push and measure.
 - `scheduleLoop/`
-  - Runs the scheduler: the config's `scheduler`, or else `pipelinedScheduler` (src/api/scheduler.ts) with the run's concurrency, cache warm-up and upload backlog cap. Calls its `schedule(state, actions)`, carries out the actions, and builds images as it's asked, so a container run starts once its own image is ready.
+  - Runs the scheduler: the config's `scheduler`, or else `pipelinedScheduler` (src/api/scheduler.ts) with the run's concurrency, cache warm-up and upload backlog cap. Calls its `schedule(state, actions)` and carries out the actions. Four lists: pre-run images and container runs (planned), then post-run images and measurement runs (listed as container runs produce them). A container run starts once its own image is ready.
 - `runPermutation/`
-  - One run: agent, commit, record, then upload and measure. Never throws.
+  - `startContainerRun`: agent, commit, record, and it hands back the measuring for the scheduler to start. `runPermutation`: the same, then upload and measure straight away. Neither throws.
 - `uploadQueue/`
-  - Pushes post-run images with its own concurrency.
+  - `pushPostrunImage`: pushes one post-run image, which the scheduler starts. The queue, with its own concurrency, is what `runPermutation` uses.
 - `hooks/`, `timed/`
   - The runtime's hooks, once each per execution; phase timings into the state.
 
