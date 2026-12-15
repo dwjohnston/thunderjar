@@ -9,7 +9,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { ranAtLabel, runName } from "./TaskPage.tsx";
+import { allTicked, ranAtLabel, runName, toggleAll } from "./TaskPage.tsx";
 import type { TaskRun } from "./taskRuns.ts";
 
 describe(runName, () => {
@@ -21,5 +21,21 @@ describe(runName, () => {
 describe(ranAtLabel, () => {
   test("shows the date and time to the minute, in UTC", () => {
     expect(ranAtLabel("2026-12-01T09:15:42.123Z")).toBe("2026-12-01 09:15 UTC");
+  });
+});
+
+describe(toggleAll, () => {
+  test("ticks every item when some are unticked", () => {
+    expect([...toggleAll(new Set(["apples"]), ["apples", "pears"])]).toEqual(["apples", "pears"]);
+  });
+
+  test("unticks every item when all are ticked", () => {
+    expect(toggleAll(new Set(["apples", "pears"]), ["apples", "pears"]).size).toBe(0);
+  });
+});
+
+describe(allTicked, () => {
+  test("is false with nothing to tick", () => {
+    expect(allTicked(new Set(), [])).toBe(false);
   });
 });
