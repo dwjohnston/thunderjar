@@ -212,3 +212,9 @@ bun run storybook:build   # static build to .storybook-static/
 
 - Stories that need data pass a fake `ViewDataSource` through `DataSourceContext.Provider`, never the network.
 - The toolbar's Theme toggle sets `data-theme` on the root, which `styles.css` reads to force light or dark. The app never sets it, so it follows the system.
+
+## Screenshots of the viewer
+
+`screenshots/view/` holds committed PNGs of each `thunderjar view` page (executions, tasks, an execution, a task, a comparison), in light and dark, served on fixture 0203's store. After changing the viewer, run `bun run screenshots:docker` (or `bun run screenshots` without Docker) and commit the PNGs: the PR then shows GitHub's image diff. The Screenshots workflow fails if they're stale. It runs in the pinned Playwright image, so PNGs made outside Docker can differ in fonts.
+
+It needs Chromium (`bunx playwright install --with-deps chromium`), so it's a script, not part of `bun test`.
