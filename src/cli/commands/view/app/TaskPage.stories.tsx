@@ -1,0 +1,48 @@
+/**
+ * 🤖
+ * This file was created with AI
+ *
+ * Harness: Claude Code
+ * Supervising engineer: David Johnston
+ *
+ * Humans: add your notes here
+ */
+
+// Stories for a task's groupings page, on made-up runs from a fake data source.
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { DataSourceContext } from "./dataSource.ts";
+import { mergesAsItems, taskHash, variantsOf } from "./groupings.ts";
+import { sampleTaskRuns, sampleTaskSource } from "./sampleTaskRuns.ts";
+import { RunDetail, TaskPage, VariantsPopover } from "./TaskPage.tsx";
+
+const meta: Meta = { title: "Task page/Groupings" };
+export default meta;
+
+const data = sampleTaskRuns();
+
+/** The query that treats the two hashes of agents-md as the same. */
+const agentsMdMerged = taskHash(data.task, mergesAsItems(data.runs, [{ axis: "promptSet", keys: variantsOf(data.runs, "promptSet").filter((v) => v.name === "agents-md").map((v) => v.key) }])).split("?")[1]!;
+
+const page = (query: string, source = sampleTaskSource(data)) => (
+  <DataSourceContext.Provider value={source}>
+    <main>
+      <TaskPage task="is-prime" query={query} />
+    </main>
+  </DataSourceContext.Provider>
+);
+
+export const Groupings: StoryObj = { render: () => page("") };
+
+export const WithHashesTreatedAsTheSame: StoryObj = { render: () => page(agentsMdMerged) };
+
+export const NoRuns: StoryObj = { render: () => page("", sampleTaskSource({ task: "is-prime", metrics: [], runs: [] })) };
+
+export const Variants: StoryObj = {
+  render: () => <VariantsPopover axis="promptSet" runs={data.runs} merges={[]} style={{ position: "static" }} onMerges={() => {}} onClose={() => {}} />,
+};
+
+export const RunDetails: StoryObj = { render: () => <RunDetail run={data.runs[0]!} onClose={() => {}} /> };
+
+export const RunWithoutAReply: StoryObj = {
+  render: () => <RunDetail run={{ ...data.runs[1]!, reply: { outcome: "unavailable", reason: "the harness left no result file" } }} onClose={() => {}} />,
+};

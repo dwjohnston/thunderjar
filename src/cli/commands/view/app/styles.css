@@ -9,6 +9,15 @@
   --complete: #237a3b;
   --partial: #bc4c00;
   --running: #9a6700;
+  /* Each parameter's colour on the task page, in display order: base image, code state, prompt set, initial prompt, harness · model. */
+  --axis-0: light-dark(#8a7fa8, #a99fc6);
+  --axis-1: light-dark(#6f8fa6, #93b0c6);
+  --axis-2: light-dark(#7d9a7a, #9fbb9b);
+  --axis-3: light-dark(#a8925e, #c7b07c);
+  --axis-4: light-dark(#b07f6e, #cf9f8e);
+  --card: light-dark(#fbfbfc, #1c1c20);
+  --faint: light-dark(#c4c4ca, #4a4a52);
+  --selected: light-dark(#eef1f8, #1f2330);
 }
 /* Dark when the system is, unless `data-theme="light"` forces light. The app never sets
    `data-theme`; Storybook's theme toggle does. */
@@ -223,4 +232,595 @@ tr.outdated td.measure {
 /* Measured with older collectors than its harness's latest. */
 .older-collectors {
   color: var(--partial);
+}
+
+/* ---- The task page: groupings, and the comparison of some of them ---- */
+.small {
+  font-size: 12px;
+}
+.page-note {
+  margin-top: 24px;
+  max-width: 80ch;
+}
+.page-note p {
+  margin: 0 0 6px;
+}
+.scroll {
+  overflow-x: auto;
+}
+.controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0;
+}
+.controls-row .spacer {
+  flex: 1;
+}
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+main button:not(.link):not(.sort):not(.expand):not(.pill-button) {
+  font: inherit;
+  font-size: 13px;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--faint);
+  border-radius: 8px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+main button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+main button[aria-pressed="true"] {
+  background: var(--fg);
+  color: var(--bg);
+  border-color: var(--fg);
+}
+main button.small-button {
+  padding: 1px 8px;
+  margin: 0 8px;
+}
+/* A parameter's variant: its name, and a tab of its hash, dashed if it pools several. */
+.pill {
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 100%;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 999px;
+  overflow: hidden;
+  vertical-align: middle;
+  background: color-mix(in srgb, var(--c) 18%, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--c) 45%, var(--bg));
+  color: color-mix(in srgb, var(--c) 70%, var(--fg));
+}
+.pill.merged {
+  border-style: dashed;
+}
+.pill-name {
+  flex: 1;
+  padding: 1px 7px 1px 9px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pill-hash {
+  display: flex;
+  align-items: center;
+  padding: 0 7px;
+  font: 500 11px ui-monospace, monospace;
+  background: color-mix(in srgb, var(--c) 30%, var(--bg));
+  border-left: 1px solid color-mix(in srgb, var(--c) 45%, var(--bg));
+}
+/* Pills in a column are as wide as the column, so they line up. */
+td.pill-cell {
+  width: 1px;
+  white-space: nowrap;
+}
+td.pill-cell .pill {
+  display: flex;
+  width: 100%;
+}
+.pill-button {
+  all: unset;
+  cursor: pointer;
+  border-radius: 999px;
+}
+.pill-button[aria-expanded="true"] .pill,
+.axis-header[aria-expanded="true"] {
+  box-shadow: 0 0 0 2px var(--fg);
+  border-radius: 999px;
+}
+.axis-label {
+  color: color-mix(in srgb, var(--c) 75%, var(--fg));
+  font-weight: 700;
+}
+th button.sort {
+  all: unset;
+  cursor: pointer;
+  font-weight: 600;
+}
+th button.sort:hover,
+th button.sort.on {
+  color: var(--fg);
+}
+th button.axis-header {
+  color: color-mix(in srgb, var(--c) 75%, var(--fg));
+  padding: 0 4px;
+}
+table.groupings {
+  width: max-content;
+  min-width: 100%;
+}
+table.groupings td,
+table.groupings th {
+  white-space: nowrap;
+  vertical-align: middle;
+}
+table.groupings tr.ticked td {
+  background: var(--selected);
+}
+.row-controls {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+button.expand {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  width: 24px;
+  cursor: pointer;
+}
+button.expand[aria-expanded="true"] {
+  color: var(--fg);
+}
+tr.run-row td {
+  background: var(--card);
+  font-size: 12px;
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+tr.run-row td:first-child {
+  box-shadow: inset 3px 0 0 var(--faint);
+}
+tr.run-row.last td {
+  border-bottom: 2px solid var(--faint);
+}
+.run-id {
+  margin-left: 30px;
+}
+.raw-hash {
+  margin-right: 10px;
+  color: color-mix(in srgb, var(--c) 70%, var(--fg));
+}
+.raw-hash code {
+  padding: 0 5px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--c) 22%, var(--bg));
+}
+/* A rate as a bar. */
+.bar {
+  display: inline-block;
+  width: 48px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+  vertical-align: middle;
+}
+.bar i {
+  display: block;
+  height: 100%;
+  background: var(--complete);
+}
+/* A dot per container run, and a tick at the median. */
+.spread {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.strip {
+  position: relative;
+  display: inline-block;
+  width: 120px;
+  height: 18px;
+  border-bottom: 1px solid var(--line);
+  --g: var(--muted);
+}
+.strip.wide {
+  flex: 1;
+  width: auto;
+  min-width: 100px;
+  height: 22px;
+}
+.strip i {
+  position: absolute;
+  top: 7px;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  border-radius: 50%;
+  background: var(--g);
+  opacity: 0.45;
+}
+.strip b {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  margin-left: -1.5px;
+  background: var(--g);
+}
+.strip:not(.wide) b {
+  width: 2px;
+  background: var(--fg);
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 3px 1px 10px;
+  border: 1px dashed var(--fg);
+  border-radius: 999px;
+  font-size: 12px;
+}
+main .chip button {
+  border: 0;
+  border-radius: 999px;
+  padding: 0 8px;
+}
+.dropdown {
+  position: relative;
+}
+.dropdown-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 5;
+  width: 320px;
+  max-height: 380px;
+  overflow: auto;
+  padding: 8px;
+  background: var(--bg);
+  border: 1px solid var(--faint);
+  border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+}
+.dropdown-menu.right {
+  left: auto;
+  right: 0;
+}
+.dropdown-menu input[type="search"] {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 6px;
+  padding: 5px 8px;
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--faint);
+  border-radius: 8px;
+}
+.dropdown-menu label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 4px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.dropdown-menu label:hover {
+  background: var(--hover);
+}
+.dropdown-menu .grow {
+  flex: 1;
+}
+.dropdown-heading {
+  margin: 8px 4px 2px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.dropdown-actions {
+  display: flex;
+  gap: 6px;
+}
+.popover {
+  position: absolute;
+  z-index: 15;
+  width: min(400px, calc(100vw - 16px));
+  max-height: min(480px, 70vh);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  background: var(--bg);
+  border: 1px solid var(--faint);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
+}
+.popover-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 6px;
+  border-bottom: 2px solid color-mix(in srgb, var(--c) 50%, var(--bg));
+}
+.popover-merges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.popover-foot {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.variant-name {
+  padding: 4px 0 2px;
+}
+.variant-name > b {
+  display: block;
+}
+.variant {
+  display: grid;
+  grid-template-columns: 20px auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  padding: 2px 0;
+}
+.hash-tag {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--c) 22%, var(--bg));
+}
+.merge-tag {
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px dashed var(--fg);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.compare-bar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 12px 0;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+}
+a.button {
+  padding: 5px 12px;
+  border: 1px solid var(--faint);
+  border-radius: 8px;
+  text-decoration: none;
+}
+a.button.primary {
+  background: var(--fg);
+  color: var(--bg);
+  border-color: var(--fg);
+  font-weight: 600;
+}
+a.button.disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 19;
+  background: rgba(20, 22, 28, 0.3);
+}
+.drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  width: min(600px, 100%);
+  box-sizing: border-box;
+  overflow: auto;
+  padding: 24px;
+  background: var(--bg);
+  box-shadow: -24px 0 48px rgba(0, 0, 0, 0.18);
+}
+.drawer h2,
+.drawer h3,
+.drawer-head p {
+  margin: 0;
+}
+.drawer-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0 6px;
+}
+.run-full-id code {
+  overflow-wrap: anywhere;
+}
+.reply {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+/* The comparison. */
+.box {
+  margin: 14px 0;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.box h3 {
+  margin: 0 0 8px;
+}
+.warn,
+.warn-inline {
+  border-left: 3px solid var(--axis-4);
+  padding: 2px 10px;
+}
+.warn-inline {
+  display: block;
+}
+.empty {
+  padding: 22px;
+  border: 1px dashed var(--faint);
+  border-radius: 12px;
+  color: var(--muted);
+  text-align: center;
+}
+table.parameters {
+  width: auto;
+}
+table.parameters td,
+table.parameters th {
+  vertical-align: middle;
+}
+table.parameters tr.off td:not(:first-child) {
+  opacity: 0.35;
+}
+.grouping-toggle {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+}
+/* A grouping's letter: hollow if worked out from only some of its runs. */
+.letter {
+  display: inline-block;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--g);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 22px;
+  text-align: center;
+  box-sizing: border-box;
+}
+.letter.hollow {
+  background: var(--bg);
+  color: var(--g);
+  box-shadow: inset 0 0 0 2px var(--g);
+}
+.three {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 18px;
+}
+.strip-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 3px 0;
+}
+.strip-none {
+  flex: 1;
+}
+.strip-value {
+  width: 70px;
+  text-align: right;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.strip-axis {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 80px 0 32px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.toggle {
+  display: inline-flex;
+  gap: 4px;
+}
+.measurement-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 240px) minmax(0, 1fr) 110px;
+  gap: 12px;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.coverage {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--partial);
+}
+/* A measurement's own axis: letters above it, stacked where they'd overlap, its ticks below. */
+.track {
+  position: relative;
+  margin: 0 12px;
+}
+.track::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--axis-top);
+  border-top: 1px solid var(--faint);
+}
+.track .tick {
+  position: absolute;
+  top: var(--axis-top);
+  height: 4px;
+  border-left: 1px solid var(--faint);
+}
+.track .tick-label {
+  position: absolute;
+  top: calc(var(--axis-top) + 5px);
+  transform: translateX(-50%);
+  font-size: 11px;
+  line-height: 1;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.measurement-best {
+  font-size: 12px;
+  text-align: right;
+}
+.no-data {
+  display: block;
+}
+table.measurements {
+  width: auto;
+}
+table.measurements td.best {
+  font-weight: 700;
+}
+@media (max-width: 600px) {
+  .measurement-row {
+    grid-template-columns: minmax(0, 1fr) 80px;
+  }
+  .measurement-row .track {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }
