@@ -1,0 +1,89 @@
+#!/usr/bin/env bun
+/**
+ * 🤖
+ * This file was created with AI
+ *
+ * Harness: Claude Code
+ * Supervising engineer: David Johnston
+ *
+ *
+ * Humans: add your notes here
+ *
+ *
+ */
+/**
+ * Screenshots each page of `thunderjar view`, served on fixture 0203's run data store, in light and
+ * dark, into screenshots/view/<page>-<theme>.png. The PNGs are committed, so a PR that changes the
+ * viewer shows GitHub's image diff for them. Copied from catwalk's scripts/screenshots.ts.
+ *
+ *   bun run screenshots                 into screenshots/view
+ *   bun run screenshots --out <dir>     another output folder
+ *
+ * Fonts differ between machines; `bun run screenshots:docker` runs it in the pinned Playwright image.
+ */
+import { $ } from "bun";
+import { Command } from "commander";
+import { chromium } from "playwright";
+import { startViewServer } from "../src/cli/commands/view/view.ts";
+import { openStore } from "../src/cli/dataDir.ts";
+import { compareHash, groupingsOf } from "../src/cli/commands/view/app/groupings.ts";
+import type { TaskRuns } from "../src/cli/commands/view/app/taskRuns.ts";
+import { REPO_ROOT, scenario } from "../src/testing/scenario.ts";
+
+const opts = new Command().option("--out <dir>", "output folder", "screenshots/view").parse().opts<{ out: string }>();
+const out = `${REPO_ROOT}/${opts.out}`;
+
+const CALM = `*, *::before, *::after {
+  animation: none !important; transition: none !important;
+  caret-color: transparent !important; scroll-behavior: auto !important;
+}`;
+
+const { store } = await openStore(scenario("0203"));
+const server = startViewServer(store, 0);
+const api = async <T>(path: string) => (await (await fetch(new URL(path, server.url))).json()) as T;
+
+// One of each page, of the fixture's first execution and first task.
+const [execution] = (await api<{ items: { id: string }[] }>("/api/executions")).items;
+const [task] = await api<{ task: string }[]>("/api/tasks");
+if (!execution || !task) throw new Error("Fixture 0203 has no executions or tasks to screenshot.");
+const runs = await api<TaskRuns>(`/api/tasks/${encodeURIComponent(task.task)}/runs`);
+const groupings = groupingsOf(runs.runs, []);
+const pages: Record<string, string> = {
+  executions: "#/",
+  tasks: "#/tasks",
+  execution: `#/executions/${encodeURIComponent(execution.id)}`,
+  task: `#/task/${encodeURIComponent(task.task)}`,
+  ...(groupings.length >= 2 && { compare: compareHash(task.task, groupings.slice(0, 2)) }),
+};
+
+await $`rm -rf ${out}`;
+const browser = await chromium.launch();
+const written: string[] = [];
+try {
+  for (const theme of ["light", "dark"] as const) {
+    const ctx = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      deviceScaleFactor: 1,
+      reducedMotion: "reduce",
+      colorScheme: theme,
+      locale: "en-US",
+      timezoneId: "UTC",
+    });
+    for (const [name, hash] of Object.entries(pages)) {
+      const page = await ctx.newPage();
+      await page.goto(new URL(`/${hash}`, server.url).href);
+      await page.waitForLoadState("networkidle");
+      await page.addStyleTag({ content: CALM });
+      await page.evaluate("document.fonts.ready.then(() => undefined)");
+      const file = `${out}/${name}-${theme}.png`;
+      await page.screenshot({ path: file, fullPage: true, animations: "disabled", caret: "hide" });
+      written.push(file);
+      await page.close();
+    }
+    await ctx.close();
+  }
+} finally {
+  await browser.close();
+  await server.stop(true);
+}
+console.log(`${written.length} screenshots in ${opts.out}`);
