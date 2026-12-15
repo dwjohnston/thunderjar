@@ -54,7 +54,6 @@ export function ComparePage({ task, query }: { task: string; query: string }) {
       <h1>
         Comparison <span className="muted">· {task}</span>
       </h1>
-      <p className="muted">The groupings ticked on the task page. The link holds them, and any parameters treated as the same, so it can be shared.</p>
       <Pending loaded={loaded}>
         {(data) => {
           const resolved = resolveComparison(data.runs, parsed);
@@ -134,45 +133,8 @@ export function Comparison({
     onSettings?.([...chosen], next);
   };
 
-  const notes: React.ReactNode[] = [];
   const { varying, same } = splitAxes(groupings);
-  const varyingOn = splitAxes(on.map(({ g }) => g)).varying;
-  if (on.length > 1 && varyingOn.length > 1) {
-    notes.push(
-      <span className="warn-inline">
-        {inDisplayOrder(varyingOn).map((axis, i) => (
-          <span key={axis}>
-            {i > 0 && ", "}
-            <AxisLabel axis={axis} />
-          </span>
-        ))}{" "}
-        all differ, so a gap between two groupings may come from any of them. Treat some as the same on the task page, or tick fewer groupings.
-      </span>,
-    );
-  } else if (on.length > 1 && varyingOn.length === 1) {
-    notes.push(
-      <>
-        Only <AxisLabel axis={varyingOn[0]!} /> differs, so any gap between groupings comes from it.
-      </>,
-    );
-  }
-  if (on.some(({ g }) => g.runs.length < 8)) notes.push("Some groupings have fewer than 8 container runs, so a small gap may be noise.");
   const shown = rows.filter((r) => chosen.has(r.metric.key));
-  const partial = shown.some((r) => r.covered.some((c, i) => c < r.runs[i]!));
-  if (view === "dots") {
-    notes.push(
-      "In the dot view, each letter is a grouping's rate, or for a number its statistic. Rates are drawn on 0% to 100%; numbers from the lowest to the highest single container run among these groupings. Letters with equal values are stacked.",
-    );
-  } else {
-    notes.push("Bold marks the best value, where the measurement says which way is better.");
-  }
-  if (partial || shown.some((r) => r.values.some((v) => v === undefined))) {
-    notes.push(
-      'Runs without a measurement are left out of it, never counted as failures. A hollow letter is worked out from only some of its grouping\'s runs; "no data" means none of them have it. "Best" needs at least two groupings with data.',
-    );
-  }
-  notes.push("Rows are sorted biggest difference first.");
-
   const total = groupings.reduce((n, g) => n + g.runs.length, 0);
   return (
     <>
@@ -259,15 +221,6 @@ export function Comparison({
             )}
           </section>
         </>
-      )}
-      {notes.length > 0 && (
-        <div className="page-note">
-          {notes.map((note, i) => (
-            <p key={i} className="muted small">
-              {note}
-            </p>
-          ))}
-        </div>
       )}
     </>
   );
