@@ -18,11 +18,10 @@
 //
 // Skipped by `bun test`; run with `bun run test:docker`, which CI runs too. The image must exist:
 // `bun run di:build:sample-repo` builds it, and the tests fail, saying so, when it's missing or stale.
-// Step 4 spends a fraction of a cent per harness. Claude Code uses ANTHROPIC_API_KEY;
-// Copilot and OpenCode use OpenRouter, with OPENROUTER_API_KEY. A harness without its key skips it.
+// Step 4 runs every harness on OpenRouter's free router, with OPENROUTER_API_KEY. Without it, step 4 is skipped.
 // slow-tests.yml runs it on `/slow-tests` and on release PRs. Locally:
 //
-//   THUNDERJAR_DOCKER_TESTS=1 THUNDERJAR_AGENT_TESTS=1 ANTHROPIC_API_KEY=… OPENROUTER_API_KEY=… \
+//   THUNDERJAR_DOCKER_TESTS=1 THUNDERJAR_AGENT_TESTS=1 OPENROUTER_API_KEY=… \
 //     bun test --concurrent --timeout 900000 src/cli/commands/capture/capture.docker.test.ts
 import { $ } from "bun";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
@@ -46,8 +45,8 @@ type Harness = {
   installed: string[];
   /** What the harness puts in a hook's environment, that its adapter checks for. */
   hookEnv: Record<string, string>;
-  /** The variable whose key a real job needs: ANTHROPIC_API_KEY for Claude Code, OPENROUTER_API_KEY for the rest. */
-  key: "ANTHROPIC_API_KEY" | "OPENROUTER_API_KEY";
+  /** The variable whose key a real job needs. */
+  key: "OPENROUTER_API_KEY";
   /** The environment a real job runs with, given the key. */
   jobEnv: (key: string) => Record<string, string>;
   /** The two turns of a real job, as shell scripts run in /work; turn 2 resumes turn 1's session. */
@@ -56,8 +55,8 @@ type Harness = {
   skipJob?: string;
 };
 
-/** The model Copilot and OpenCode run on, by its OpenRouter ID. */
-const OPENROUTER_MODEL = "anthropic/claude-haiku-5.5";
+/** The model every harness runs on, by its OpenRouter ID: the free router, so no credit is needed. */
+const OPENROUTER_MODEL = "openrouter/free";
 
 const HARNESSES: Harness[] = [
   {
@@ -66,11 +65,12 @@ const HARNESSES: Harness[] = [
     config: ".claude/settings.local.json",
     installed: ["thunderjar capture prompt --harness claude-code", "thunderjar capture stop --harness claude-code"],
     hookEnv: { CLAUDECODE: "1" },
-    key: "ANTHROPIC_API_KEY",
-    jobEnv: (key) => ({ ANTHROPIC_API_KEY: key }),
+    key: "OPENROUTER_API_KEY",
+    // As .thunderjar's claudeCode helper does on OpenRouter: its Anthropic-compatible endpoint, with the key as a bearer token.
+    jobEnv: (key) => ({ ANTHROPIC_BASE_URL: "https://openrouter.ai/api", ANTHROPIC_AUTH_TOKEN: key, ANTHROPIC_API_KEY: "" }),
     turns: () => [
-      `claude -p --model claude-haiku-5-5 --output-format json "say hi"`,
-      (out) => `claude -p --model claude-haiku-5-5 --resume ${JSON.parse(out).session_id} "now say bye"`,
+      `claude -p --model ${OPENROUTER_MODEL} --output-format json "say hi"`,
+      (out) => `claude -p --model ${OPENROUTER_MODEL} --resume ${JSON.parse(out).session_id} "now say bye"`,
     ],
   },
   {
