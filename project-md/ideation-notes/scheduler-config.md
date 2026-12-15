@@ -44,8 +44,6 @@ Both arguments have two parts:
 import { declareConfig, declareScheduler } from "thunderjar";
 import { hostResources } from "thunderjar/scheduler";
 
-const GB = 1024 ** 3;
-
 export default declareConfig({
   scheduler: declareScheduler({
     // Read on a timer, then added to `state`.
@@ -62,29 +60,19 @@ export default declareConfig({
     },
 
     schedule(state, actions) {
-      const building = state.prerunImages.filter((image) => image.status === "building");
-      const unbuilt = state.prerunImages.filter((image) => image.status === "not-built");
-      const ready = new Set(state.prerunImages.filter((image) => image.status === "ready").map((image) => image.id));
-      const next = state.containerRuns.find((run) => run.status === "not-run" && ready.has(run.prerunImageId));
-      const waiting = state.containerRuns.filter((run) => run.status === "not-run").length;
-      const memoryShort = state.freeMemoryBytes < 4 * GB;
-
+      // state.prerunImages, state.containerRuns: built in
+      // state.freeMemoryBytes, state.flyMachines: from extraState
       return [
-        // Built-in state, built-in action: build two images at a time.
-        ...unbuilt.slice(0, 2 - building.length).map(actions.buildImage),
-
-        // Extra state decides a built-in action: start a container run while 4 GB is free.
-        next && !memoryShort && actions.startContainerRun(next),
-
-        // Extra state decides an extra action: add a machine when memory is short and runs are waiting.
-        waiting > 10 && memoryShort && state.flyMachines < 3 && actions.addFlyMachine(),
+        actions.buildImage(state.prerunImages[0]), // built in
+        actions.startContainerRun(state.containerRuns[0]), // built in
+        actions.addFlyMachine(), // from extraActions
       ];
     },
   }),
 });
 ```
 
-`fetchFlyMachines` and `createFlyMachine` stand for the user's own code. Thunderjar ignores `false` and `undefined` in the returned array, so an action can sit behind `&&`.
+`fetchFlyMachines` and `createFlyMachine` stand for the user's own code.
 
 ## What the types give you
 
