@@ -52,6 +52,28 @@ import type { TaskMetric, TaskRun, TaskRuns } from "./taskRuns.ts";
 /** Whether every one of `keys` is ticked. */
 export const allTicked = (ticked: ReadonlySet<string>, keys: readonly string[]) => keys.length > 0 && keys.every((k) => ticked.has(k));
 
+/** `ticked` with every one of `keys` ticked, or, if they all are already, none of them. Others stay as they are. */
+export function toggleSome(ticked: ReadonlySet<string>, keys: readonly string[]): ReadonlySet<string> {
+  const next = new Set(ticked);
+  const all = keys.every((k) => next.has(k));
+  for (const k of keys) {
+    if (all) next.delete(k);
+    else next.add(k);
+  }
+  return next;
+}
+
+/** A value's name heading in a popover: clicking it ticks all its hashes, or unticks them if all are ticked. */
+function NameToggle({ name, keys, ticked, onChange }: { name: string; keys: readonly string[]; ticked: ReadonlySet<string>; onChange: (next: ReadonlySet<string>) => void }) {
+  const all = keys.every((k) => ticked.has(k));
+  const label = `${all ? "Untick" : "Tick"} ${name}${keys.length > 1 ? `, all ${keys.length} hashes` : ""}`;
+  return (
+    <button type="button" className="name-toggle" aria-label={label} title={label} onClick={() => onChange(toggleSome(ticked, keys))}>
+      {name}
+    </button>
+  );
+}
+
 /** Ticks every one of `keys`, or none if they're all ticked already. */
 export const toggleAll = (ticked: ReadonlySet<string>, keys: readonly string[]): ReadonlySet<string> =>
   allTicked(ticked, keys) ? new Set() : new Set(keys);
@@ -518,13 +540,19 @@ export function FilterPopover({
     <div className="popover" role="dialog" aria-label={`Filter ${AXIS_LABELS[axis]}`} style={{ ...axisStyle(axis), ...style }} ref={ref}>
       <div className="popover-head">
         <AxisLabel axis={axis} />
-        <button type="button" className="small-button" onClick={onClose}>
-          Close
-        </button>
+        <span className="popover-actions">
+          <button type="button" className="link" onClick={() => show(toggleAll(shown, keys))}>
+            {allTicked(shown, keys) ? "Clear" : "Select all"}
+          </button>
+          <button type="button" className="small-button" onClick={onClose}>
+            Close
+          </button>
+        </span>
       </div>
+      <div className="popover-list">
       {[...new Set(variants.map((v) => v.name))].map((name) => (
         <div key={name} className="variant-name">
-          <b>{name}</b>
+          <NameToggle name={name} keys={variants.filter((v) => v.name === name).map((v) => v.key)} ticked={shown} onChange={show} />
           {variants
             .filter((v) => v.name === name)
             .map((v) => (
@@ -548,10 +576,8 @@ export function FilterPopover({
             ))}
         </div>
       ))}
+      </div>
       <div className="popover-foot">
-        <button type="button" className="link" onClick={() => show(toggleAll(shown, keys))}>
-          {allTicked(shown, keys) ? "Clear" : "Select all"}
-        </button>
         <span className="muted small">{hidden.length ? `${plural(hidden.length, "value")} left out` : "All shown"}</span>
       </div>
     </div>
@@ -592,16 +618,22 @@ export function VariantsPopover({
     <div className="popover" role="dialog" aria-label={`${AXIS_LABELS[axis]} variants`} style={{ ...axisStyle(axis), ...style }} ref={ref}>
       <div className="popover-head">
         <AxisLabel axis={axis} />
-        <button type="button" className="small-button" onClick={onClose}>
-          Close
-        </button>
+        <span className="popover-actions">
+          <button type="button" className="link" onClick={() => setPicked(toggleAll(picked, variants.map((v) => v.key)))}>
+            {allTicked(picked, variants.map((v) => v.key)) ? "Clear" : "Select all"}
+          </button>
+          <button type="button" className="small-button" onClick={onClose}>
+            Close
+          </button>
+        </span>
       </div>
+      <div className="popover-list">
       {names.map((name) => {
         const hashes = variants.filter((v) => v.name === name);
         const unmerged = new Set(hashes.map((v) => tagOf(v.key) ?? v.key)).size > 1;
         return (
           <div key={name} className="variant-name">
-            <b>{name}</b>
+            <NameToggle name={name} keys={hashes.map((v) => v.key)} ticked={picked} onChange={setPicked} />
             {hashes.map((v) => {
               const tag = tagOf(v.key);
               return (
@@ -637,6 +669,7 @@ export function VariantsPopover({
           </div>
         );
       })}
+      </div>
       {mine.length > 0 && (
         <div className="popover-merges">
           {mine.map(({ merge: m, i }, at) => (
@@ -650,9 +683,6 @@ export function VariantsPopover({
         </div>
       )}
       <div className="popover-foot">
-        <button type="button" className="link" onClick={() => setPicked(toggleAll(picked, variants.map((v) => v.key)))}>
-          {allTicked(picked, variants.map((v) => v.key)) ? "Clear" : "Select all"}
-        </button>
         <button type="button" disabled={picked.size < 2} onClick={() => merge([...picked])}>
           Treat {picked.size >= 2 ? `${picked.size} ` : ""}ticked as the same
         </button>

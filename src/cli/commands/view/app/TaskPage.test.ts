@@ -9,7 +9,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { allTicked, ranAtLabel, runName, toggleAll } from "./TaskPage.tsx";
+import { allTicked, ranAtLabel, runName, toggleAll, toggleSome } from "./TaskPage.tsx";
 import type { TaskRun } from "./taskRuns.ts";
 
 describe(runName, () => {
@@ -43,5 +43,15 @@ describe(allTicked, () => {
 
   test("is false with nothing to tick", () => {
     expect(allTicked(new Set(), [])).toBe(false);
+  });
+});
+
+describe(toggleSome, () => {
+  test("ticks all of them if any is unticked, leaving others alone", () => {
+    expect([...toggleSome(new Set(["apples", "milk"]), ["apples", "pears"])].toSorted()).toEqual(["apples", "milk", "pears"]);
+  });
+
+  test("unticks all of them if all are ticked, leaving others alone", () => {
+    expect([...toggleSome(new Set(["apples", "pears", "milk"]), ["apples", "pears"])]).toEqual(["milk"]);
   });
 });

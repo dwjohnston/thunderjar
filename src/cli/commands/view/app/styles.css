@@ -269,7 +269,7 @@ tr.outdated td.measure {
   font-variant-numeric: tabular-nums;
 }
 /* :where keeps this at the weight of `main button`, so a button's own class or state overrides it. */
-main button:where(:not(.link, .icon-button, .expand, .pill-button)) {
+main button:where(:not(.link, .icon-button, .expand, .pill-button, .name-toggle)) {
   font: inherit;
   font-size: 13px;
   color: var(--fg);
@@ -591,7 +591,7 @@ main .chip button {
   z-index: 15;
   width: min(400px, calc(100vw - 16px));
   max-height: min(480px, 70vh);
-  overflow: auto;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -607,6 +607,28 @@ main .chip button {
   align-items: center;
   padding-bottom: 6px;
   border-bottom: 2px solid color-mix(in srgb, var(--c) 50%, var(--bg));
+}
+/* A value's name in a popover, a button that ticks its hashes, looking like the heading it was. */
+button.name-toggle {
+  all: unset;
+  display: block;
+  font-weight: 700;
+  cursor: pointer;
+}
+button.name-toggle:hover,
+button.name-toggle:focus-visible {
+  text-decoration: underline;
+}
+.popover-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/* Only the values scroll: the heading's and footer's actions stay in view. */
+.popover-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
 }
 .popover-merges {
   display: flex;

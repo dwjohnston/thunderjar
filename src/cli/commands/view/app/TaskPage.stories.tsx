@@ -82,6 +82,21 @@ export const FilterPopoverOpen: StoryObj = {
   ),
 };
 
+/** 30 prompt sets: the list scrolls, Select all and Close stay at the top. */
+const manyPromptSets = Array.from({ length: 30 }, (_, i) => ({
+  ...data.runs[0]!,
+  containerRunId: `many-${i}`,
+  parameters: { ...data.runs[0]!.parameters, promptSet: { name: `prompt-set-${String(i + 1).padStart(2, "0")}`, hash: String(i).padStart(2, "0").repeat(32) } },
+}));
+
+export const FilterPopoverWithManyValues: StoryObj = {
+  render: () => <FilterPopover axis="promptSet" runs={manyPromptSets} hidden={[]} style={{ position: "static" }} onChange={() => {}} onClose={() => {}} />,
+};
+
+export const PoolingPopoverWithManyValues: StoryObj = {
+  render: () => <VariantsPopover axis="promptSet" runs={manyPromptSets} merges={[]} style={{ position: "static" }} onMerges={() => {}} onClose={() => {}} />,
+};
+
 export const WithHashesTreatedAsTheSame: StoryObj = { render: () => page(agentsMdMerged) };
 
 export const NoRuns: StoryObj = { render: () => page("", sampleTaskSource({ task: "is-prime", metrics: [], runs: [] })) };
