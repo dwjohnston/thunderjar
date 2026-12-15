@@ -104,7 +104,8 @@ export function sampleTaskRuns({ gaps = true }: { gaps?: boolean } = {}): TaskRu
           name: `${permutation + 1}-${iteration}`,
           parameters: Object.fromEntries((Object.keys(p) as Axis[]).map((axis) => [axis, { name: variant(axis).name, hash: variant(axis).hash }])) as TaskRun["parameters"],
           modelId: harness.modelId!,
-          ranAt: "2026-12-01T09:15:00.000Z",
+          // Each execution a day after the last, its runs 7 minutes apart.
+          ranAt: new Date(Date.UTC(2026, 11, 1 + EXECUTIONS.indexOf(execution), 9, 15 + (permutation * execution.iterations + iteration - 1) * 7)).toISOString(),
           durationMs: Math.round(minutes * 60_000),
           tokens: Math.round(50_000 + minutes * 9_000 * (1 + random() * 0.2)),
           ...(p.harnessModel === 2 ? {} : { costUsd: minutes * (p.harnessModel === 0 ? 0.18 : 0.07) }),

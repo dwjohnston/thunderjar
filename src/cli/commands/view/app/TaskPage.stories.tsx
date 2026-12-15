@@ -15,6 +15,15 @@ import { mergesAsItems, taskHash, variantsOf } from "./groupings.ts";
 import { sampleTaskRuns, sampleTaskSource } from "./sampleTaskRuns.ts";
 import { RunDetail, TaskPage, VariantsPopover } from "./TaskPage.tsx";
 
+/** Polls until `find` returns an element: the page loads its runs from the data source first. */
+async function waitFor<T>(find: () => T | null): Promise<T> {
+  for (;;) {
+    const found = find();
+    if (found) return found;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
 const meta: Meta = { title: "Task page/Groupings" };
 export default meta;
 
@@ -32,6 +41,15 @@ const page = (query: string, source = sampleTaskSource(data)) => (
 );
 
 export const Groupings: StoryObj = { render: () => page("") };
+
+/** The first grouping expanded: each container run's Details, time and full ID line up in columns. */
+export const ContainerRuns: StoryObj = {
+  render: () => page(""),
+  play: async ({ canvasElement }) => {
+    const expand = await waitFor(() => canvasElement.querySelector<HTMLButtonElement>("button.expand"));
+    expand.click();
+  },
+};
 
 export const WithHashesTreatedAsTheSame: StoryObj = { render: () => page(agentsMdMerged) };
 
