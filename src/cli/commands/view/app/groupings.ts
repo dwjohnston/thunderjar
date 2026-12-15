@@ -243,6 +243,12 @@ export function parseCompareQuery(query: string): ComparisonQuery {
   return { groupings: own.map((g) => ({ ...shared, ...g })), ...(measurements === undefined ? {} : { measurements }), ...(view === undefined ? {} : { view }) };
 }
 
+/** A comparison's query with its view settings replaced: the measurements shown, and dots or table. */
+export function withViewSettings(query: string, measurements: readonly string[], view: "dots" | "table"): string {
+  const kept = query.split("&").filter((pair) => pair !== "" && !pair.startsWith("m=") && !pair.startsWith("view="));
+  return [...kept, `m=${measurements.map(encodeURIComponent).join(",")}`, ...(view === "table" ? ["view=table"] : [])].join("&");
+}
+
 /** Each axis value of a comparison with more than one item: the merges the groupings page rebuilds. */
 export function mergesOfQuery({ groupings }: ComparisonQuery): { axis: Axis; items: Item[] }[] {
   const seen = new Set<string>();
@@ -292,7 +298,7 @@ export function resolveComparison(runs: readonly TaskRun[], query: ComparisonQue
         const items = g[axis];
         return [axis, items === undefined ? variants.get(axis)! : variants.get(axis)!.filter((v) => items.some((item) => itemNames(item, v)))];
       }),
-    ) as Record<Axis, Variant[]>;
+    ) as unknown as Record<Axis, Variant[]>;
     const keys = new Map(AXES.map((axis) => [axis, new Set(ofAxis[axis].map((v) => v.key))]));
     const members = runs.filter((run) => AXES.every((axis) => keys.get(axis)!.has(variantOf(run, axis).key)));
     // Only the variants its runs have: an item that names nothing shows as nothing.

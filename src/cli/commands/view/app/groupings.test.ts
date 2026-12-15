@@ -32,6 +32,7 @@ import {
   stackRows,
   taskHash,
   variantsOf,
+  withViewSettings,
 } from "./groupings.ts";
 import type { TaskMetric, TaskRun } from "./taskRuns.ts";
 
@@ -146,6 +147,13 @@ describe("links", () => {
 
     expect(link).toBe("#/task/t?same=promptSet:none@aaaaaaaa,none@bbbbbbbb");
     expect(mergesFromItems(runs, parseTaskQuery(link.split("?")[1]!))).toEqual(merges);
+  });
+
+  test("view settings replace the ones before", () => {
+    const query = withViewSettings("g=promptSet:a@11&m=x&view=table", ["a.b", "c d"], "dots");
+
+    expect(query).toBe("g=promptSet:a@11&m=a.b,c%20d");
+    expect(parseCompareQuery(query).measurements).toEqual(["a.b", "c d"]);
   });
 
   test("a comparison's values of several items become the groupings page's merges", () => {

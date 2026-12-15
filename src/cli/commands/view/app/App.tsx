@@ -1,6 +1,7 @@
-// The viewer: a list of executions, a list of tasks, and one execution's container runs. Routed by the
-// URL's hash, `#/`, `#/tasks` (with its view and open tasks, e.g. `?view=detailed&open=a,b`) or
-// `#/executions/<ID>`, so the server only ever serves one page. Lists are paged, and hovering a
+// The viewer: a list of executions, a list of tasks, one execution's container runs, and a task's
+// page. Routed by the URL's hash, `#/`, `#/tasks` (with its view and open tasks, e.g.
+// `?view=detailed&open=a,b`), `#/executions/<ID>`, `#/task/<task>` (its groupings) or
+// `#/task/<task>/compare?…` (a comparison of some of them), so the server only ever serves one page. Lists are paged, and hovering a
 // link loads what it leads to, so the click usually finds it loaded.
 import { Fragment, useEffect, useState } from "react";
 import type { ContainerRunRecord, ExecutionRecord, RecordedMeasure } from "../../../../store/runDataStore.ts";
@@ -9,34 +10,16 @@ import { abbreviateHash, type Axis } from "../../../../config/permutations.ts";
 import type { AggregatedMetric } from "../../../../execution/aggregate.ts";
 import type { ExecutionSummary, PermutationSummary, Spread } from "../../../../execution/executionSummary.ts";
 import type { ExecutionPage, ExecutionsQuery, ExecutionSummary as ExecutionListItem } from "../view.ts";
-import { useDataSource, usePrefetch, type ViewDataSource } from "./dataSource.ts";
+import { usePrefetch } from "./dataSource.ts";
+import { Pending, useLoaded } from "./loaded.tsx";
 import { parseTasksQuery, tasksHash, type TasksState } from "./tasks.ts";
+import { TaskPage } from "./TaskPage.tsx";
+import { ComparePage } from "./ComparePage.tsx";
 
 /** How many executions a page lists. */
 export const PAGE_SIZE = 25;
 /** How many of a task's executions its row lists at a time. */
 export const TASK_PAGE_SIZE = 10;
-
-type Loaded<T> = { state: "loading" } | { state: "loaded"; data: T } | { state: "error"; message: string };
-
-/** What `load` resolves to, loaded again whenever `key` changes. */
-function useLoaded<T>(load: (source: ViewDataSource) => Promise<T>, key: string): Loaded<T> {
-  const source = useDataSource();
-  const [loaded, setLoaded] = useState<Loaded<T>>({ state: "loading" });
-  useEffect(() => {
-    let current = true;
-    setLoaded({ state: "loading" });
-    load(source)
-      .then((data) => current && setLoaded({ state: "loaded", data }))
-      .catch((error: Error) => current && setLoaded({ state: "error", message: error.message }));
-    return () => {
-      current = false;
-    };
-    // `load` is a fresh closure each render; `key` says when what it loads has changed.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source, key]);
-  return loaded;
-}
 
 function useHash(): string {
   const [hash, setHash] = useState(location.hash);
@@ -93,12 +76,6 @@ export function Pager({ page, size, total, onPage, prefetchPage }: { page: numbe
       {button(page - 1, "← Previous")} · Page {page + 1} of {pages} ({total}) · {button(page + 1, "Next →")}
     </p>
   );
-}
-
-function Pending<T>({ loaded, children }: { loaded: Loaded<T>; children: (data: T) => React.ReactNode }) {
-  if (loaded.state === "loading") return <p className="muted">Loading…</p>;
-  if (loaded.state === "error") return <p className="error">{loaded.message}</p>;
-  return <>{children(loaded.data)}</>;
 }
 
 /** How long an execution took, or a dash if it hasn't ended. Its JSON may have `finishedAt: null`. */
@@ -704,7 +681,10 @@ export function Tasks({ query }: { query: string }) {
                       aria-expanded={open.has(task)}
                     >
                       <td>
-                        <span className="chevron">▶</span> {task}
+                        <span className="chevron">▶</span> {task}{" "}
+                        <a href={`#/task/${encodeURIComponent(task)}`} className="muted" onClick={(e) => e.stopPropagation()}>
+                          Groupings →
+                        </a>
                         {detailed && <TaskDetail task={task} />}
                       </td>
                       <td>{executions}</td>
@@ -761,15 +741,28 @@ export function Tabs({ active, onSelect }: { active: Tab; onSelect?: (tab: Tab) 
   );
 }
 
+/** The page a hash routes to. */
+function Page({ hash }: { hash: string }) {
+  const [path = "", query = ""] = hash.split("?");
+  const execution = /^#\/executions\/([^/]+)$/.exec(path);
+  if (execution) return <Execution id={decodeURIComponent(execution[1]!)} />;
+  const task = /^#\/task\/([^/]+)(\/compare)?$/.exec(path);
+  if (task) {
+    const name = decodeURIComponent(task[1]!);
+    // Keyed, so a new link starts the page afresh rather than keeping the last one's state.
+    return task[2] ? <ComparePage key={hash} task={name} query={query} /> : <TaskPage key={name} task={name} query={query} />;
+  }
+  return path === "#/tasks" ? <Tasks query={query} /> : <Executions query={query} />;
+}
+
 export function App() {
   const hash = useHash();
-  const match = /^#\/executions\/([^/]+)$/.exec(hash);
-  const [path, query = ""] = hash.split("?");
-  const tab: Tab = path === "#/tasks" ? "tasks" : "executions";
+  const path = hash.split("?")[0]!;
+  const tab: Tab = path === "#/tasks" || path.startsWith("#/task/") ? "tasks" : "executions";
   return (
     <main>
       <Tabs active={tab} />
-      {match ? <Execution id={decodeURIComponent(match[1]!)} /> : tab === "tasks" ? <Tasks query={query} /> : <Executions query={query} />}
+      <Page hash={hash} />
     </main>
   );
 }
