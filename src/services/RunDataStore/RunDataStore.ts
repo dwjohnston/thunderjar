@@ -349,6 +349,11 @@ export interface RunDataStore {
   /** The container runs recorded for `executionId`, by permutation then iteration. Empty if none. */
   containerRunsOf(executionId: string): Promise<ContainerRunRecord[]>;
   /**
+   * The container runs recorded for `task`, from every execution, newest execution first, then by
+   * permutation then iteration. Empty if none. One read, however many executions the task has.
+   */
+  containerRunsOfTask(task: string): Promise<ContainerRunRecord[]>;
+  /**
    * Marks the postrun images of `executionId`'s container runs as purged, or only of those `runs`
    * names if given, and returns the records as marked, by permutation then iteration. Marking a
    * run again merges the two purges (see mergePurge), so it's harmless. Runs not recorded are ignored.
@@ -365,6 +370,8 @@ export interface RunDataStore {
    * metrics hash, as last scored. A run with none, never scored or remeasured since, is left out.
    */
   scoresOf(executionId: string): Promise<RunScores[]>;
+  /** The current scores, as scoresOf gives them, of `task`'s container runs, from every execution. */
+  scoresOfTask(task: string): Promise<RunScores[]>;
   /**
    * How `task`'s runs compare: its runs grouped by their current metrics hash, the group shown,
    * `metricsHash`'s if it has one, else the newest, that group's metric definitions, the task's
@@ -480,9 +487,11 @@ export function lazyRunDataStore(open: () => Promise<RunDataStore>): RunDataStor
     getExecution: async (executionId) => (await store()).getExecution(executionId),
     executionsPage: async (query) => (await store()).executionsPage(query),
     containerRunsOf: async (executionId) => (await store()).containerRunsOf(executionId),
+    containerRunsOfTask: async (task) => (await store()).containerRunsOfTask(task),
     markPostrunsPurged: async (executionId, purge, runs) => (await store()).markPostrunsPurged(executionId, purge, runs),
     recordScores: async (scoring) => (await store()).recordScores(scoring),
     scoresOf: async (executionId) => (await store()).scoresOf(executionId),
+    scoresOfTask: async (task) => (await store()).scoresOfTask(task),
     comparisonOf: async (task, metricsHash) => (await store()).comparisonOf(task, metricsHash),
     check: async () => (await store()).check(),
   };

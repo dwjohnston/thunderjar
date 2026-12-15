@@ -86,6 +86,11 @@ export class FakeRunDataStore implements RunDataStore {
     return this.runsOf(executionId).map(copy);
   }
 
+  async containerRunsOfTask(task: string): Promise<ContainerRunRecord[]> {
+    this.throwIfFailing();
+    return this.runsOfTask(task).map(copy);
+  }
+
   async markPostrunsPurged(...[executionId, purge, runs]: Parameters<RunDataStore["markPostrunsPurged"]>): Promise<ContainerRunRecord[]> {
     this.throwIfFailing();
     const marked = markedRuns(this.runsOf(executionId), purge, runs);
@@ -105,7 +110,23 @@ export class FakeRunDataStore implements RunDataStore {
 
   async scoresOf(executionId: string): Promise<RunScores[]> {
     this.throwIfFailing();
-    return this.runsOf(executionId).flatMap((run) => {
+    return this.currentScores(this.runsOf(executionId));
+  }
+
+  async scoresOfTask(task: string): Promise<RunScores[]> {
+    this.throwIfFailing();
+    return this.currentScores(this.runsOfTask(task));
+  }
+
+  /** `task`'s runs, newest execution first, then as runsOf orders them. */
+  private runsOfTask(task: string): ContainerRunRecord[] {
+    const executionIds = [...new Set([...this.containerRuns.values()].filter((run) => run.task === task).map((run) => run.executionId))].sort().reverse();
+    return executionIds.flatMap((id) => this.runsOf(id));
+  }
+
+  /** The current scores of `runs`, as scoresOf gives them. */
+  private currentScores(runs: ContainerRunRecord[]): RunScores[] {
+    return runs.flatMap((run) => {
       const scores = this.scores.get(containerRunId(run));
       return scores !== undefined && scores.pass === measuredPass(run) && scores.values.length > 0 ? [copy(scores)] : [];
     });

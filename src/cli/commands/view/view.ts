@@ -118,19 +118,10 @@ export function startViewServer(store: RunDataStore, port: number, dev = false) 
  * metric defined in several.
  */
 export async function readTaskRuns(store: RunDataStore, task: string): Promise<TaskRuns> {
-  const executions = (await store.listExecutions()).filter((e) => e.task === task);
-  const [comparison, each] = await Promise.all([
-    store.comparisonOf(task),
-    Promise.all(executions.map(async (e) => ({ runs: await store.containerRunsOf(e.executionId), scores: await store.scoresOf(e.executionId) }))),
-  ]);
+  // Read by task, not per execution: each read is a round trip to a remote Postgres.
+  const [comparison, runs, scores] = await Promise.all([store.comparisonOf(task), store.containerRunsOfTask(task), store.scoresOfTask(task)]);
   const groups = await Promise.all(comparison.groups.map((g) => store.comparisonOf(task, g.metricsHash)));
-  return taskRunsOf(
-    task,
-    comparison.description,
-    each.flatMap((e) => e.runs),
-    each.flatMap((e) => e.scores),
-    taskMetrics(groups.flatMap((g) => g.metrics)),
-  );
+  return taskRunsOf(task, comparison.description, runs, scores, taskMetrics(groups.flatMap((g) => g.metrics)));
 }
 
 /**
