@@ -338,7 +338,7 @@ td.pill-cell .pill {
   border-radius: 999px;
 }
 .pill-button[aria-expanded="true"] .pill,
-.axis-header[aria-expanded="true"] {
+.axis-header:has([aria-expanded="true"]) {
   box-shadow: 0 0 0 2px var(--fg);
   border-radius: 999px;
 }
@@ -355,7 +355,9 @@ th button.sort:hover,
 th button.sort.on {
   color: var(--fg);
 }
-th button.axis-header {
+th .axis-header {
+  display: inline-flex;
+  gap: 4px;
   color: color-mix(in srgb, var(--c) 75%, var(--fg));
   padding: 0 4px;
 }

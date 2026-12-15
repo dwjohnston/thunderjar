@@ -12,9 +12,11 @@ import { describe, expect, test } from "bun:test";
 import type { Axis } from "../../../../config/permutations.ts";
 import {
   addMerge,
+  axisSortKey,
   axisTicks,
   byDifference,
   compareHash,
+  compareSortValues,
   formatItem,
   groupingsOf,
   groupingValue,
@@ -26,6 +28,7 @@ import {
   parseCompareQuery,
   parseItem,
   parseTaskQuery,
+  parseTaskSort,
   pillText,
   resolveComparison,
   splitAxes,
@@ -244,4 +247,33 @@ test("axisTicks: quarters of a rate, round numbers of a count", () => {
 
 test("letter: A to Z, then AA", () => {
   expect([letter(0), letter(25), letter(26)]).toEqual(["A", "Z", "AA"]);
+});
+
+describe("sorting", () => {
+  test("a parameter sorts by its name, then its hash", () => {
+    const [b, a2, a1] = groupingsOf([run({ promptSet: ["b", "a"] }), run({ promptSet: ["a", "c"] }), run({ promptSet: ["a", "b"] })], []).toSorted((x, y) =>
+      x.runs[0]!.name.localeCompare(y.runs[0]!.name, undefined, { numeric: true }),
+    );
+
+    const sorted = [b!, a2!, a1!].toSorted((x, y) => compareSortValues(axisSortKey(x, "promptSet"), axisSortKey(y, "promptSet")));
+
+    expect(sorted.map((g) => g.variants.promptSet[0]!.hash[0])).toEqual(["b", "c", "a"]);
+  });
+
+  test("numbers compare as numbers, text in natural order", () => {
+    expect([10, 9, 100].toSorted(compareSortValues)).toEqual([9, 10, 100]);
+    expect(["node20", "node9"].toSorted(compareSortValues)).toEqual(["node9", "node20"]);
+  });
+
+  test("the sort round-trips through the link, and the default leaves it out", () => {
+    const link = taskHash("t", [], { key: "promptSet", dir: 1 });
+
+    expect(link).toBe("#/task/t?sort=promptSet:asc");
+    expect(parseTaskSort(link.split("?")[1]!)).toEqual({ key: "promptSet", dir: 1 });
+    expect(taskHash("t", [], { key: "runs", dir: -1 })).toBe("#/task/t");
+  });
+
+  test("a query without a sort gives the default", () => {
+    expect(parseTaskSort("same=promptSet:a@1,a@2")).toEqual({ key: "runs", dir: -1 });
+  });
 });

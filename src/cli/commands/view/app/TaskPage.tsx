@@ -12,7 +12,7 @@
 // groupings of runs whose five parameters are the same, after any variants treated as the same.
 // Ticked groupings open the comparison page. Routed as `#/task/<task>?same=…`.
 import { Fragment, useMemo, useRef, useState } from "react";
-import { abbreviateHash, type Axis } from "../../../../config/permutations.ts";
+import { AXES, abbreviateHash, type Axis } from "../../../../config/permutations.ts";
 import { dollars, duration, plural } from "../../../format.ts";
 import {
   addMerge,
@@ -31,6 +31,10 @@ import {
   showValue,
   splitAxes,
   taskHash,
+  axisSortKey,
+  compareSortValues,
+  parseTaskSort,
+  type Sort,
   variantOf,
   variantsOf,
 } from "./groupings.ts";
@@ -74,23 +78,22 @@ export function TaskPage({ task, query }: { task: string; query: string }) {
   );
 }
 
-type Sort = { key: string; dir: 1 | -1 };
 
-/** The groupings of `data`'s runs, after the merges in `query`. `onMerges` is given the page's new hash when they change. */
+/** The groupings of `data`'s runs, after the merges and sort in `query`. `onMerges` is given the page's new hash when either changes. */
 export function Groupings({ data, query = "", onMerges }: { data: TaskRuns; query?: string; onMerges?: (hash: string) => void }) {
   const { task, runs, metrics } = data;
   const [merges, setMergesState] = useState<Merge[]>(() => mergesFromItems(runs, parseTaskQuery(query)));
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [columns, setColumns] = useState<ReadonlySet<string>>(() => new Set(defaultColumns(metrics)));
-  const [sort, setSort] = useState<Sort>({ key: "runs", dir: -1 });
+  const [sort, setSort] = useState<Sort>(() => parseTaskSort(query));
   const [popover, setPopover] = useState<{ axis: Axis; top: number; left: number } | undefined>();
   const [detail, setDetail] = useState<TaskRun | undefined>();
 
   const setMerges = (next: Merge[]) => {
     setMergesState(next);
     setTicked(new Set());
-    onMerges?.(taskHash(task, mergesAsItems(runs, next)));
+    onMerges?.(taskHash(task, mergesAsItems(runs, next), sort));
   };
   const groupings = useMemo(() => groupingsOf(runs, merges), [runs, merges]);
   if (runs.length === 0) return <p className="muted">No container runs of this task recorded.</p>;
@@ -110,12 +113,18 @@ export function Groupings({ data, query = "", onMerges }: { data: TaskRuns; quer
     const r = anchor.getBoundingClientRect();
     setPopover({ axis, top: r.bottom + scrollY + 6, left: Math.max(8, Math.min(r.left + scrollX, scrollX + innerWidth - 416)) });
   };
-  const sortBy = (key: string) => setSort((s) => (s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: -1 }));
+  /** Sorts by `key`, or flips it if already sorted by it. A parameter starts A to Z, a number largest first. */
+  const sortBy = (key: string, first: 1 | -1 = -1) => {
+    const next: Sort = sort.key === key ? { key, dir: sort.dir === 1 ? -1 : 1 } : { key, dir: first };
+    setSort(next);
+    onMerges?.(taskHash(task, mergesAsItems(runs, merges), next));
+  };
+  const arrow = (key: string) => <span className="muted">{sort.key === key ? (sort.dir > 0 ? " ↑" : " ↓") : ""}</span>;
   const header = (key: string, label: React.ReactNode, className?: string) => (
     <th className={className}>
       <button type="button" className={`sort${sort.key === key ? " on" : ""}`} onClick={() => sortBy(key)}>
         {label}
-        <span className="muted">{sort.key === key ? (sort.dir > 0 ? " ↑" : " ↓") : ""}</span>
+        {arrow(key)}
       </button>
     </th>
   );
@@ -155,9 +164,15 @@ export function Groupings({ data, query = "", onMerges }: { data: TaskRuns; quer
               <th />
               {inDisplayOrder(varying).map((axis) => (
                 <th key={axis}>
-                  <button type="button" className="sort axis-header" style={axisStyle(axis)} data-anchor aria-expanded={popover?.axis === axis} onClick={(e) => openPopover(axis, e.currentTarget)}>
-                    {AXIS_LABELS[axis]} <span className="muted">▾</span>
-                  </button>
+                  <span className="axis-header" style={axisStyle(axis)}>
+                    <button type="button" className={`sort${sort.key === axis ? " on" : ""}`} aria-label={`Sort by ${AXIS_LABELS[axis]}`} onClick={() => sortBy(axis, 1)}>
+                      {AXIS_LABELS[axis]}
+                      {arrow(axis)}
+                    </button>
+                    <button type="button" className="sort" data-anchor aria-label={`${AXIS_LABELS[axis]} variants`} aria-expanded={popover?.axis === axis} onClick={(e) => openPopover(axis, e.currentTarget)}>
+                      <span className="muted">▾</span>
+                    </button>
+                  </span>
                 </th>
               ))}
               {header("runs", "Runs", "num")}
@@ -233,20 +248,17 @@ export function Groupings({ data, query = "", onMerges }: { data: TaskRuns; quer
   );
 }
 
-/** `groupings` sorted by `sort`: by runs, a time or cost's median, or a metric's value. Ties go to the one with more runs. */
+/** `groupings` sorted by `sort`: by a parameter's names then hashes, runs, a time or cost's median, or a metric's value. Ties go to the one with more runs. */
 function sortGroupings(groupings: readonly Grouping[], sort: Sort, metrics: readonly TaskMetric[]): Grouping[] {
-  const valueOf = (g: Grouping): number => {
+  const valueOf = (g: Grouping): number | string => {
+    if ((AXES as readonly string[]).includes(sort.key)) return axisSortKey(g, sort.key as Axis);
     if (sort.key === "runs") return g.runs.length;
     const time = TIME_AND_COST.find((c) => c.key === sort.key);
     if (time) return median(g.runs.flatMap((r) => time.of(r) ?? [])) ?? Number.NEGATIVE_INFINITY;
     const metric = metrics.find((m) => m.key === sort.key);
     return metric === undefined ? 0 : (groupingValue(metric, g.runs).value ?? Number.NEGATIVE_INFINITY);
   };
-  return groupings.toSorted((a, b) => {
-    const [x, y] = [valueOf(a), valueOf(b)];
-    const by = x === y ? 0 : x < y ? -1 : 1;
-    return by * sort.dir || b.runs.length - a.runs.length;
-  });
+  return groupings.toSorted((a, b) => compareSortValues(valueOf(a), valueOf(b)) * sort.dir || b.runs.length - a.runs.length);
 }
 
 /** A grouping's value of a metric: a bar and percentage for a rate, else the number, and how many of its runs have it if not all. */

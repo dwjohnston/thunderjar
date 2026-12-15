@@ -51,6 +51,9 @@ export const ContainerRuns: StoryObj = {
   },
 };
 
+/** Sorted by prompt set, A to Z, from the `sort` in the URL: the arrow marks the column. */
+export const SortedByPromptSet: StoryObj = { render: () => page("sort=promptSet:asc") };
+
 export const WithHashesTreatedAsTheSame: StoryObj = { render: () => page(agentsMdMerged) };
 
 export const NoRuns: StoryObj = { render: () => page("", sampleTaskSource({ task: "is-prime", metrics: [], runs: [] })) };

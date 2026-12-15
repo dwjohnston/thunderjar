@@ -160,9 +160,30 @@ export function pillText(variants: readonly Variant[]): { name: string; tab: str
 // ---------------------------------------------------------------------------------------------
 // Links
 
-/** The groupings page of `task`, with `merges` as `same` values: `#/task/is-prime?same=promptSet:a@1,a@2`. */
-export function taskHash(task: string, merges: readonly { axis: Axis; items: readonly Item[] }[]): string {
+/** A column the groupings are sorted by, and which way: 1 ascending, -1 descending. */
+export type Sort = { key: string; dir: 1 | -1 };
+
+/** The groupings' order before any column is picked: most runs first. */
+export const DEFAULT_SORT: Sort = { key: "runs", dir: -1 };
+
+/** What a grouping's `axis` sorts by: its variants' names, then hashes, e.g. `agents-md@a83a541d`. */
+export const axisSortKey = (grouping: Grouping, axis: Axis) =>
+  grouping.variants[axis]
+    .map((v) => `${v.name}@${v.hash}`)
+    .toSorted()
+    .join(",");
+
+/** Compares two sort values: numbers as numbers, text in natural order, e.g. `node9` before `node20`. */
+export const compareSortValues = (a: number | string, b: number | string) =>
+  typeof a === "string" || typeof b === "string" ? String(a).localeCompare(String(b), undefined, { numeric: true }) : a === b ? 0 : a < b ? -1 : 1;
+
+/**
+ * The groupings page of `task`, with `merges` as `same` values and a sort other than the default as `sort`:
+ * `#/task/is-prime?same=promptSet:a@1,a@2&sort=promptSet:asc`.
+ */
+export function taskHash(task: string, merges: readonly { axis: Axis; items: readonly Item[] }[], sort: Sort = DEFAULT_SORT): string {
   const query = merges.filter((m) => m.items.length > 1).map((m) => `same=${m.axis}:${formatItems(m.items)}`);
+  if (sort.key !== DEFAULT_SORT.key || sort.dir !== DEFAULT_SORT.dir) query.push(`sort=${encodeURIComponent(sort.key)}:${sort.dir > 0 ? "asc" : "desc"}`);
   return `#/task/${encodeURIComponent(task)}${query.length ? `?${query.join("&")}` : ""}`;
 }
 
@@ -189,6 +210,13 @@ const pairsOf = (query: string) =>
 
 /** The merges in the groupings page's query, as items. */
 export const parseTaskQuery = (query: string) => pairsOf(query).flatMap(([key, value]) => (key === "same" ? (parseAxisValue(value!) ?? []) : []));
+
+/** The sort in the groupings page's query, or the default. */
+export function parseTaskSort(query: string): Sort {
+  const value = pairsOf(query).find(([key]) => key === "sort")?.[1];
+  const match = value === undefined ? null : /^(.+):(asc|desc)$/.exec(value);
+  return match ? { key: decodeURIComponent(match[1]!), dir: match[2] === "asc" ? 1 : -1 } : DEFAULT_SORT;
+}
 
 /** The merges `items` name, among `runs`' variants. */
 export function mergesFromItems(runs: readonly TaskRun[], named: readonly { axis: Axis; items: readonly Item[] }[]): Merge[] {
