@@ -232,6 +232,33 @@ function operations(d: Dialect, summaries: string) {
     return containerRunsFromTables({ runs, permutations, parameters, turns, tokenCosts, measures });
   };
 
+  /** See RunDataStore's containerRunsOfTask: six queries, however many executions the task has. */
+  const runsOfTask = async (db: Db, task: string): Promise<ContainerRunRecord[]> => {
+    const runs = (await db.all(
+      T.containerRuns,
+      `${selectFrom(d, T.containerRuns)} WHERE task = ? AND ${ofProject()} ORDER BY execution_id DESC, permutation, iteration`,
+      [task, projectParam(d)],
+    )) as ContainerRunRow[];
+    if (runs.length === 0) return [];
+    const taskRuns = `SELECT container_run_id FROM ${name(d, T.containerRuns)} WHERE task = ? AND ${ofProject()}`;
+    const taskExecutions = `SELECT execution_id FROM ${name(d, T.containerRuns)} WHERE task = ? AND ${ofProject()}`;
+    const params = [task, projectParam(d)];
+    // Independent reads, so Postgres answers them at once rather than one round trip after another.
+    const [permutations, parameters, turns, tokenCosts, measures] = await Promise.all([
+      db.all(T.permutations, `${selectFrom(d, T.permutations)} WHERE execution_id IN (${taskExecutions})`, params) as Promise<PermutationRow[]>,
+      db.all(T.permutationParameters, `${selectFrom(d, T.permutationParameters)} WHERE execution_id IN (${taskExecutions})`, params) as Promise<ParameterRow[]>,
+      db.all(T.turns, `${selectFrom(d, T.turns)} WHERE container_run_id IN (${taskRuns})`, params) as Promise<TurnRow[]>,
+      db.all(T.tokenCosts, `${selectFrom(d, T.tokenCosts)} WHERE container_run_id IN (${taskRuns})`, params) as Promise<TokenCostRow[]>,
+      db.all(T.measures, `${selectFrom(d, T.measures)} WHERE container_run_id IN (${taskRuns})`, params) as Promise<MeasureRow[]>,
+    ]);
+    const ofExecution = <R extends { execution_id: string }>(rows: R[]) => Map.groupBy(rows, (row) => row.execution_id);
+    const permutationsBy = ofExecution(permutations);
+    const parametersBy = ofExecution(parameters);
+    return [...ofExecution(runs)].flatMap(([executionId, ofIt]) =>
+      containerRunsFromTables({ runs: ofIt, permutations: permutationsBy.get(executionId) ?? [], parameters: parametersBy.get(executionId) ?? [], turns, tokenCosts, measures }),
+    );
+  };
+
   const writeRun = async (db: Db, record: ContainerRunRecord) => {
     const project = writable(d);
     const rows = containerRunRows(record);
@@ -319,23 +346,24 @@ function operations(d: Dialect, summaries: string) {
     }
   };
 
-  /** See RunDataStore's scoresOf. */
-  const scoresOf = async (db: Db, executionId: string): Promise<RunScores[]> => {
+  /** The current scores of the runs whose `column` is `value`: see RunDataStore's scoresOf. */
+  const scoresWhere = async (db: Db, column: "execution_id" | "task", value: string): Promise<RunScores[]> => {
     const runs = (await db.all(
       T.containerRuns,
-      `SELECT container_run_id, measured_pass, metrics_hash FROM ${name(d, T.containerRuns)} WHERE execution_id = ? AND ${ofProject()} AND metrics_hash IS NOT NULL ORDER BY permutation, iteration`,
-      [executionId, projectParam(d)],
+      `SELECT container_run_id, measured_pass, metrics_hash FROM ${name(d, T.containerRuns)} WHERE ${column} = ? AND ${ofProject()} AND metrics_hash IS NOT NULL ORDER BY execution_id DESC, permutation, iteration`,
+      [value, projectParam(d)],
     )) as Pick<ContainerRunRow, "container_run_id" | "measured_pass" | "metrics_hash">[];
     if (runs.length === 0) return [];
     const values = (await db.all(
       T.metricValues,
       `SELECT v.container_run_id, v.pass, v.measurement, v.metric_hash, v.metric, v.scored_at, v.outcome, v.value, v.message
        FROM ${name(d, T.metricValues)} v JOIN ${name(d, T.containerRuns)} r ON r.container_run_id = v.container_run_id AND r.measured_pass = v.pass
-       WHERE r.execution_id = ? AND ${ofProject("r.project")} ORDER BY v.measurement, v.metric`,
-      [executionId, projectParam(d)],
+       WHERE r.${column} = ? AND ${ofProject("r.project")} ORDER BY v.measurement, v.metric`,
+      [value, projectParam(d)],
     )) as MetricValueRow[];
+    const byRun = Map.groupBy(values, (v) => v.container_run_id);
     return runs.flatMap((run) => {
-      const ofRun = values.filter((v) => v.container_run_id === run.container_run_id);
+      const ofRun = byRun.get(run.container_run_id) ?? [];
       // Its last scoring's: each scoring writes all its values at one time.
       const scoredAt = ofRun.map((v) => v.scored_at).reduce<string | undefined>((a, b) => (a === undefined || b > a ? b : a), undefined);
       if (scoredAt === undefined) return [];
@@ -360,13 +388,21 @@ function operations(d: Dialect, summaries: string) {
     });
   };
 
+  /** See RunDataStore's scoresOf. */
+  const scoresOf = (db: Db, executionId: string) => scoresWhere(db, "execution_id", executionId);
+
   /** See RunDataStore's comparisonOf. */
   const comparisonOf = async (db: Db, task: string, metricsHash?: string): Promise<TaskComparison> => {
-    const runs = (await db.all(
-      T.containerRuns,
-      `SELECT execution_id, metrics_hash FROM ${name(d, T.containerRuns)} WHERE task = ? AND ${ofProject()} AND metrics_hash IS NOT NULL`,
-      [task, projectParam(d)],
-    )) as { execution_id: string; metrics_hash: string }[];
+    // Independent reads, at once: each is a round trip to a remote Postgres.
+    const [runs, [taskRow], harnesses] = (await Promise.all([
+      db.all(T.containerRuns, `SELECT execution_id, metrics_hash FROM ${name(d, T.containerRuns)} WHERE task = ? AND ${ofProject()} AND metrics_hash IS NOT NULL`, [task, projectParam(d)]),
+      db.all(T.tasks, `SELECT description FROM ${name(d, T.tasks)} WHERE task = ? AND ${ofProject()}`, [task, projectParam(d)]),
+      db.all(
+        T.harnesses,
+        `SELECT harness, max(collectors_version) AS collectors_version FROM ${name(d, T.harnesses)} WHERE collectors_version IS NOT NULL AND ${ofProject()} GROUP BY harness ORDER BY harness`,
+        [projectParam(d)],
+      ),
+    ])) as [{ execution_id: string; metrics_hash: string }[], { description: string | null }[], { harness: string; collectors_version: number }[]];
     const groups = metricsGroups(runs.map((r) => ({ executionId: r.execution_id, metricsHash: r.metrics_hash })));
     const shown = shownGroup(groups, metricsHash);
     const definitions =
@@ -380,15 +416,6 @@ function operations(d: Dialect, summaries: string) {
              WHERE m.task = ? AND r.task = ? AND r.metrics_hash = ? AND ${ofProject("m.project")}`,
             [task, task, shown, projectParam(d)],
           )) as { task: string; measurement: string; metric_hash: string; measurement_hash: string; metric: string; stat: string; better: string | null; score_source: string | null }[]);
-    const [taskRow] = (await db.all(T.tasks, `SELECT description FROM ${name(d, T.tasks)} WHERE task = ? AND ${ofProject()}`, [task, projectParam(d)])) as { description: string | null }[];
-    const harnesses = (await db.all(
-      T.harnesses,
-      `SELECT harness, max(collectors_version) AS collectors_version FROM ${name(d, T.harnesses)} WHERE collectors_version IS NOT NULL AND ${ofProject()} GROUP BY harness ORDER BY harness`,
-      [projectParam(d)],
-    )) as {
-      harness: string;
-      collectors_version: number;
-    }[];
     const metrics = definitions.map(
       (m): MetricDefinition => ({
         task: m.task,
@@ -415,6 +442,8 @@ function operations(d: Dialect, summaries: string) {
   return {
     recordScores,
     scoresOf,
+    scoresOfTask: (db: Db, task: string) => scoresWhere(db, "task", task),
+    runsOfTask,
     comparisonOf,
     async recordExecution(db: Db, record: Parameters<RunDataStore["recordExecution"]>[0]) {
       const project = writable(d);
@@ -634,6 +663,7 @@ export function relationalSqliteStore(path: string, { onDeleted, project }: Sqli
     getExecution: (executionId) => read((db) => ops.getExecution(db, executionId), undefined),
     executionsPage: (query) => read((db) => ops.executionsPage(db, query), { items: [], total: 0 }),
     containerRunsOf: (executionId) => read((db) => ops.runsOf(db, executionId), []),
+    containerRunsOfTask: (task) => read((db) => ops.runsOfTask(db, task), []),
     async markPostrunsPurged(executionId, purge, runs) {
       await deleteOld();
       // No file is no runs to mark: don't create one.
@@ -647,6 +677,7 @@ export function relationalSqliteStore(path: string, { onDeleted, project }: Sqli
       return write((db) => ops.recordScores(db, scoring));
     },
     scoresOf: (executionId) => read((db) => ops.scoresOf(db, executionId), []),
+    scoresOfTask: (task) => read((db) => ops.scoresOfTask(db, task), []),
     comparisonOf: (task, metricsHash) => read((db) => ops.comparisonOf(db, task, metricsHash), { task, groups: [], metrics: [], collectorsVersions: {} }),
     async check() {
       await read((db) => db.all(T.executions, `SELECT 1 AS one FROM ${T.executions.name} LIMIT 1`, []), []);
@@ -703,6 +734,7 @@ export function relationalPostgresStore(url: string, label: string, options: Pos
     // One transaction, so its count and its page agree.
     executionsPage: (query) => write((db) => ops.executionsPage(db, query)),
     containerRunsOf: (executionId) => read((db) => ops.runsOf(db, executionId)),
+    containerRunsOfTask: (task) => read((db) => ops.runsOfTask(db, task)),
     markPostrunsPurged: (executionId, purge, runs) =>
       write(async (db) => {
         // Locked, so a run recorded meanwhile isn't overwritten.
@@ -711,6 +743,7 @@ export function relationalPostgresStore(url: string, label: string, options: Pos
       }),
     recordScores: (scoring) => write((db) => ops.recordScores(db, scoring)),
     scoresOf: (executionId) => read((db) => ops.scoresOf(db, executionId)),
+    scoresOfTask: (task) => read((db) => ops.scoresOfTask(db, task)),
     comparisonOf: (task, metricsHash) => read((db) => ops.comparisonOf(db, task, metricsHash)),
     check: () => run(async () => {}),
   };
