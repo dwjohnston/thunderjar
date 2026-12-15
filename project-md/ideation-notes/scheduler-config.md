@@ -62,29 +62,29 @@ export default declareConfig({
     },
 
     schedule(state, actions) {
-      const todo = [];
-
-      // Built-in state, built-in action: build two images at a time.
       const building = state.prerunImages.filter((image) => image.status === "building");
       const unbuilt = state.prerunImages.filter((image) => image.status === "not-built");
-      todo.push(...unbuilt.slice(0, 2 - building.length).map(actions.buildImage));
-
-      // Extra state decides a built-in action: start one container run while 4 GB is free.
       const ready = new Set(state.prerunImages.filter((image) => image.status === "ready").map((image) => image.id));
       const next = state.containerRuns.find((run) => run.status === "not-run" && ready.has(run.prerunImageId));
-      if (next && state.freeMemoryBytes > 4 * GB) todo.push(actions.startContainerRun(next));
-
-      // Extra state decides an extra action: add a machine when memory is short and runs are waiting.
       const waiting = state.containerRuns.filter((run) => run.status === "not-run").length;
-      if (waiting > 10 && state.freeMemoryBytes < 4 * GB && state.flyMachines < 3) todo.push(actions.addFlyMachine());
+      const memoryShort = state.freeMemoryBytes < 4 * GB;
 
-      return todo;
+      return [
+        // Built-in state, built-in action: build two images at a time.
+        ...unbuilt.slice(0, 2 - building.length).map(actions.buildImage),
+
+        // Extra state decides a built-in action: start a container run while 4 GB is free.
+        next && !memoryShort && actions.startContainerRun(next),
+
+        // Extra state decides an extra action: add a machine when memory is short and runs are waiting.
+        waiting > 10 && memoryShort && state.flyMachines < 3 && actions.addFlyMachine(),
+      ];
     },
   }),
 });
 ```
 
-`fetchFlyMachines` and `createFlyMachine` stand for the user's own code.
+`fetchFlyMachines` and `createFlyMachine` stand for the user's own code. Thunderjar ignores `false` and `undefined` in the returned array, so an action can sit behind `&&`.
 
 ## What the types give you
 
