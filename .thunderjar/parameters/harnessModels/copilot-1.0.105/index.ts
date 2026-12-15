@@ -14,8 +14,10 @@ export default copilot({
     "anthropic/claude-opus-5.5": [],
     "deepseek/deepseek-v4.1-flash": [],
     "google/gemini-4-neon": [],
+    "google/gemma-4-31b-it:free": [],
     "mistralai/mistral-large-4-0": [],
     "moonshotai/kimi-k3.1-pro": [],
+    "nvidia/nemotron-3-ultra-550b-a55b:free": [],
     "openai/gpt-6.1-sol": [],
     "openai/gpt-6.1-terra": [],
     "openai/gpt-6.1-terra-pro": [],
@@ -26,5 +28,6 @@ export default copilot({
     "qwen/qwen4-max": [],
     "x-ai/grok-4.7": [],
     "z-ai/glm-5.3-prime": [],
+    "z-ai/glm-5.3:free": [],
   },
 });
