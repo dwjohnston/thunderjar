@@ -54,6 +54,15 @@ export const ContainerRuns: StoryObj = {
 /** Sorted by prompt set, A to Z, from the `sort` in the URL: the arrow marks the column. */
 export const SortedByPromptSet: StoryObj = { render: () => page("sort=promptSet:asc") };
 
+/** One grouping ticked: the header's checkbox shows some, not all, are ticked. */
+export const SomeGroupingsTicked: StoryObj = {
+  render: () => page(""),
+  play: async ({ canvasElement }) => {
+    const box = await waitFor(() => canvasElement.querySelector<HTMLInputElement>('input[aria-label="Tick grouping"]'));
+    box.click();
+  },
+};
+
 export const WithHashesTreatedAsTheSame: StoryObj = { render: () => page(agentsMdMerged) };
 
 export const NoRuns: StoryObj = { render: () => page("", sampleTaskSource({ task: "is-prime", metrics: [], runs: [] })) };

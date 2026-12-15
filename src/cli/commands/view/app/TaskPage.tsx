@@ -161,7 +161,20 @@ export function Groupings({ data, query = "", onMerges }: { data: TaskRuns; quer
         <table className="groupings">
           <thead>
             <tr>
-              <th />
+              <th>
+                <span className="row-controls">
+                  <span className="expand" aria-hidden />
+                  <input
+                    type="checkbox"
+                    aria-label="Tick every grouping"
+                    checked={allTicked(ticked, sorted.map((g) => g.key))}
+                    ref={(box) => {
+                      if (box) box.indeterminate = ticked.size > 0 && !allTicked(ticked, sorted.map((g) => g.key));
+                    }}
+                    onChange={() => setTicked(toggleAll(ticked, sorted.map((g) => g.key)))}
+                  />
+                </span>
+              </th>
               {inDisplayOrder(varying).map((axis) => (
                 <th key={axis}>
                   <span className="axis-header" style={axisStyle(axis)}>

@@ -35,6 +35,12 @@ describe(toggleAll, () => {
 });
 
 describe(allTicked, () => {
+  test("is true only when every item is ticked", () => {
+    expect(allTicked(new Set(["apples", "pears"]), ["apples", "pears"])).toBe(true);
+    expect(allTicked(new Set(["apples"]), ["apples", "pears"])).toBe(false);
+  });
+
+
   test("is false with nothing to tick", () => {
     expect(allTicked(new Set(), [])).toBe(false);
   });

@@ -385,6 +385,11 @@ button.expand {
   width: 24px;
   cursor: pointer;
 }
+/* The header's stand-in for the caret, so its checkbox sits above the rows'. */
+span.expand {
+  display: inline-block;
+  width: 24px;
+}
 button.expand[aria-expanded="true"] {
   color: var(--fg);
 }
