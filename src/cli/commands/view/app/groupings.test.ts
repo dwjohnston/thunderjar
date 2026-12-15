@@ -17,18 +17,23 @@ import {
   byDifference,
   compareHash,
   compareSortValues,
+  filterRuns,
+  filtersFromItems,
   formatItem,
   groupingsOf,
   groupingValue,
   letter,
   measurementRow,
+  mergesAfterFilter,
   mergesAsItems,
   mergesFromItems,
   mergesOfQuery,
   parseCompareQuery,
   parseItem,
   parseTaskQuery,
+  parseTaskFilters,
   parseTaskSort,
+  setFilter,
   pillText,
   resolveComparison,
   splitAxes,
@@ -275,5 +280,47 @@ describe("sorting", () => {
 
   test("a query without a sort gives the default", () => {
     expect(parseTaskSort("same=promptSet:a@1,a@2")).toEqual({ key: "runs", dir: -1 });
+  });
+});
+
+describe("filters", () => {
+  const key = (name: string, h: string) => `${name}@${hash(h)}`;
+
+  test("leaves out the runs of a filtered-out value", () => {
+    const runs = [run({ promptSet: ["skill", "b"] }), run(), run({ promptSet: ["skill", "c"] })];
+
+    const left = filterRuns(runs, [{ axis: "promptSet", keys: [key("skill", "b")] }]);
+
+    expect(left.map((r) => r.parameters.promptSet.hash[0])).toEqual(["a", "c"]);
+  });
+
+  test("filtering out none drops the column's filter", () => {
+    expect(setFilter([{ axis: "promptSet", keys: ["x"] }], "promptSet", [])).toEqual([]);
+  });
+
+  test("filtering out a pooled value unsets every pool of that column", () => {
+    const merges = [
+      { axis: "promptSet" as const, keys: ["a", "b"] },
+      { axis: "promptSet" as const, keys: ["c", "d"] },
+      { axis: "codeState" as const, keys: ["a", "b"] },
+    ];
+
+    expect(mergesAfterFilter(merges, "promptSet", ["b"])).toEqual([{ axis: "codeState", keys: ["a", "b"] }]);
+  });
+
+  test("filtering out an unpooled value keeps the pools", () => {
+    const merges = [{ axis: "promptSet" as const, keys: ["a", "b"] }];
+
+    expect(mergesAfterFilter(merges, "promptSet", ["z"])).toEqual(merges);
+  });
+
+  test("filters round-trip through the link", () => {
+    const runs = [run(), run({ promptSet: ["skill", "b"] })];
+    const filters = [{ axis: "promptSet" as const, keys: [key("skill", "b")] }];
+
+    const link = taskHash("t", [], undefined, mergesAsItems(runs, filters));
+
+    expect(link).toBe("#/task/t?hide=promptSet:skill@bbbbbbbb");
+    expect(filtersFromItems(runs, parseTaskFilters(link.split("?")[1]!))).toEqual(filters);
   });
 });

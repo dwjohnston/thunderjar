@@ -268,7 +268,7 @@ tr.outdated td.measure {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-main button:not(.link):not(.sort):not(.expand):not(.pill-button) {
+main button:not(.link):not(.icon-button):not(.expand):not(.pill-button) {
   font: inherit;
   font-size: 13px;
   color: var(--fg);
@@ -337,8 +337,7 @@ td.pill-cell .pill {
   cursor: pointer;
   border-radius: 999px;
 }
-.pill-button[aria-expanded="true"] .pill,
-.axis-header:has([aria-expanded="true"]) {
+.pill-button[aria-expanded="true"] .pill {
   box-shadow: 0 0 0 2px var(--fg);
   border-radius: 999px;
 }
@@ -346,20 +345,40 @@ td.pill-cell .pill {
   color: color-mix(in srgb, var(--c) 75%, var(--fg));
   font-weight: 700;
 }
-th button.sort {
-  all: unset;
-  cursor: pointer;
+/* A column's label, then its icon buttons: pool, filter and sort for a parameter, sort for a number. */
+th .column-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
   font-weight: 600;
 }
-th button.sort:hover,
-th button.sort.on {
-  color: var(--fg);
-}
 th .axis-header {
-  display: inline-flex;
-  gap: 4px;
   color: color-mix(in srgb, var(--c) 75%, var(--fg));
   padding: 0 4px;
+}
+button.icon-button {
+  all: unset;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  color: var(--muted);
+  cursor: pointer;
+}
+button.icon-button:hover,
+button.icon-button:focus-visible,
+button.icon-button[aria-expanded="true"] {
+  color: var(--fg);
+  background: var(--faint);
+}
+button.icon-button.on {
+  color: var(--fg);
+}
+.same-axis {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
 }
 table.groupings {
   width: max-content;

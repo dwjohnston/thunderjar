@@ -177,12 +177,53 @@ export const axisSortKey = (grouping: Grouping, axis: Axis) =>
 export const compareSortValues = (a: number | string, b: number | string) =>
   typeof a === "string" || typeof b === "string" ? String(a).localeCompare(String(b), undefined, { numeric: true }) : a === b ? 0 : a < b ? -1 : 1;
 
+// ---------------------------------------------------------------------------------------------
+// Filters: variants whose container runs are left out
+
+/** The variants of `axis` filtered out, by key. They're raw variants, never pooled ones. */
+export type Filter = { axis: Axis; keys: string[] };
+
+/** `filters` with `axis`'s filtered-out variants replaced by `keys`; none drops its filter. */
+export function setFilter(filters: readonly Filter[], axis: Axis, keys: readonly string[]): Filter[] {
+  const rest = filters.filter((f) => f.axis !== axis);
+  return keys.length ? [...rest, { axis, keys: [...keys] }] : rest;
+}
+
+/** `runs` without those of any variant `filters` leaves out. */
+export const filterRuns = (runs: readonly TaskRun[], filters: readonly Filter[]) =>
+  runs.filter((run) => filters.every(({ axis, keys }) => !keys.includes(variantOf(run, axis).key)));
+
+/** `merges` after filtering out `keys` of `axis`: if any of them is pooled, every pool of `axis` goes. */
+export const mergesAfterFilter = (merges: readonly Merge[], axis: Axis, keys: readonly string[]): Merge[] =>
+  merges.some((m) => m.axis === axis && m.keys.some((k) => keys.includes(k))) ? merges.filter((m) => m.axis !== axis) : [...merges];
+
+/** The filters `items` name, among `runs`' variants. */
+export function filtersFromItems(runs: readonly TaskRun[], named: readonly { axis: Axis; items: readonly Item[] }[]): Filter[] {
+  let filters: Filter[] = [];
+  for (const { axis, items } of named) {
+    const keys = variantsOf(runs, axis)
+      .filter((v) => items.some((item) => itemNames(item, v)))
+      .map((v) => v.key);
+    filters = setFilter(filters, axis, keys);
+  }
+  return filters;
+}
+
+/** The filters in the groupings page's query, as items. */
+export const parseTaskFilters = (query: string) => pairsOf(query).flatMap(([key, value]) => (key === "hide" ? (parseAxisValue(value!) ?? []) : []));
+
 /**
- * The groupings page of `task`, with `merges` as `same` values and a sort other than the default as `sort`:
- * `#/task/is-prime?same=promptSet:a@1,a@2&sort=promptSet:asc`.
+ * The groupings page of `task`, with `merges` as `same` values, a sort other than the default as `sort`,
+ * and `filters`' variants as `hide` values: `#/task/is-prime?same=promptSet:a@1,a@2&sort=promptSet:asc&hide=baseImage:b@3`.
  */
-export function taskHash(task: string, merges: readonly { axis: Axis; items: readonly Item[] }[], sort: Sort = DEFAULT_SORT): string {
+export function taskHash(
+  task: string,
+  merges: readonly { axis: Axis; items: readonly Item[] }[],
+  sort: Sort = DEFAULT_SORT,
+  filters: readonly { axis: Axis; items: readonly Item[] }[] = [],
+): string {
   const query = merges.filter((m) => m.items.length > 1).map((m) => `same=${m.axis}:${formatItems(m.items)}`);
+  for (const f of filters) if (f.items.length) query.push(`hide=${f.axis}:${formatItems(f.items)}`);
   if (sort.key !== DEFAULT_SORT.key || sort.dir !== DEFAULT_SORT.dir) query.push(`sort=${encodeURIComponent(sort.key)}:${sort.dir > 0 ? "asc" : "desc"}`);
   return `#/task/${encodeURIComponent(task)}${query.length ? `?${query.join("&")}` : ""}`;
 }
