@@ -398,8 +398,22 @@ tr.run-row td:first-child {
 tr.run-row.last td {
   border-bottom: 2px solid var(--faint);
 }
-.run-id {
+/* Details, time and ID at fixed offsets, so each lines up down a grouping's container runs. */
+.run-head {
+  display: inline-grid;
+  grid-template-columns: auto 19ch auto;
+  align-items: center;
+  column-gap: 10px;
   margin-left: 30px;
+  margin-right: 10px;
+}
+.run-time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.run-id {
+  white-space: nowrap;
 }
 .raw-hash {
   margin-right: 10px;

@@ -39,7 +39,11 @@ import { AXIS_LABELS, AxisLabel, axisStyle, betterArrow, DotStrip, inDisplayOrde
 import type { TaskMetric, TaskRun, TaskRuns } from "./taskRuns.ts";
 
 /** A run's short name: the end of its execution's ID, and its place in it. */
-export const shortRunName = (run: TaskRun) => `…${run.executionId.slice(-6)} ${run.name}`;
+/** A container run's full name: its execution's ID and its `<permutation>-<iteration>`. */
+export const runName = (run: TaskRun) => `${run.executionId} ${run.name}`;
+
+/** When a container run ran, to the minute, in UTC, e.g. `2026-12-01 09:15 UTC`. */
+export const ranAtLabel = (ranAt: string) => `${ranAt.slice(0, 16).replace("T", " ")} UTC`;
 
 /** The task page, loading the task's runs. Its merges are kept in the URL, replaced rather than pushed. */
 export function TaskPage({ task, query }: { task: string; query: string }) {
@@ -271,12 +275,17 @@ function RunRows({ grouping, times, metrics, span, onDetail }: { grouping: Group
       {runs.map((run, i) => (
         <tr key={run.containerRunId} className={`run-row${i === runs.length - 1 ? " last" : ""}`}>
           <td colSpan={span}>
-            <code className="run-id" title={run.containerRunId}>
-              {shortRunName(run)}
-            </code>
-            <button type="button" className="small-button" aria-label={`Details of container run ${run.name}`} onClick={() => onDetail(run)}>
-              Details
-            </button>
+            <span className="run-head">
+              <button type="button" className="small-button" aria-label={`Details of container run ${run.name}`} onClick={() => onDetail(run)}>
+                Details
+              </button>
+              <time className="run-time" dateTime={run.ranAt}>
+                {ranAtLabel(run.ranAt)}
+              </time>
+              <code className="run-id" title={run.containerRunId}>
+                {runName(run)}
+              </code>
+            </span>
             {mixed.map((axis) => {
               const v = variantOf(run, axis);
               return (
@@ -493,7 +502,7 @@ export function RunDetail({ run, onClose }: { run: TaskRun; onClose: () => void 
         <div className="drawer-head">
           <div>
             <p className="muted small">Container run</p>
-            <h2>{shortRunName(run)}</h2>
+            <h2>{runName(run)}</h2>
             <p className="run-full-id">
               <code>{run.containerRunId}</code>
               <button type="button" className="small-button" onClick={() => copy(run.containerRunId, "id")} aria-label="Copy container run ID">
@@ -512,7 +521,7 @@ export function RunDetail({ run, onClose }: { run: TaskRun; onClose: () => void 
             {duration(run.durationMs)}
             {run.tokens !== undefined && ` · ${run.tokens.toLocaleString("en-US")} tokens`}
             {run.costUsd !== undefined && ` · ${dollars(run.costUsd)}`}
-            {` · ${run.ranAt.slice(0, 16).replace("T", " ")} UTC`}
+            {` · ${ranAtLabel(run.ranAt)}`}
           </span>
         </p>
         <p className="pills">
