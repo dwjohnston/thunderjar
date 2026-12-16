@@ -1,5 +1,22 @@
 # thunderjar
 
+## 0.8.1
+
+### Patch Changes
+
+- efb1ef4: Open `thunderjar view`'s task page faster: its container runs and scores are read for the whole task in a few queries, not per execution.
+- efb1ef4: Add a task page to `thunderjar view`: every container run of a task, from every execution, pooled into groupings by their parameters, with variants that can be treated as the same, and a comparison of the groupings you tick.
+- 3fd1d3e: Show every project in the run data store in `thunderjar view`, with a project selector at the top of the page, when `THUNDERJAR_VIEW_ALL_PROJECTS=1` is set. Works with `--supabase` too. The chosen project is in the page's URL, so links keep it.
+- e65d65b: `thunderjar view`'s comparison describes a grouping in a hover card of its own, with the parameters it's compared on as pills, in place of the browser's plain tooltip.
+- e65d65b: `thunderjar view` shows times in the reader's time zone, with its offset, e.g. `2026-11-30 05:47+11:00`.
+- e65d65b: `thunderjar view` writes an execution's matrix as what varies, e.g. `2 code states × 3 prompts × 10`, each axis in its colour, with every axis's size in its tooltip.
+- e65d65b: `thunderjar view`'s task page: unticking every value of a filter keeps its popover open, and the button reads "Unselect all". Hovering a container run no longer shifts the rows. The comparison's time, tokens and cost strips switch between a linear and a log scale, a grouping's letter shows its parameters on hover, and a task with no scored runs says so.
+- 65afa13: Load the viewer's pages faster: they no longer download each turn's result file, stderr or final reply. A container run's reply is read when its details are opened, and the result file and stderr only of a run that didn't end cleanly, for its failure hint.
+- e65d65b: `thunderjar view`: click a column heading to sort the executions, tasks and permutations tables by it. An execution's permutations show their parameters as pills, with those they all share above the table.
+- e65d65b: In `thunderjar view`'s Tasks tab, clicking a task opens its groupings, and its caret, now a button of its own, lists its executions.
+- e65d65b: `thunderjar view` keeps each time on one line.
+- e65d65b: Refresh the look of `thunderjar view`: an app bar, cards around tables, status badges, figures on an execution's page, and an accent colour, in light and dark.
+
 ## 0.8.0
 
 ### Minor Changes
