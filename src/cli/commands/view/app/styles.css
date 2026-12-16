@@ -688,6 +688,11 @@ table.groupings th {
   white-space: nowrap;
   vertical-align: middle;
 }
+/* The caret and checkbox column: only as wide as they are, so no space is left between them and the first parameter. */
+table.groupings > * > tr > :first-child:not([colspan]) {
+  width: 1px;
+  padding-right: 4px;
+}
 table.groupings tr.ticked > td {
   background: var(--selected);
 }
@@ -717,9 +722,12 @@ span.expand {
 button.expand[aria-expanded="true"] {
   color: var(--fg);
 }
+/* Only the background is set on hover too, never the padding: a hover mustn't move the rows. */
 tr.run-row > td,
 tr.run-row:hover > td {
   background: var(--card);
+}
+tr.run-row > td {
   font-size: 12px;
   padding-top: 3px;
   padding-bottom: 3px;
@@ -728,7 +736,7 @@ tr.run-row td:first-child {
   box-shadow: inset 3px 0 0 var(--accent);
 }
 /* A run's head row sits flush on the row of its values beneath. */
-tr.run-head-row td {
+tr.run-head-row > td {
   border-bottom: 0;
   padding-top: 8px;
   padding-bottom: 0;
@@ -914,13 +922,13 @@ main .chip button {
 .popover {
   position: absolute;
   z-index: 15;
-  width: min(400px, calc(100vw - 16px));
-  max-height: min(480px, 70vh);
+  width: min(440px, calc(100vw - 16px));
+  max-height: min(520px, 75vh);
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 12px;
+  gap: 10px;
+  padding: 16px 18px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -930,7 +938,7 @@ main .chip button {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding-bottom: 8px;
+  padding-bottom: 12px;
   border-bottom: 2px solid color-mix(in srgb, var(--c) 50%, var(--surface));
 }
 /* A value's name in a popover, a button that ticks its hashes, looking like the heading it was. */
@@ -965,11 +973,24 @@ button.name-toggle:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding-top: 8px;
+  padding-top: 12px;
   border-top: 1px solid var(--line);
 }
 .variant-name {
-  padding: 6px 0 2px;
+  padding: 8px 0 6px;
+}
+.variant-name + .variant-name {
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.variant-name > button.name-toggle {
+  margin-bottom: 6px;
+}
+/* "Treat these hashes as the same", under a name's hashes, in line with them. */
+button.link.merge-these {
+  margin: 6px 0 0 32px;
+  font-size: 13px;
 }
 .variant-name > b {
   display: block;
@@ -977,9 +998,10 @@ button.name-toggle:focus-visible {
 .variant {
   display: grid;
   grid-template-columns: 20px auto minmax(0, 1fr);
-  gap: 8px;
+  gap: 10px;
   align-items: center;
-  padding: 2px 4px;
+  min-height: 32px;
+  padding: 2px 6px;
   border-radius: 6px;
 }
 .variant:hover {
@@ -1189,6 +1211,17 @@ table.parameters tr.off td:not(:first-child) {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
   gap: 24px;
+}
+.strip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+main .small-toggle button {
+  padding: 1px 8px;
+  font-size: 11px;
 }
 .strip-row {
   display: flex;

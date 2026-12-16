@@ -41,6 +41,7 @@ import {
   compareSortValues,
   parseTaskSort,
   type Sort,
+  extraModelId,
   variantOf,
   variantsOf,
 } from "./groupings.ts";
@@ -131,14 +132,28 @@ export function Groupings({ data, query = "", onMerges }: { data: TaskRuns; quer
   const visible = useMemo(() => filterRuns(runs, filters), [runs, filters]);
   const groupings = useMemo(() => groupingsOf(visible, merges), [visible, merges]);
   if (runs.length === 0) return <p className="muted">No container runs of this task recorded.</p>;
+  // The filter popover stays open, so a value can be ticked again straight away.
+  const filterPopover = popover?.kind === "filter" && (
+    <FilterPopover
+      axis={popover.axis}
+      runs={runs}
+      hidden={filters.find((f) => f.axis === popover.axis)?.keys ?? []}
+      style={{ top: popover.top, left: popover.left }}
+      onChange={(keys) => setFilters(popover.axis, keys)}
+      onClose={() => setPopover(undefined)}
+    />
+  );
   if (visible.length === 0) {
     return (
-      <p className="muted">
-        The filters leave out every container run.{" "}
-        <button type="button" className="link" onClick={() => (setFiltersState([]), link(merges, sort, []))}>
-          Clear the filters
-        </button>
-      </p>
+      <>
+        <div className="empty">
+          The filters leave out every container run.{" "}
+          <button type="button" className="link" onClick={() => (setFiltersState([]), link(merges, sort, []))}>
+            Clear the filters
+          </button>
+        </div>
+        {filterPopover}
+      </>
     );
   }
 
@@ -322,16 +337,7 @@ export function Groupings({ data, query = "", onMerges }: { data: TaskRuns; quer
           Compare {chosen.length >= 2 ? `${chosen.length} ` : ""}→
         </a>
       </div>
-      {popover?.kind === "filter" && (
-        <FilterPopover
-          axis={popover.axis}
-          runs={runs}
-          hidden={filters.find((f) => f.axis === popover.axis)?.keys ?? []}
-          style={{ top: popover.top, left: popover.left }}
-          onChange={(keys) => setFilters(popover.axis, keys)}
-          onClose={() => setPopover(undefined)}
-        />
-      )}
+      {filterPopover}
       {popover?.kind === "pool" && (
         <VariantsPopover
           axis={popover.axis}
@@ -537,7 +543,7 @@ export function FilterPopover({
         <AxisLabel axis={axis} />
         <span className="popover-actions">
           <button type="button" className="link" onClick={() => show(toggleAll(shown, keys))}>
-            {allTicked(shown, keys) ? "Clear" : "Select all"}
+            {allTicked(shown, keys) ? "Unselect all" : "Select all"}
           </button>
           <button type="button" className="small-button" onClick={onClose}>
             Close
@@ -565,7 +571,7 @@ export function FilterPopover({
                 <code className="hash-tag">{abbreviateHash(v.hash)}</code>
                 <span className="muted">
                   {plural(v.runs, "run")}
-                  {v.modelId !== undefined && ` · ${v.modelId}`}
+                  {v.modelId !== undefined && extraModelId(name, v.modelId) !== undefined && ` · ${v.modelId}`}
                 </span>
               </label>
             ))}
@@ -615,7 +621,7 @@ export function VariantsPopover({
         <AxisLabel axis={axis} />
         <span className="popover-actions">
           <button type="button" className="link" onClick={() => setPicked(toggleAll(picked, variants.map((v) => v.key)))}>
-            {allTicked(picked, variants.map((v) => v.key)) ? "Clear" : "Select all"}
+            {allTicked(picked, variants.map((v) => v.key)) ? "Unselect all" : "Select all"}
           </button>
           <button type="button" className="small-button" onClick={onClose}>
             Close
@@ -646,7 +652,7 @@ export function VariantsPopover({
                   <code className="hash-tag">{abbreviateHash(v.hash)}</code>
                   <span className="muted">
                     {plural(v.runs, "run")}
-                    {v.modelId !== undefined && ` · ${v.modelId}`}
+                    {v.modelId !== undefined && extraModelId(name, v.modelId) !== undefined && ` · ${v.modelId}`}
                     {tag !== undefined && (
                       <span className="merge-tag" title={`Treated as the same as the others marked ≈${tag}`}>
                         ≈{tag}
@@ -657,7 +663,7 @@ export function VariantsPopover({
               );
             })}
             {hashes.length > 1 && unmerged && (
-              <button type="button" className="link" onClick={() => merge(hashes.map((v) => v.key))}>
+              <button type="button" className="link merge-these" onClick={() => merge(hashes.map((v) => v.key))}>
                 Treat these {hashes.length} hashes as the same
               </button>
             )}

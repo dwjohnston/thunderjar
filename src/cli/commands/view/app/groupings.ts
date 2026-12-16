@@ -476,6 +476,35 @@ export function axisTicks(kind: MetricKind, lo: number, hi: number): number[] {
 /** Where `value` falls between `lo` and `hi`, from 0 to 100. */
 export const percentAlong = (value: number, lo: number, hi: number) => ((value - lo) / (hi - lo || 1)) * 100;
 
+/** How an axis spreads its values: evenly, or by ratio, so 1, 10 and 100 are equal steps apart. */
+export type Scale = "linear" | "log";
+
+/**
+ * How far along, from 0 to 100, `value` is on an axis from `lo` to `hi` on `scale`. On a log axis,
+ * values below `floor`, the smallest positive value to show, sit at its start: log has no zero.
+ */
+export function percentOn(scale: Scale, value: number, lo: number, hi: number, floor = lo > 0 ? lo : hi > 0 ? hi / 1000 : 1): number {
+  if (scale === "linear") return percentAlong(value, lo, hi);
+  const at = (v: number) => Math.log(Math.max(v, floor));
+  return percentAlong(at(value), at(lo), at(hi));
+}
+
+/** The model ID to show beside a variant's name: none if the name already ends with it. */
+export const extraModelId = (name: string, modelId: string): string | undefined => (name.endsWith(modelId) ? undefined : modelId);
+
+/** Each parameter's label, as the pages show it. */
+export const AXIS_LABELS: Record<Axis, string> = {
+  baseImage: "Base image",
+  codeState: "Code state",
+  promptSet: "Prompt set",
+  initialPrompt: "Initial prompt",
+  harnessModel: "Harness · model",
+};
+
+/** A grouping's tooltip: `heading`, then each of `axes` it's compared on, a line each, e.g. `Prompt set: agents-md`. */
+export const varyingTitle = (grouping: Grouping, axes: readonly Axis[], heading: string) =>
+  [heading, ...axes.map((axis) => `${AXIS_LABELS[axis]}: ${pillText(grouping.variants[axis]).name}`)].join("\n");
+
 /**
  * A row for each of `positions` (0 to 100), so marks closer than `gap` never share a row: each
  * takes the lowest row whose marks are all far enough away. So no mark hides another.

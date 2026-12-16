@@ -24,7 +24,7 @@
  */
 import { $ } from "bun";
 import { Command } from "commander";
-import { chromium } from "playwright";
+import { chromium, type Page } from "playwright";
 import { startViewServer } from "../src/cli/commands/view/view.ts";
 import { openStore } from "../src/cli/dataDir.ts";
 import { compareHash, groupingsOf } from "../src/cli/commands/view/app/groupings.ts";
@@ -53,12 +53,21 @@ const [task] = await api<{ task: string }[]>("/api/tasks");
 if (!execution || !task) throw new Error("Fixture 0203 has no executions or tasks to screenshot.");
 const runs = await api<TaskRuns>(`/api/tasks/${encodeURIComponent(task.task)}/runs`);
 const groupings = groupingsOf(runs.runs, []);
-const pages: Record<string, string> = {
-  executions: "#/",
-  tasks: "#/tasks",
-  execution: `#/executions/${encodeURIComponent(execution.executionId)}`,
-  task: `#/task/${encodeURIComponent(task.task)}`,
-  ...(groupings.length >= 2 && { compare: compareHash(task.task, groupings.slice(0, 2)) }),
+const taskPage = `#/task/${encodeURIComponent(task.task)}`;
+const compare = groupings.length >= 2 ? compareHash(task.task, groupings.slice(0, 2)) : undefined;
+/** Each screenshot: the page's hash, and what to click once it has loaded, e.g. to open a popover. */
+const pages: Record<string, { hash: string; act?: (page: Page) => Promise<void> }> = {
+  executions: { hash: "#/" },
+  tasks: { hash: "#/tasks" },
+  execution: { hash: `#/executions/${encodeURIComponent(execution.executionId)}` },
+  task: { hash: taskPage },
+  "task-expanded": { hash: taskPage, act: (page) => page.locator("button.expand").first().click() },
+  "task-pool": { hash: taskPage, act: (page) => page.getByRole("button", { name: "Pool Harness · model" }).first().click() },
+  "task-filter": { hash: taskPage, act: (page) => page.getByRole("button", { name: "Filter Harness · model" }).click() },
+  ...(compare !== undefined && {
+    compare: { hash: compare },
+    "compare-time": { hash: compare, act: (page) => page.getByText("Time, tokens and cost").click() },
+  }),
 };
 
 await $`rm -rf ${out}`;
@@ -74,10 +83,11 @@ try {
       locale: "en-US",
       timezoneId: "UTC",
     });
-    for (const [name, hash] of Object.entries(pages)) {
+    for (const [name, { hash, act }] of Object.entries(pages)) {
       const page = await ctx.newPage();
       await page.goto(new URL(`/${hash}`, server.url).href);
       await page.waitForLoadState("networkidle");
+      await act?.(page);
       await page.addStyleTag({ content: CALM });
       await page.evaluate("document.fonts.ready.then(() => undefined)");
       const file = `${out}/${name}-${theme}.png`;

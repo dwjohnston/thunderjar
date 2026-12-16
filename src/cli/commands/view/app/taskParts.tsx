@@ -14,18 +14,12 @@ import { useEffect } from "react";
 import type { Axis } from "../../../../config/permutations.ts";
 import { dollars, duration, thousands } from "../../../format.ts";
 import type { TaskMetric, TaskRun } from "./taskRuns.ts";
-import { groupingColour, letter, median, percentAlong, pillText, type Variant } from "./groupings.ts";
+import { AXIS_LABELS, groupingColour, letter, median, percentOn, pillText, type Scale, type Variant } from "./groupings.ts";
 
 /** The axes in the order the pages show them, each with its label and colour. */
 export const DISPLAY_AXES: Axis[] = ["baseImage", "codeState", "promptSet", "initialPrompt", "harnessModel"];
 
-export const AXIS_LABELS: Record<Axis, string> = {
-  baseImage: "Base image",
-  codeState: "Code state",
-  promptSet: "Prompt set",
-  initialPrompt: "Initial prompt",
-  harnessModel: "Harness · model",
-};
+export { AXIS_LABELS };
 
 /** The CSS of `axis`'s colour, for its pills and labels. */
 export const axisStyle = (axis: Axis) => ({ "--c": `var(--axis-${DISPLAY_AXES.indexOf(axis)})` }) as React.CSSProperties;
@@ -64,15 +58,35 @@ export function Letter({ index, hollow, title, style }: { index: number; hollow?
   );
 }
 
-/** A dot per value, on an axis from `lo` to `hi`, and a tick at their median. */
-export function DotStrip({ values, lo, hi, colour, className = "strip" }: { values: readonly number[]; lo: number; hi: number; colour?: string; className?: string }) {
+/** A dot per value, on an axis from `lo` to `hi` on `scale`, and a tick at their median. */
+export function DotStrip({
+  values,
+  lo,
+  hi,
+  colour,
+  className = "strip",
+  scale = "linear",
+  floor,
+  title,
+}: {
+  values: readonly number[];
+  lo: number;
+  hi: number;
+  colour?: string;
+  className?: string;
+  scale?: Scale;
+  /** On a log axis, the smallest positive value shown. */
+  floor?: number;
+  title?: string;
+}) {
   const middle = median(values);
+  const at = (v: number) => `${percentOn(scale, v, lo, hi, floor)}%`;
   return (
-    <span className={className} style={colour === undefined ? undefined : ({ "--g": colour } as React.CSSProperties)}>
+    <span className={className} title={title} style={colour === undefined ? undefined : ({ "--g": colour } as React.CSSProperties)}>
       {values.map((v, i) => (
-        <i key={i} style={{ left: `${percentAlong(v, lo, hi)}%` }} />
+        <i key={i} style={{ left: at(v) }} />
       ))}
-      {middle !== undefined && <b style={{ left: `${percentAlong(middle, lo, hi)}%` }} />}
+      {middle !== undefined && <b style={{ left: at(middle) }} />}
     </span>
   );
 }
