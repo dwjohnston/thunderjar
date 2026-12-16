@@ -12,8 +12,8 @@
 import { describe, expect, test } from "bun:test";
 import { plan } from "../plan/plan.ts";
 import { config, fakes, permutation } from "../testing/fixtures.ts";
-import type { TestCaseConfig } from "../types.ts";
-import { ensureImages } from "./ensureImages.ts";
+import type { Manifest, TestCaseConfig } from "../types.ts";
+import { createImagePreparer } from "./ensureImages.ts";
 
 const STORE = { repository: "ghcr.io/acme/images" };
 const PRERUN = "thunderjar-prerun:i1000000";
@@ -31,15 +31,21 @@ const statuses = (deps: ReturnType<typeof fakes>, reference: string) =>
     .map((state) => state.run.images[reference])
     .filter((status, i, all) => status !== all[i - 1]);
 
+/** Makes each image ready, one at a time. */
+const ensureEach = async (manifest: Manifest, resolved: TestCaseConfig, deps: ReturnType<typeof fakes>) => {
+  const preparer = createImagePreparer(manifest, resolved, deps);
+  for (const { imageHash } of preparer.images) await preparer.ensure(imageHash);
+};
+
 /** What Docker was asked to do, leaving out what it was only asked about. */
 const did = (calls: string[]) => calls.filter((call) => !call.startsWith("imagesIn") && !call.startsWith("inRegistry"));
 
-describe(ensureImages, () => {
+describe(createImagePreparer, () => {
   test("without an image store, the runtime builds an image it doesn't have", async () => {
     const deps = fakes();
     const { resolved, manifest } = planned();
 
-    await ensureImages(manifest, resolved, deps);
+    await ensureEach(manifest, resolved, deps);
 
     expect(did(deps.runtimeDocker.calls)).toEqual([`build ${PRERUN}`]);
     expect(deps.hostDocker.calls).toEqual([]);
@@ -51,7 +57,7 @@ describe(ensureImages, () => {
     deps.runtimeDocker.images.add(PRERUN);
     const { resolved, manifest } = planned();
 
-    await ensureImages(manifest, resolved, deps);
+    await ensureEach(manifest, resolved, deps);
 
     expect(did(deps.runtimeDocker.calls)).toEqual([]);
     expect(deps.state.get().run.images).toEqual({ [PRERUN]: "ready" });
@@ -61,7 +67,7 @@ describe(ensureImages, () => {
     const deps = fakes();
     const { resolved, manifest } = planned({ imageStore: STORE });
 
-    await ensureImages(manifest, resolved, deps);
+    await ensureEach(manifest, resolved, deps);
 
     expect(deps.hostDocker.calls).toEqual([`inRegistry ${STORED}`]);
     expect(did(deps.runtimeDocker.calls)).toEqual([`build ${PRERUN}`, `push ${PRERUN} ${STORED}`]);
@@ -73,7 +79,7 @@ describe(ensureImages, () => {
     deps.hostDocker.registry.add(STORED);
     const { resolved, manifest } = planned({ imageStore: STORE });
 
-    await ensureImages(manifest, resolved, deps);
+    await ensureEach(manifest, resolved, deps);
 
     expect(did(deps.runtimeDocker.calls)).toEqual([`pull ${STORED}`]);
     expect(statuses(deps, STORED)).toEqual(["checking", "pulling", "ready"]);
@@ -84,7 +90,7 @@ describe(ensureImages, () => {
     deps.runtimeDocker.images.add(STORED);
     const { resolved, manifest } = planned({ imageStore: STORE });
 
-    await ensureImages(manifest, resolved, deps);
+    await ensureEach(manifest, resolved, deps);
 
     expect(deps.hostDocker.calls).toEqual([]);
     expect(did(deps.runtimeDocker.calls)).toEqual([]);
@@ -96,17 +102,17 @@ describe(ensureImages, () => {
     const shared = { ...second, prerunImage: PRERUN, permutation: { ...second.permutation, imageHash: permutation(1).permutation.imageHash } };
     const { resolved, manifest } = planned({ permutations: [permutation(1), shared] });
 
-    await ensureImages(manifest, resolved, deps);
+    await ensureEach(manifest, resolved, deps);
 
     expect(did(deps.runtimeDocker.calls)).toEqual([`build ${PRERUN}`]);
   });
 
-  test("a build that fails marks its image failed, starts no more, and is thrown", async () => {
+  test("a build that fails marks its image failed, and is thrown", async () => {
     const deps = fakes();
     deps.runtimeDocker.failNext("build", new Error("no such base image"));
     const { resolved, manifest } = planned({ permutationCount: 2 });
 
-    expect(ensureImages(manifest, resolved, deps)).rejects.toThrow("no such base image");
+    expect(ensureEach(manifest, resolved, deps)).rejects.toThrow("no such base image");
     await deps.clock.advance(0);
 
     expect(deps.state.get().run.images).toEqual({ [PRERUN]: "failed", "thunderjar-prerun:i2000000": "checking" });
@@ -117,12 +123,12 @@ describe(ensureImages, () => {
     const deps = fakes();
     const { resolved, manifest } = planned();
 
-    await ensureImages(manifest, resolved, deps);
+    await ensureEach(manifest, resolved, deps);
 
     expect(deps.state.get().run.timings).toEqual({ build: { count: 1, totalMs: 0, maxMs: 0 } });
   });
 
-  test("after Ctrl+C, a build in progress finishes, and none starts", async () => {
+  test("after Ctrl+C, a build in progress finishes, and an image asked for after is skipped", async () => {
     const deps = fakes();
     const { resolved, manifest } = planned({ permutationCount: 2 });
     const build = deps.runtimeDocker.build.bind(deps.runtimeDocker);
@@ -131,7 +137,7 @@ describe(ensureImages, () => {
       return build(...args);
     };
 
-    await ensureImages(manifest, resolved, deps);
+    await ensureEach(manifest, resolved, deps);
 
     expect(did(deps.runtimeDocker.calls)).toEqual([`build ${PRERUN}`]);
     expect(deps.state.get().run.images).toEqual({ [PRERUN]: "ready", "thunderjar-prerun:i2000000": "skipped" });

@@ -12,7 +12,7 @@ flowchart TD
   cmd -->|"on action"| deps["dependencies(services): renames, picks: no new services"]
   deps -->|"Dependencies"| L1["runCommand(name, options, deps)"]
   L1 -->|"resolveTestCase, preflight"| L2["runTestCase(config, deps, mode)"]
-  L2 -->|"plan (ensureImages only for --build-only)"| L3["runManifest(manifest, config, deps)"]
+  L2 -->|"plan, inspect images (--build-only: scheduleLoop with no container runs)"| L3["runManifest(manifest, config, deps)"]
   L3 -->|"scheduleLoop: builds, starts, pushes, measures"| run["startContainerRun(run, context, deps, progress)"]
 ```
 
@@ -33,11 +33,11 @@ Never build a service here or in the command: add it to `Services` and build it 
 - `runCommand/`
   - Level 1. Splits the options, resolves the test case, checks what must hold before anything is built, drives the displayer, and listens for Ctrl+C while it runs.
 - `runTestCase/`
-  - Level 2. Plans, then builds images, then runs, stopping early for `--dry-run` and `--build-only`. Runs the runtime's hooks around it.
+  - Level 2. Plans, then runs, stopping early for `--dry-run`. `--build-only` runs the schedule loop with only images in it. Runs the runtime's hooks around it.
 - `plan/`
   - Pure. Lays a resolved config out as a `Manifest`.
 - `ensureImages/`
-  - Pulls or builds each pre-run image the runtime lacks.
+  - `createImagePreparer`: pulls or builds a pre-run image the runtime lacks, when the scheduler's `buildImage` asks.
 - `runManifest/`
   - Level 3. Records the execution, and has the scheduler build, run, push and measure.
 - `scheduleLoop/`
@@ -74,7 +74,7 @@ Lower levels never print. They write to the run state, and the displayer draws i
 - `TestCaseConfig` carries everything read from the project.
   - Each permutation hashed, with its harness's functions, and the task's measurements.
   - So `plan` is pure, and nothing below level 1 reads the project, except to build an image.
-- `ensureImages` and `runManifest` take the config as well as the manifest.
+- `createImagePreparer` and `runManifest` take the config as well as the manifest.
   - The manifest is data only, so `--dry-run --json` can print it. The Dockerfiles and functions stay in the config.
 - `runPermutation` takes a `RunContext`: the manifest and the config.
 - `PlannedParameter` has no `apply` source: parameters aren't loaded that way yet.

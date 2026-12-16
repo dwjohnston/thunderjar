@@ -9,9 +9,8 @@
  * Humans: add your notes here
  */
 
-// Makes sure the runtime has every pre-run image the manifest needs: pulled, or built, and stored.
+// Makes a pre-run image ready in the runtime when the scheduler asks: pulled, or built, and stored.
 import { prerunRepository } from "../../execution/images.ts";
-import { inParallel } from "../../execution/inParallel.ts";
 import { buildPrerunImage } from "../../execution/prerunBuilds.ts";
 import { moduleLogger } from "../../log/logger.ts";
 import { type ImageBuildStatus, setImageStatus, updateRun } from "../../services/ApplicationState/ApplicationState.ts";
@@ -112,23 +111,4 @@ export function createImagePreparer(
       return deps.tracer.span("prerun image", { key: image.prerunImage, attributes: { "thunderjar.prerun_image": image.prerunImage } }, () => ensure(image, progress));
     },
   };
-}
-
-/**
- * Makes every pre-run image the manifest needs ready, up to the manifest's build concurrency at
- * once. Once one fails, no more start, and its error is thrown: a DockerUnavailableError,
- * DockerBuildError, DockerPushError, DockerPullError or ConfigError.
- */
-export async function ensureImages(
-  manifest: Manifest,
-  config: TestCaseConfig,
-  deps: Pick<Dependencies, "hostDocker" | "runtimeDocker" | "state" | "clock" | "tracer" | "interrupts">,
-): Promise<void> {
-  if (manifest.permutations.length === 0) return;
-  const preparer = createImagePreparer(manifest, config, deps);
-  await preparer.inspect();
-  await inParallel(
-    preparer.images.map((image) => () => preparer.ensure(image.imageHash)),
-    manifest.buildConcurrency,
-  );
 }

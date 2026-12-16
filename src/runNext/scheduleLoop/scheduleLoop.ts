@@ -115,8 +115,8 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
  *   measurement run that isn't `ready`.
  * - A committed container run adds its post-run image, and, if its agent completed and there's
  *   something to measure, its measurement run.
- * - It ends once every container run is done, or can't start as its image failed, every post-run
- *   image and measurement run is done, and nothing is in progress.
+ * - It ends once every image is ready or failed, every container run is done, or can't start as its
+ *   image failed, every post-run image and measurement run is done, and nothing is in progress.
  * - Once `stop` aborts, or `schedule` throws or stalls, nothing more starts: what's in progress
  *   finishes, the rest are abandoned, and then a throw or stall is thrown.
  */
@@ -313,6 +313,7 @@ export async function scheduleLoop(scheduler: AnySchedulerDeclaration, work: Sch
 
   const done = () =>
     inFlight.size === 0 &&
+    [...images.values()].every(({ status }) => status === "ready" || status === "failed") &&
     runs.every(({ status, prerunImageId }) => FINAL.includes(status) || images.get(prerunImageId)?.status === "failed") &&
     postrunImages.every(({ status }) => PUSHES_FINAL.includes(status)) &&
     measurementRuns.every(({ status }) => MEASUREMENTS_FINAL.includes(status));

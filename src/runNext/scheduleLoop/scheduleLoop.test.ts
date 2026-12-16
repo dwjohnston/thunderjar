@@ -159,6 +159,25 @@ describe(scheduleLoop, () => {
     expect(records.map(({ runId, outcome }) => [runId, outcome])).toEqual([["r1", "crashed"], ["r2", "completed"]]);
   });
 
+  test("with no container runs, it still waits for every image to be ready or failed", async () => {
+    const clock = new FakeClock();
+    const { work, log, finishBuild } = manualWork(["a", "b"], []);
+    let ended = false;
+    const running = loop(greedy, work, clock).then((result) => {
+      ended = true;
+      return result;
+    });
+    await clock.advance(0);
+    expect(log).toEqual(["build a", "build b"]);
+
+    finishBuild("a");
+    await clock.advance(0);
+    expect(ended).toBe(false);
+
+    finishBuild("b");
+    expect(await running).toEqual({ records: [], pushFailures: [], imageFailures: [] });
+  });
+
   test("gives schedule each image's and container run's status as it changes", async () => {
     const clock = new FakeClock(100);
     const { scheduler, states } = watching();

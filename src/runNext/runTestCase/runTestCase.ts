@@ -11,11 +11,13 @@
 
 // Level 2: plan the execution, then build its images, then run it, stopping early for the mode.
 import { addNote, updateRun } from "../../services/ApplicationState/ApplicationState.ts";
-import { createImagePreparer, ensureImages } from "../ensureImages/ensureImages.ts";
+import { declareScheduler } from "../../api/scheduler.ts";
+import { createImagePreparer, type ImagePreparer } from "../ensureImages/ensureImages.ts";
 import { runHook } from "../hooks/hooks.ts";
 import { plan } from "../plan/plan.ts";
 import { runManifest } from "../runManifest/runManifest.ts";
-import type { Dependencies, RunMode, RunRecord, TestCaseConfig } from "../types.ts";
+import { scheduleLoop } from "../scheduleLoop/scheduleLoop.ts";
+import type { Dependencies, Manifest, RunMode, RunRecord, TestCaseConfig } from "../types.ts";
 
 /**
  * Around everything but a dry run, the runtime's `beforeExecution` and `afterExecution` run, the
@@ -29,14 +31,11 @@ export async function runTestCase(config: TestCaseConfig, deps: Dependencies, mo
   if (mode === "dry-run") return; // the displayer shows it
   await runHook("beforeExecution", manifest, config);
   try {
-    if (mode === "build-only") {
-      await ensureImages(manifest, config, deps);
-      return;
-    }
-    // The scheduler builds the images as it runs, so a container run starts once its own image is ready.
+    // The scheduler builds the images, so a container run starts once its own image is ready.
     // Which the runtime has is found first, so a runtime that can't be reached stops it before anything is recorded.
     const images = createImagePreparer(manifest, config, deps);
     await images.inspect();
+    if (mode === "build-only") return await buildOnly(manifest, config, deps, images);
     return await runManifest(manifest, config, deps, images);
   } finally {
     await runHook("afterExecution", manifest, config).catch((error: unknown) => {
@@ -44,4 +43,45 @@ export async function runTestCase(config: TestCaseConfig, deps: Dependencies, mo
       deps.state.update(updateRun((run) => ({ ...addNote(run, why), error: run.error ?? why })));
     });
   }
+}
+
+/** Builds every image, as the schedule loop of a full run would, but with no container runs. Ignores the config's scheduler. */
+const buildEveryImage = (builds: number) =>
+  declareScheduler({
+    schedule: ({ prerunImages }, actions) => {
+      const building = prerunImages.filter(({ status }) => status === "building" || status === "pulling" || status === "pushing").length;
+      return prerunImages
+        .filter(({ status }) => status === "not-built")
+        .slice(0, Math.max(0, builds - building))
+        .map(actions.buildImage);
+    },
+  });
+
+/** Makes every image ready, `buildConcurrency` at a time, then throws the first that failed. */
+async function buildOnly(manifest: Manifest, config: TestCaseConfig, deps: Dependencies, images: ImagePreparer): Promise<undefined> {
+  const notBuilt = (): never => {
+    throw new Error("a build-only run has no container runs");
+  };
+  const started = new Set<string>();
+  const { imageFailures } = await scheduleLoop(
+    buildEveryImage(manifest.buildConcurrency),
+    {
+      prerunImages: images.images.map(({ imageHash, prerunImage }) => ({ id: imageHash, image: prerunImage })),
+      containerRuns: [],
+      permutations: [],
+      buildImage: (id, progress) => {
+        started.add(id);
+        return images.ensure(id, progress);
+      },
+      startContainerRun: notBuilt,
+      abandonContainerRun: notBuilt,
+    },
+    { clock: deps.clock, stop: deps.interrupts.forceQuit, defaultSleepMs: config.schedulerSleepMs },
+  );
+  const [failure] = imageFailures;
+  if (failure !== undefined) throw failure.error;
+  // After Ctrl+C, those that didn't start are marked skipped: `ensure` builds nothing once it's pressed.
+  const skipped = images.images.filter(({ imageHash }) => !started.has(imageHash));
+  if (deps.interrupts.forceQuit.aborted) await Promise.all(skipped.map(({ imageHash }) => images.ensure(imageHash)));
+  return undefined;
 }

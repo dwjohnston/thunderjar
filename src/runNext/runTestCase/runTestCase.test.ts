@@ -37,6 +37,30 @@ describe(runTestCase, () => {
     expect(await deps.runStore.listExecutions()).toEqual([]);
   });
 
+  test("build-only: a build that fails doesn't stop the others, and its error is thrown once they're done", async () => {
+    const deps = fakes();
+    deps.runtimeDocker.failNext("build", new Error("no such base image"));
+
+    expect(runTestCase(config({ permutationCount: 2 }), deps, "build-only")).rejects.toThrow("no such base image");
+    await deps.clock.advance(0);
+
+    expect(deps.state.get().run.images).toEqual({ "thunderjar-prerun:i1000000": "failed", "thunderjar-prerun:i2000000": "ready" });
+  });
+
+  test("build-only: after Ctrl+C, the build in progress finishes, and the rest are skipped", async () => {
+    const deps = fakes();
+    const build = deps.runtimeDocker.build.bind(deps.runtimeDocker);
+    deps.runtimeDocker.build = async (...args: Parameters<typeof deps.runtimeDocker.build>) => {
+      deps.interrupts.press();
+      return build(...args);
+    };
+
+    await runTestCase(config({ permutationCount: 2 }), deps, "build-only");
+
+    expect(deps.runtimeDocker.calls.filter((call) => call.startsWith("build "))).toEqual(["build thunderjar-prerun:i1000000"]);
+    expect(deps.state.get().run.images).toEqual({ "thunderjar-prerun:i1000000": "ready", "thunderjar-prerun:i2000000": "skipped" });
+  });
+
   test("a full run builds, then runs, and returns each run's record", async () => {
     const deps = fakes();
 
