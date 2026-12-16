@@ -46,6 +46,7 @@ import {
   variantsOf,
 } from "./groupings.ts";
 import { Pending, useLoaded } from "./loaded.tsx";
+import { localMinute } from "./localTime.ts";
 import { AXIS_LABELS, AxisLabel, axisStyle, betterArrow, CogIcon, FunnelIcon, SortIcon, DotStrip, inDisplayOrder, metricLabel, Pill, rangeOf, TIME_AND_COST, useDismiss } from "./taskParts.tsx";
 import type { TaskMetric, TaskRun, TaskRuns } from "./taskRuns.ts";
 
@@ -82,8 +83,8 @@ export const toggleAll = (ticked: ReadonlySet<string>, keys: readonly string[]):
 /** A container run's full name: its execution's ID and its `<permutation>-<iteration>`. */
 export const runName = (run: TaskRun) => `${run.executionId} ${run.name}`;
 
-/** When a container run ran, to the minute, in UTC, e.g. `2026-12-01 09:15 UTC`. */
-export const ranAtLabel = (ranAt: string) => `${ranAt.slice(0, 16).replace("T", " ")} UTC`;
+/** When a container run ran, to the minute, in `timeZone`, the reader's by default, e.g. `2026-12-01 20:15+11:00`. */
+export const ranAtLabel = (ranAt: string, timeZone?: string) => localMinute(ranAt, timeZone);
 
 /** The task page, loading the task's runs. Its merges are kept in the URL, replaced rather than pushed. */
 export function TaskPage({ task, query }: { task: string; query: string }) {

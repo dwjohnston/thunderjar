@@ -19,8 +19,9 @@ describe(runName, () => {
 });
 
 describe(ranAtLabel, () => {
-  test("shows the date and time to the minute, in UTC", () => {
-    expect(ranAtLabel("2026-12-01T09:15:42.123Z")).toBe("2026-12-01 09:15 UTC");
+  test("shows the date and time to the minute, with the zone's offset", () => {
+    expect(ranAtLabel("2026-12-01T09:15:42.123Z", "UTC")).toBe("2026-12-01 09:15+00:00");
+    expect(ranAtLabel("2026-12-01T09:15:42.123Z", "Australia/Melbourne")).toBe("2026-12-01 20:15+11:00");
   });
 });
 

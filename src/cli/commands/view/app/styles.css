@@ -783,7 +783,7 @@ tr.run-row.last td {
 /* Details, time and ID at fixed offsets, so each lines up down a grouping's container runs. */
 .run-head {
   display: inline-grid;
-  grid-template-columns: auto 19ch auto;
+  grid-template-columns: auto 23ch auto;
   align-items: center;
   column-gap: 10px;
   margin-left: 30px;

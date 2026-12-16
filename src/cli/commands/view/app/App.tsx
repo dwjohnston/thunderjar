@@ -5,7 +5,7 @@
 // link loads what it leads to, so the click usually finds it loaded.
 import { Fragment, useEffect, useState } from "react";
 import type { ContainerRunRecord, ExecutionRecord, RecordedMeasure } from "../../../../store/runDataStore.ts";
-import { agentEnd, dollars, duration, knownCost, minute, plural, type RunTotals, runTotals, showStat, thousands, totalTokens } from "../../../format.ts";
+import { agentEnd, dollars, duration, knownCost, plural, type RunTotals, runTotals, showStat, thousands, totalTokens } from "../../../format.ts";
 import { abbreviateHash, type Axis } from "../../../../config/permutations.ts";
 import type { AggregatedMetric } from "../../../../execution/aggregate.ts";
 import type { ExecutionSummary, PermutationSummary, Spread } from "../../../../execution/executionSummary.ts";
@@ -16,6 +16,7 @@ import { parseTasksQuery, tasksHash, type TasksState } from "./tasks.ts";
 import { TaskPage } from "./TaskPage.tsx";
 import { ComparePage } from "./ComparePage.tsx";
 import { ProjectSelector } from "./ProjectSelector.tsx";
+import { localMinute } from "./localTime.ts";
 import { type SortColumn, useSortable } from "./sortable.tsx";
 import { AXIS_LABELS, axisStyle, DISPLAY_AXES, inDisplayOrder, Pill } from "./taskParts.tsx";
 import { type Variant, variantKey } from "./groupings.ts";
@@ -159,7 +160,7 @@ function ExecutionsTable({ executions }: { executions: ExecutionListItem[] }) {
           {heading("execution", "Execution")}
           {heading("testCase", "Test case")}
           {heading("task", "Task")}
-          {heading("started", "Started (UTC)")}
+          {heading("started", "Started")}
           {heading("matrix", "Matrix")}
           {heading("duration", "Duration")}
           {heading("tokens", "Tokens")}
@@ -176,7 +177,7 @@ function ExecutionsTable({ executions }: { executions: ExecutionListItem[] }) {
             </td>
             <td>{e.testCase}</td>
             <td>{e.task}</td>
-            <td>{minute(e.startedAt)}</td>
+            <td>{localMinute(e.startedAt)}</td>
             <td>
               {plural(e.matrix.permutations, "permutation")} × {plural(e.matrix.iterations, "iteration")}
             </td>
@@ -602,7 +603,7 @@ export function Execution({ id }: { id: string }) {
                 {execution.testCase} <Status status={execution.status} />
               </h1>
               <p className="page-meta">
-                <span>Started {minute(execution.startedAt)} UTC</span>
+                <span>Started {localMinute(execution.startedAt)}</span>
                 <span>
                   Task <a href={`#/task/${encodeURIComponent(execution.task)}`}>{execution.task}</a>
                 </span>
@@ -639,7 +640,7 @@ function TaskExecutionsTable({ executions }: { executions: ExecutionListItem[] }
       <thead>
         <tr>
           {heading("execution", "Execution")}
-          {heading("started", "Started (UTC)")}
+          {heading("started", "Started")}
           {heading("status", "Status")}
           {heading("clean", "Clean runs")}
           {heading("matrix", "Matrix")}
@@ -651,7 +652,7 @@ function TaskExecutionsTable({ executions }: { executions: ExecutionListItem[] }
             <td>
               <ExecutionLink id={e.executionId} />
             </td>
-            <td>{minute(e.startedAt)}</td>
+            <td>{localMinute(e.startedAt)}</td>
             <td>
               <Status status={e.status} />
             </td>

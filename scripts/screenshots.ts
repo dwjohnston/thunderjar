@@ -87,9 +87,16 @@ try {
       const page = await ctx.newPage();
       await page.goto(new URL(`/${hash}`, server.url).href);
       await page.waitForLoadState("networkidle");
-      await act?.(page);
       await page.addStyleTag({ content: CALM });
       await page.evaluate("document.fonts.ready.then(() => undefined)");
+      if (act) {
+        // Clicked once transitions are off, then the mouse moved off the page, so no screenshot
+        // catches a hover or a transition part way.
+        await act(page);
+        await page.mouse.move(0, 0);
+        await page.waitForLoadState("networkidle");
+        await page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))");
+      }
       const file = `${out}/${name}-${theme}.png`;
       await page.screenshot({ path: file, fullPage: true, animations: "disabled", caret: "hide" });
       written.push(file);
