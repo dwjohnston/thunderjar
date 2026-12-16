@@ -1430,3 +1430,41 @@ table.measurements td.best {
   font-weight: 400;
   padding: 0 0.3em;
 }
+
+/* ---- Hover card: the app's own tooltip, laid over the page beside what it describes ---- */
+.hover-card {
+  position: fixed;
+  z-index: 50;
+  max-width: min(440px, calc(100vw - 16px));
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  pointer-events: none;
+}
+.hover-card .card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.hover-card .card-params {
+  display: grid;
+  grid-template-columns: auto minmax(0, auto);
+  align-items: center;
+  gap: 6px 12px;
+  margin: 10px 0 0;
+}
+.hover-card .card-params dd {
+  margin: 0;
+  min-width: 0;
+}
+.hover-card .card-foot {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}

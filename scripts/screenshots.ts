@@ -68,6 +68,8 @@ const pages: Record<string, { hash: string; act?: (page: Page) => Promise<void> 
   ...(compare !== undefined && {
     compare: { hash: compare },
     "compare-time": { hash: compare, act: (page) => page.getByText("Time, tokens and cost").click() },
+    // Focused, not hovered, so moving the mouse away doesn't close its card.
+    "compare-card": { hash: compare, act: (page) => page.locator(".track .letter").first().focus() },
   }),
 };
 

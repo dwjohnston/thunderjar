@@ -215,6 +215,6 @@ bun run storybook:build   # static build to .storybook-static/
 
 ## Screenshots of the viewer
 
-`screenshots/view/` holds committed PNGs of each `thunderjar view` page (executions, tasks, an execution, a task, a comparison), and of some opened states (a task's executions, a grouping's container runs, the pool and filter popovers, the time, tokens and cost strips), in light and dark, served on fixture 0203's store. After changing the viewer, run `bun run screenshots:docker` (or `bun run screenshots` without Docker) and commit the PNGs: the PR then shows GitHub's image diff. The Screenshots workflow fails if they're stale. It runs in the pinned Playwright image, so PNGs made outside Docker can differ in fonts.
+`screenshots/view/` holds committed PNGs of each `thunderjar view` page (executions, tasks, an execution, a task, a comparison), and of some opened states (a task's executions, a grouping's container runs, the pool and filter popovers, the time, tokens and cost strips, a grouping's hover card), in light and dark, served on fixture 0203's store. After changing the viewer, run `bun run screenshots:docker` (or `bun run screenshots` without Docker) and commit the PNGs: the PR then shows GitHub's image diff. The Screenshots workflow fails if they're stale. It runs in the pinned Playwright image, so PNGs made outside Docker can differ in fonts.
 
 It needs Chromium (`bunx playwright install --with-deps chromium`), so it's a script, not part of `bun test`.
