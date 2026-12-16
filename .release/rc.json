@@ -1,10 +1,65 @@
 {
-  "version": "0.8.0-rc.0",
+  "version": "0.8.1-rc.0",
   "changesets": [
     {
-      "id": "projects",
-      "type": "minor",
-      "summary": "Add `project` to `thunderjar.config.ts`, required: the name a project's runs are recorded under. Every command reads and writes only its project's runs, so several projects can share one run data store, e.g. one Postgres schema, without seeing each other's. `init` names it after the project's folder.\n\nBreaking:\n\n- A config without `project` is an error. Add one, e.g. `project: \"widgets\"`.\n- A Postgres store needs `thunderjar db migrate`, with the admin URL. It migrates every project in the schema. Runs recorded before projects belong to the project `default`: give them to yours with `thunderjar db migrate --rename-project default=widgets`. A SQLite store migrates itself, its runs becoming its project's.\n- A store migrated by a newer thunderjar is refused, by every command and by `db migrate`, until this project upgrades. Before, it was only warned about.\n- `scripts/build-viewer.ts` needs `SUPABASE_VIEWER_PROJECT`, the project whose runs the static viewer shows."
+      "id": "faster-task-page",
+      "type": "patch",
+      "summary": "Open `thunderjar view`'s task page faster: its container runs and scores are read for the whole task in a few queries, not per execution."
+    },
+    {
+      "id": "task-page-groupings",
+      "type": "patch",
+      "summary": "Add a task page to `thunderjar view`: every container run of a task, from every execution, pooled into groupings by their parameters, with variants that can be treated as the same, and a comparison of the groupings you tick."
+    },
+    {
+      "id": "view-all-projects",
+      "type": "patch",
+      "summary": "Show every project in the run data store in `thunderjar view`, with a project selector at the top of the page, when `THUNDERJAR_VIEW_ALL_PROJECTS=1` is set. Works with `--supabase` too. The chosen project is in the page's URL, so links keep it."
+    },
+    {
+      "id": "viewer-hover-cards",
+      "type": "patch",
+      "summary": "`thunderjar view`'s comparison describes a grouping in a hover card of its own, with the parameters it's compared on as pills, in place of the browser's plain tooltip."
+    },
+    {
+      "id": "viewer-local-times",
+      "type": "patch",
+      "summary": "`thunderjar view` shows times in the reader's time zone, with its offset, e.g. `2026-11-30 05:47+11:00`."
+    },
+    {
+      "id": "viewer-matrix-shorthand",
+      "type": "patch",
+      "summary": "`thunderjar view` writes an execution's matrix as what varies, e.g. `2 code states × 3 prompts × 10`, each axis in its colour, with every axis's size in its tooltip."
+    },
+    {
+      "id": "viewer-review-fixes",
+      "type": "patch",
+      "summary": "`thunderjar view`'s task page: unticking every value of a filter keeps its popover open, and the button reads \"Unselect all\". Hovering a container run no longer shifts the rows. The comparison's time, tokens and cost strips switch between a linear and a log scale, a grouping's letter shows its parameters on hover, and a task with no scored runs says so."
+    },
+    {
+      "id": "viewer-skip-result-files",
+      "type": "patch",
+      "summary": "Load the viewer's pages faster: they no longer download each turn's result file, stderr or final reply. A container run's reply is read when its details are opened, and the result file and stderr only of a run that didn't end cleanly, for its failure hint."
+    },
+    {
+      "id": "viewer-sortable-tables",
+      "type": "patch",
+      "summary": "`thunderjar view`: click a column heading to sort the executions, tasks and permutations tables by it. An execution's permutations show their parameters as pills, with those they all share above the table."
+    },
+    {
+      "id": "viewer-task-rows",
+      "type": "patch",
+      "summary": "In `thunderjar view`'s Tasks tab, clicking a task opens its groupings, and its caret, now a button of its own, lists its executions."
+    },
+    {
+      "id": "viewer-times-one-line",
+      "type": "patch",
+      "summary": "`thunderjar view` keeps each time on one line."
+    },
+    {
+      "id": "viewer-visual-refresh",
+      "type": "patch",
+      "summary": "Refresh the look of `thunderjar view`: an app bar, cards around tables, status badges, figures on an execution's page, and an accent colour, in light and dark."
     }
   ]
 }
