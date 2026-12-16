@@ -17,6 +17,7 @@ import { TaskPage } from "./TaskPage.tsx";
 import { ComparePage } from "./ComparePage.tsx";
 import { ProjectSelector } from "./ProjectSelector.tsx";
 import { localMinute } from "./localTime.ts";
+import { matrixShape } from "./matrixShape.ts";
 import { type SortColumn, useSortable } from "./sortable.tsx";
 import { AXIS_LABELS, axisStyle, DISPLAY_AXES, inDisplayOrder, Pill } from "./taskParts.tsx";
 import { type Variant, variantKey } from "./groupings.ts";
@@ -150,6 +151,30 @@ const EXECUTION_COLUMNS: Record<string, SortColumn<ExecutionListItem>> = {
   clean: { value: (e) => cleanShare(e.totals) },
 };
 
+/**
+ * An execution's matrix in shorthand, e.g. `2 code states × 3 prompts × 10`, each axis in its
+ * colour, with every axis's size in its tooltip.
+ */
+function Matrix({ matrix }: { matrix: ExecutionRecord["matrix"] }) {
+  const { varying, iterations, title } = matrixShape(matrix);
+  const axes = varying.map(({ axis, label }) => (
+    <span key={label} className="matrix-axis" style={axis ? axisStyle(axis) : undefined}>
+      {label}
+    </span>
+  ));
+  const parts = [...(axes.length > 0 ? axes : [<span key="single" className="muted">single</span>]), <span key="iterations">{iterations}</span>];
+  return (
+    <span className="matrix" title={title}>
+      {parts.map((part, i) => (
+        <Fragment key={part.key}>
+          {i > 0 && <span className="times">×</span>}
+          {part}
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
 /** A table of executions, each linking to its page, sorted by the column clicked. */
 function ExecutionsTable({ executions }: { executions: ExecutionListItem[] }) {
   const { sorted, heading } = useSortable(executions, EXECUTION_COLUMNS);
@@ -179,7 +204,7 @@ function ExecutionsTable({ executions }: { executions: ExecutionListItem[] }) {
             <td>{e.task}</td>
             <td>{localMinute(e.startedAt)}</td>
             <td>
-              {plural(e.matrix.permutations, "permutation")} × {plural(e.matrix.iterations, "iteration")}
+              <Matrix matrix={e.matrix} />
             </td>
             <td>{executionDuration(e)}</td>
             <td>
@@ -611,7 +636,7 @@ export function Execution({ id }: { id: string }) {
               </p>
               <div className="stats">
                 <Stat label="Duration" value={executionDuration(execution)} />
-                <Stat label="Matrix" value={`${execution.matrix.permutations} × ${execution.matrix.iterations}`} title={`${plural(execution.matrix.permutations, "permutation")} × ${plural(execution.matrix.iterations, "iteration")}`} />
+                <Stat label="Matrix" value={<Matrix matrix={execution.matrix} />} />
                 <Stat label="Clean runs" value={<CleanRuns totals={totals} />} />
                 <Stat label="Tokens" value={<TokensTotal totals={totals} />} />
                 <Stat label="Cost" value={<CostTotal totals={totals} />} />
@@ -660,7 +685,7 @@ function TaskExecutionsTable({ executions }: { executions: ExecutionListItem[] }
               <CleanRuns totals={e.totals} />
             </td>
             <td>
-              {plural(e.matrix.permutations, "permutation")} × {plural(e.matrix.iterations, "iteration")}
+              <Matrix matrix={e.matrix} />
             </td>
           </tr>
         ))}

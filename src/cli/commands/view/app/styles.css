@@ -1393,3 +1393,17 @@ table.measurements td.best {
     padding: 20px 12px 48px;
   }
 }
+
+/* An execution's matrix in shorthand: each axis that varies in its colour, then the iterations. */
+.matrix {
+  white-space: nowrap;
+  font-weight: 600;
+}
+.matrix-axis {
+  color: color-mix(in srgb, var(--c) 80%, var(--fg));
+}
+.matrix .times {
+  color: var(--muted);
+  font-weight: 400;
+  padding: 0 0.3em;
+}
