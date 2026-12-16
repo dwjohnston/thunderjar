@@ -282,6 +282,36 @@ tbody tr:last-child > td {
 tbody tr:hover > td {
   background: var(--hover);
 }
+/* A sortable column's heading: its label and an arrow, which shows only on hover until it's sorted by. */
+button.sort-heading {
+  all: unset;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  border-radius: 4px;
+}
+button.sort-heading svg {
+  flex: none;
+  color: var(--faint);
+  opacity: 0;
+}
+th:hover button.sort-heading svg,
+button.sort-heading:focus-visible svg {
+  opacity: 1;
+}
+button.sort-heading:hover {
+  color: var(--fg);
+}
+button.sort-heading.on,
+button.sort-heading.on svg {
+  color: var(--accent);
+  opacity: 1;
+}
+th.num button.sort-heading {
+  flex-direction: row-reverse;
+}
 /* Wrap long values, e.g. a measure's JSON, anywhere rather than scroll the table sideways. */
 td.measure {
   overflow-wrap: anywhere;
@@ -353,6 +383,10 @@ p.error {
   border: 1px solid color-mix(in srgb, var(--failed) 35%, transparent);
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--failed) 8%, var(--surface));
+}
+/* How a run's agent ended, e.g. "timed out after 600s": wide enough not to break a word a line. */
+td.agent {
+  min-width: 10em;
 }
 /* A smaller line beneath a value, e.g. the range of a permutation's iterations. */
 .detail {
@@ -542,7 +576,7 @@ tr.outdated td.measure {
   font-variant-numeric: tabular-nums;
 }
 /* :where keeps this at the weight of `main button`, so a button's own class or state overrides it. */
-main button:where(:not(.link, .icon-button, .expand, .pill-button, .name-toggle)) {
+main button:where(:not(.link, .icon-button, .expand, .pill-button, .name-toggle, .sort-heading)) {
   font: inherit;
   font-size: 13px;
   font-weight: 500;
@@ -554,7 +588,7 @@ main button:where(:not(.link, .icon-button, .expand, .pill-button, .name-toggle)
   box-shadow: var(--shadow);
   cursor: pointer;
 }
-main button:where(:not(.link, .icon-button, .expand, .pill-button, .name-toggle)):hover:not(:disabled) {
+main button:where(:not(.link, .icon-button, .expand, .pill-button, .name-toggle, .sort-heading)):hover:not(:disabled) {
   border-color: var(--faint);
   background: var(--hover);
 }
@@ -641,6 +675,8 @@ th.num .column-head {
   justify-content: flex-end;
 }
 th .axis-header {
+  display: inline-flex;
+  align-items: center;
   color: color-mix(in srgb, var(--c) 70%, var(--fg));
 }
 th .axis-header::before {

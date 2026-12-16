@@ -16,6 +16,9 @@ import { parseTasksQuery, tasksHash, type TasksState } from "./tasks.ts";
 import { TaskPage } from "./TaskPage.tsx";
 import { ComparePage } from "./ComparePage.tsx";
 import { ProjectSelector } from "./ProjectSelector.tsx";
+import { type SortColumn, useSortable } from "./sortable.tsx";
+import { AXIS_LABELS, axisStyle, DISPLAY_AXES, inDisplayOrder, Pill } from "./taskParts.tsx";
+import { type Variant, variantKey } from "./groupings.ts";
 
 /** How many executions a page lists. */
 export const PAGE_SIZE = 25;
@@ -129,26 +132,44 @@ function CostCell({ run }: { run: ContainerRunRecord }) {
   return <td>{cost === undefined ? <Missing why={noCost(run)} /> : dollars(cost)}</td>;
 }
 
-/** A table of executions, each linking to its page. */
+/** The ratio of a run total's container runs that ended cleanly, or undefined if unknown. */
+const cleanShare = ({ clean, runs }: RunTotals) => (clean === undefined || runs === 0 ? undefined : clean / runs);
+
+/** How the executions tables sort by each of their columns. */
+const EXECUTION_COLUMNS: Record<string, SortColumn<ExecutionListItem>> = {
+  execution: { value: (e) => e.executionId, first: 1 },
+  testCase: { value: (e) => e.testCase, first: 1 },
+  task: { value: (e) => e.task, first: 1 },
+  started: { value: (e) => e.startedAt },
+  matrix: { value: (e) => e.matrix.permutations * e.matrix.iterations },
+  duration: { value: (e) => (e.finishedAt ? Date.parse(e.finishedAt) - Date.parse(e.startedAt) : undefined) },
+  tokens: { value: (e) => e.totals.tokens },
+  cost: { value: (e) => e.totals.costUsd },
+  status: { value: (e) => e.status, first: 1 },
+  clean: { value: (e) => cleanShare(e.totals) },
+};
+
+/** A table of executions, each linking to its page, sorted by the column clicked. */
 function ExecutionsTable({ executions }: { executions: ExecutionListItem[] }) {
+  const { sorted, heading } = useSortable(executions, EXECUTION_COLUMNS);
   return (
     <table>
       <thead>
         <tr>
-          <th>Execution</th>
-          <th>Test case</th>
-          <th>Task</th>
-          <th>Started (UTC)</th>
-          <th>Matrix</th>
-          <th>Duration</th>
-          <th>Tokens</th>
-          <th>Cost</th>
-          <th>Status</th>
-          <th>Clean runs</th>
+          {heading("execution", "Execution")}
+          {heading("testCase", "Test case")}
+          {heading("task", "Task")}
+          {heading("started", "Started (UTC)")}
+          {heading("matrix", "Matrix")}
+          {heading("duration", "Duration")}
+          {heading("tokens", "Tokens")}
+          {heading("cost", "Cost")}
+          {heading("status", "Status")}
+          {heading("clean", "Clean runs")}
         </tr>
       </thead>
       <tbody>
-        {executions.map((e) => (
+        {sorted.map((e) => (
           <tr key={e.executionId}>
             <td>
               <ExecutionLink id={e.executionId} />
@@ -280,16 +301,22 @@ export function RunName({ name, marks }: { name: string; marks: RunMarks }) {
   );
 }
 
-/** The parameter columns, in the order the table shows them. */
-const PARAMETER_COLUMNS: { axis: Axis; label: string }[] = [
-  { axis: "baseImage", label: "Base image" },
-  { axis: "codeState", label: "Code state" },
-  { axis: "promptSet", label: "Prompt set" },
-  { axis: "initialPrompt", label: "Initial prompt" },
-  { axis: "harnessModel", label: "Harness / model" },
-];
+/** `run`'s variant of `axis`, as a pill shows it: its name and hash, and for harnessModel its model ID. */
+function runVariant(run: ContainerRunRecord, axis: Axis): Variant {
+  const { name, parameterHash } = run.parameters[axis];
+  const modelId = axis === "harnessModel" ? run.harnessModel.modelId : undefined;
+  return { axis, name, hash: parameterHash, ...(modelId === undefined ? {} : { modelId }), key: variantKey(name, parameterHash, modelId) };
+}
 
-const harnessModelText = ({ harness, model, modelId }: ContainerRunRecord["harnessModel"]) => `${harness} / ${model ?? modelId}`;
+/** Each distinct variant of `axis` among `runs`. */
+const variantsIn = (runs: readonly ContainerRunRecord[], axis: Axis): Variant[] => [...new Map(runs.map((run) => runVariant(run, axis)).map((v) => [v.key, v])).values()];
+
+/** A parameter's column heading: its label, in its colour, with its dot. */
+const AxisHeading = ({ axis }: { axis: Axis }) => (
+  <span className="axis-header" style={axisStyle(axis)}>
+    {AXIS_LABELS[axis]}
+  </span>
+);
 
 /** A value, with a smaller line beneath it if there is one. */
 function Cell({ text, detail, title, className }: { text: React.ReactNode; detail?: string; title?: string; className?: string }) {
@@ -338,11 +365,17 @@ export function RunRow({ run, columns, nested, marks }: { run: ContainerRunRecor
       <td>
         <RunName name={`${run.permutation}-${run.iteration}`} marks={marks} />
       </td>
-      {columns.axes.map((axis) => (
-        <td key={axis}>{axis === "harnessModel" ? harnessModelText(run.harnessModel) : run.parameters[axis].name}</td>
-      ))}
+      {columns.axes.map((axis) =>
+        nested ? (
+          <td key={axis} />
+        ) : (
+          <td key={axis} className="pill-cell">
+            <Pill axis={axis} variants={[runVariant(run, axis)]} />
+          </td>
+        ),
+      )}
       <td>{duration(run.execution.finishedAt - run.execution.startedAt)}</td>
-      <td>{agentEnd(run.execution, run.harnessResult)}</td>
+      <td className="agent">{agentEnd(run.execution, run.harnessResult)}</td>
       <TokensCell run={run} />
       <CostCell run={run} />
       {columns.measurements.map(({ name, metrics }) => (
@@ -366,7 +399,7 @@ function PermutationRows({
   open: boolean;
   onToggle: () => void;
 }) {
-  const { permutation, parameters, harnessModel, iterations, measures } = summary;
+  const { permutation, parameters, iterations, measures } = summary;
   if (parameters === undefined) {
     return (
       <tr>
@@ -394,10 +427,12 @@ function PermutationRows({
           detail={[plural(iterations, "iteration"), summary.outdated.length > 0 ? `${summary.outdated.length} outdated` : undefined].filter(Boolean).join(" · ")}
         />
         {columns.axes.map((axis) => (
-          <td key={axis}>{axis === "harnessModel" && harnessModel ? harnessModelText(harnessModel) : parameters[axis]}</td>
+          <td key={axis} className="pill-cell">
+            {runs.length > 0 ? <Pill axis={axis} variants={variantsIn(runs, axis)} /> : parameters[axis]}
+          </td>
         ))}
         <SpreadCell spread={summary.durationMs} iterations={iterations} show={duration} missing="" />
-        <Cell text={agentText(summary)} />
+        <Cell className="agent" text={agentText(summary)} />
         <SpreadCell spread={summary.tokens} iterations={iterations} show={thousands} missing="Not reported" />
         <SpreadCell spread={summary.costUsd} iterations={iterations} show={dollars} missing="Not reported" />
         {columns.measurements.flatMap(({ name, metrics }) =>
@@ -437,14 +472,32 @@ export function MetricsGroupPicker({ summary, onPick }: { summary: ExecutionSumm
   );
 }
 
-/** One execution's permutations, aggregated as `show` does, and the parameters they all share. */
+/** How the permutations table sorts by each of its columns, given its measurements. */
+function permutationColumns(measurements: ExecutionSummary["measurements"]): Record<string, SortColumn<PermutationSummary>> {
+  return {
+    run: { value: (p) => p.permutation, first: 1 },
+    ...Object.fromEntries(DISPLAY_AXES.map((axis) => [axis, { value: (p: PermutationSummary) => p.parameters?.[axis], first: 1 as const }])),
+    duration: { value: (p) => p.durationMs?.mean },
+    agent: { value: (p) => (p.parameters === undefined ? undefined : agentText(p)), first: 1 },
+    tokens: { value: (p) => p.tokens?.mean },
+    cost: { value: (p) => p.costUsd?.mean },
+    ...Object.fromEntries(
+      measurements.flatMap(({ name, metrics }) => metrics.map((metric) => [`${name}.${metric.name}`, { value: (p: PermutationSummary) => p.measures[name]?.metrics[metric.name]?.value }])),
+    ),
+  };
+}
+
+/**
+ * One execution's permutations, aggregated as `show` does, sorted by the column clicked. The
+ * parameters they all share are shown above, as pills, not as columns.
+ */
 export function Permutations({ summary, containerRuns }: ExecutionPage) {
-  const [hideCommon, setHideCommon] = useState(true);
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
   const { commonParameters, measurements, permutations } = summary;
-  const hidden = new Set(hideCommon ? commonParameters.map(({ axis }) => axis) : []);
-  const parameterColumns = PARAMETER_COLUMNS.filter(({ axis }) => !hidden.has(axis));
-  const columns: Columns = { axes: parameterColumns.map(({ axis }) => axis), measurements };
+  const common = new Set(commonParameters.map(({ axis }) => axis));
+  const axes = DISPLAY_AXES.filter((axis) => !common.has(axis));
+  const columns: Columns = { axes, measurements };
+  const { sorted, heading } = useSortable(permutations, permutationColumns(measurements));
   const all = permutations.filter(({ iterations }) => iterations > 0).map(({ permutation }) => permutation);
   const toggle = (permutation: number) =>
     setOpen((current) => {
@@ -452,43 +505,38 @@ export function Permutations({ summary, containerRuns }: ExecutionPage) {
       if (!next.delete(permutation)) next.add(permutation);
       return next;
     });
-  const label = (axis: Axis) => PARAMETER_COLUMNS.find((column) => column.axis === axis)!.label;
 
   return (
     <>
-      <p className="controls muted">
-        <label>
-          <input type="checkbox" checked={hideCommon} onChange={(e) => setHideCommon(e.target.checked)} /> Hide common parameters
-        </label>
-        {" · "}
+      <div className="controls-row">
+        {common.size > 0 && (
+          <>
+            <span className="muted">Same in every permutation:</span>
+            {inDisplayOrder([...common]).map((axis) => (
+              <Pill key={axis} axis={axis} variants={variantsIn(containerRuns, axis)} />
+            ))}
+          </>
+        )}
+        <span className="spacer" />
         <button type="button" className="link" onClick={() => setOpen(new Set(all))}>
           Expand all
         </button>
-        {" · "}
         <button type="button" className="link" onClick={() => setOpen(new Set())}>
           Collapse all
         </button>
-      </p>
-      {hideCommon && commonParameters.length > 0 && (
-        <p className="muted">
-          Common to all runs:{" "}
-          {commonParameters.map(({ axis, name }, i) => (
-            <span key={axis}>
-              {i > 0 && " · "}
-              {label(axis)} <strong className="common-value">{name}</strong>
-            </span>
-          ))}
-        </p>
-      )}
+      </div>
       <div className="card">
       <table>
         <thead>
           <tr>
-            {["Run", ...parameterColumns.map(({ label }) => label), "Duration", "Agent", "Tokens", "Cost"].map((heading) => (
-              <th key={heading} rowSpan={2}>
-                {heading}
-              </th>
+            {heading("run", "Run", { rowSpan: 2 })}
+            {axes.map((axis) => (
+              <Fragment key={axis}>{heading(axis, <AxisHeading axis={axis} />, { rowSpan: 2, "aria-label": AXIS_LABELS[axis] })}</Fragment>
             ))}
+            {heading("duration", "Duration", { rowSpan: 2 })}
+            {heading("agent", "Agent", { rowSpan: 2 })}
+            {heading("tokens", "Tokens", { rowSpan: 2 })}
+            {heading("cost", "Cost", { rowSpan: 2 })}
             {measurements.map(({ name, metrics }) => (
               <th key={name} colSpan={metrics.length} className="measurement">
                 {name}
@@ -498,16 +546,18 @@ export function Permutations({ summary, containerRuns }: ExecutionPage) {
           <tr>
             {measurements.flatMap(({ name, metrics }) =>
               metrics.map((metric) => (
-                <th key={`${name}-${metric.name}`} className="method" title={`${name}.${metric.name}, by ${metric.stat}`}>
-                  {metric.name}
-                  {metric.better === "higher" ? " ↑" : metric.better === "lower" ? " ↓" : ""}
-                </th>
+                <Fragment key={`${name}-${metric.name}`}>
+                  {heading(`${name}.${metric.name}`, `${metric.name}${metric.better === "higher" ? " ↑" : metric.better === "lower" ? " ↓" : ""}`, {
+                    className: "method",
+                    title: `${name}.${metric.name}, by ${metric.stat}`,
+                  })}
+                </Fragment>
               )),
             )}
           </tr>
         </thead>
         <tbody>
-          {permutations.map((permutation) => (
+          {sorted.map((permutation) => (
             <PermutationRows
               key={permutation.permutation}
               summary={permutation}
@@ -583,19 +633,20 @@ export function Execution({ id }: { id: string }) {
 
 /** A task's executions, briefly: each one's ID, start time, status, clean runs and matrix. */
 function TaskExecutionsTable({ executions }: { executions: ExecutionListItem[] }) {
+  const { sorted, heading } = useSortable(executions, EXECUTION_COLUMNS);
   return (
     <table>
       <thead>
         <tr>
-          <th>Execution</th>
-          <th>Started (UTC)</th>
-          <th>Status</th>
-          <th>Clean runs</th>
-          <th>Matrix</th>
+          {heading("execution", "Execution")}
+          {heading("started", "Started (UTC)")}
+          {heading("status", "Status")}
+          {heading("clean", "Clean runs")}
+          {heading("matrix", "Matrix")}
         </tr>
       </thead>
       <tbody>
-        {executions.map((e) => (
+        {sorted.map((e) => (
           <tr key={e.executionId}>
             <td>
               <ExecutionLink id={e.executionId} />
@@ -656,10 +707,57 @@ function TaskDetail({ task }: { task: string }) {
   );
 }
 
+/** The tasks, each with how many executions ran it, sorted by the column clicked; an open one lists its executions. */
+function TasksTable({ tasks, open, detailed, onToggle }: { tasks: { task: string; executions: number }[]; open: ReadonlySet<string>; detailed: boolean; onToggle: (task: string) => void }) {
+  const prefetch = usePrefetch();
+  const { sorted, heading } = useSortable(tasks, { task: { value: (t) => t.task, first: 1 }, executions: { value: (t) => t.executions } });
+  return (
+    <div className="card">
+    <table>
+      <thead>
+        <tr>
+          {heading("task", "Task")}
+          {heading("executions", "Executions", { className: "num" })}
+        </tr>
+      </thead>
+      <tbody>
+        {sorted.map(({ task, executions }) => (
+          <Fragment key={task}>
+            <tr
+              className={`expandable${open.has(task) ? " open" : ""}`}
+              onClick={() => onToggle(task)}
+              onMouseEnter={() => !open.has(task) && prefetch((source) => source.listExecutions(executionsPage(0, TASK_PAGE_SIZE, task)))}
+              aria-expanded={open.has(task)}
+            >
+              <td>
+                <span className="task-name">
+                  <span className="chevron">▶</span> {task}
+                </span>
+                <a href={`#/task/${encodeURIComponent(task)}`} className="button task-link" onClick={(e) => e.stopPropagation()}>
+                  Groupings →
+                </a>
+                {detailed && <TaskDetail task={task} />}
+              </td>
+              <td className="num">{executions}</td>
+            </tr>
+            {open.has(task) && (
+              <tr className="nested">
+                <td colSpan={2}>
+                  <TaskExecutions task={task} />
+                </td>
+              </tr>
+            )}
+          </Fragment>
+        ))}
+      </tbody>
+    </table>
+    </div>
+  );
+}
+
 /** Each distinct task, and how many executions ran it, which expands to list them. */
 export function Tasks({ query }: { query: string }) {
   const loaded = useLoaded((source) => source.listTasks(), "tasks");
-  const prefetch = usePrefetch();
   // Kept in the URL, so a reload or a shared link shows the same. Replaced, not pushed, so Back
   // leaves the tab rather than undoing each click.
   const { detailed, open } = parseTasksQuery(query);
@@ -686,46 +784,7 @@ export function Tasks({ query }: { query: string }) {
           tasks.length === 0 ? (
             <p className="muted">No executions recorded.</p>
           ) : (
-            <div className="card">
-            <table>
-              <thead>
-                <tr>
-                  <th>Task</th>
-                  <th className="num">Executions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {tasks.map(({ task, executions }) => (
-                  <Fragment key={task}>
-                    <tr
-                      className={`expandable${open.has(task) ? " open" : ""}`}
-                      onClick={() => toggle(task)}
-                      onMouseEnter={() => !open.has(task) && prefetch((source) => source.listExecutions(executionsPage(0, TASK_PAGE_SIZE, task)))}
-                      aria-expanded={open.has(task)}
-                    >
-                      <td>
-                        <span className="task-name">
-                          <span className="chevron">▶</span> {task}
-                        </span>
-                        <a href={`#/task/${encodeURIComponent(task)}`} className="button task-link" onClick={(e) => e.stopPropagation()}>
-                          Groupings →
-                        </a>
-                        {detailed && <TaskDetail task={task} />}
-                      </td>
-                      <td className="num">{executions}</td>
-                    </tr>
-                    {open.has(task) && (
-                      <tr className="nested">
-                        <td colSpan={2}>
-                          <TaskExecutions task={task} />
-                        </td>
-                      </tr>
-                    )}
-                  </Fragment>
-                ))}
-              </tbody>
-            </table>
-            </div>
+            <TasksTable tasks={tasks} open={open} detailed={detailed} onToggle={toggle} />
           )
         }
       </Pending>
