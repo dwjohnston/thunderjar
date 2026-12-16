@@ -502,16 +502,27 @@ tr.nested .pager {
   margin-top: 8px;
 }
 /* A task's name and its link to its groupings, on the Tasks tab. */
-.task-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 600;
+/* A task's row opens its groupings; its caret, a button of its own, lists its executions. */
+tr.task-row {
+  cursor: pointer;
 }
-.task-link {
-  margin-left: 12px;
-  font-size: 12px;
-  font-weight: 500;
+tr.task-row.open > td {
+  background: var(--selected);
+}
+a.task-name {
+  font-weight: 600;
+  color: var(--fg);
+  text-decoration: none;
+}
+tr.task-row:hover a.task-name {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+table.tasks th.expand-cell,
+table.tasks td.expand-cell {
+  width: 1px;
+  padding-right: 0;
 }
 /* A placeholder for a task's details, in the Detailed view of the Tasks tab. */
 .task-detail {
@@ -737,26 +748,34 @@ table.groupings tr.ticked > td {
   gap: 4px;
   align-items: center;
 }
+/* A caret that shows or hides a row's children: a button of its own, apart from the row's click. */
 button.expand {
-  border: 0;
-  background: none;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  background: var(--surface);
   color: var(--muted);
   width: 24px;
   height: 24px;
+  padding: 0;
+  font-size: 12px;
   border-radius: 6px;
+  box-shadow: var(--shadow);
   cursor: pointer;
 }
 button.expand:hover {
-  background: var(--line);
+  border-color: var(--faint);
+  background: var(--hover);
   color: var(--fg);
+}
+button.expand[aria-expanded="true"] {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
 }
 /* The header's stand-in for the caret, so its checkbox sits above the rows'. */
 span.expand {
   display: inline-block;
   width: 24px;
-}
-button.expand[aria-expanded="true"] {
-  color: var(--fg);
 }
 /* Only the background is set on hover too, never the padding: a hover mustn't move the rows. */
 tr.run-row > td,

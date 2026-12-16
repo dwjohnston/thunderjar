@@ -733,50 +733,67 @@ function TaskDetail({ task }: { task: string }) {
   );
 }
 
-/** The tasks, each with how many executions ran it, sorted by the column clicked; an open one lists its executions. */
+/**
+ * The tasks, each with how many executions ran it, sorted by the column clicked. A row opens its
+ * task's groupings; its caret, a button of its own, lists the task's executions in place.
+ */
 function TasksTable({ tasks, open, detailed, onToggle }: { tasks: { task: string; executions: number }[]; open: ReadonlySet<string>; detailed: boolean; onToggle: (task: string) => void }) {
   const prefetch = usePrefetch();
   const { sorted, heading } = useSortable(tasks, { task: { value: (t) => t.task, first: 1 }, executions: { value: (t) => t.executions } });
   return (
     <div className="card">
-    <table>
-      <thead>
-        <tr>
-          {heading("task", "Task")}
-          {heading("executions", "Executions", { className: "num" })}
-        </tr>
-      </thead>
-      <tbody>
-        {sorted.map(({ task, executions }) => (
-          <Fragment key={task}>
-            <tr
-              className={`expandable${open.has(task) ? " open" : ""}`}
-              onClick={() => onToggle(task)}
-              onMouseEnter={() => !open.has(task) && prefetch((source) => source.listExecutions(executionsPage(0, TASK_PAGE_SIZE, task)))}
-              aria-expanded={open.has(task)}
-            >
-              <td>
-                <span className="task-name">
-                  <span className="chevron">▶</span> {task}
-                </span>
-                <a href={`#/task/${encodeURIComponent(task)}`} className="button task-link" onClick={(e) => e.stopPropagation()}>
-                  Groupings →
-                </a>
-                {detailed && <TaskDetail task={task} />}
-              </td>
-              <td className="num">{executions}</td>
-            </tr>
-            {open.has(task) && (
-              <tr className="nested">
-                <td colSpan={2}>
-                  <TaskExecutions task={task} />
-                </td>
-              </tr>
-            )}
-          </Fragment>
-        ))}
-      </tbody>
-    </table>
+      <table className="tasks">
+        <thead>
+          <tr>
+            <th className="expand-cell">
+              <span className="expand" aria-hidden />
+            </th>
+            {heading("task", "Task")}
+            {heading("executions", "Executions", { className: "num" })}
+          </tr>
+        </thead>
+        <tbody>
+          {sorted.map(({ task, executions }) => {
+            const href = `#/task/${encodeURIComponent(task)}`;
+            return (
+              <Fragment key={task}>
+                <tr className={`task-row${open.has(task) ? " open" : ""}`} onClick={() => (location.hash = href)}>
+                  <td className="expand-cell">
+                    <button
+                      type="button"
+                      className="expand"
+                      aria-expanded={open.has(task)}
+                      aria-label={`${open.has(task) ? "Hide" : "Show"} the executions of ${task}`}
+                      title={`${open.has(task) ? "Hide" : "Show"} its executions`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggle(task);
+                      }}
+                      onMouseEnter={() => !open.has(task) && prefetch((source) => source.listExecutions(executionsPage(0, TASK_PAGE_SIZE, task)))}
+                    >
+                      {open.has(task) ? "▾" : "▸"}
+                    </button>
+                  </td>
+                  <td>
+                    <a href={href} className="task-name" onClick={(e) => e.stopPropagation()}>
+                      {task}
+                    </a>
+                    {detailed && <TaskDetail task={task} />}
+                  </td>
+                  <td className="num">{executions}</td>
+                </tr>
+                {open.has(task) && (
+                  <tr className="nested">
+                    <td colSpan={3}>
+                      <TaskExecutions task={task} />
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }

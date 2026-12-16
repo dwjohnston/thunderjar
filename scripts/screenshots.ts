@@ -59,6 +59,7 @@ const compare = groupings.length >= 2 ? compareHash(task.task, groupings.slice(0
 const pages: Record<string, { hash: string; act?: (page: Page) => Promise<void> }> = {
   executions: { hash: "#/" },
   tasks: { hash: "#/tasks" },
+  "tasks-expanded": { hash: "#/tasks", act: (page) => page.locator("button.expand").first().click() },
   execution: { hash: `#/executions/${encodeURIComponent(execution.executionId)}` },
   task: { hash: taskPage },
   "task-expanded": { hash: taskPage, act: (page) => page.locator("button.expand").first().click() },

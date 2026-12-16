@@ -103,7 +103,7 @@ export const Classes: StoryObj = {
           <tr>
             <td><code>a.button</code></td>
             <td>
-              <a href="#" className="button">Groupings →</a> <a href="#" className="button primary">Compare 2 →</a>
+              <a href="#" className="button">Open →</a> <a href="#" className="button primary">Compare 2 →</a>
             </td>
           </tr>
           <tr>
