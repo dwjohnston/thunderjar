@@ -80,6 +80,7 @@ const fakeSource: ViewDataSource = {
   },
   getTask: async (task) => (task === "write-a-todo-app" ? { task, description: "Build a small todo list app with add, done and delete." } : { task }),
   getTaskRuns: async (task) => ({ task, metrics: [], runs: [] }),
+  getReply: async () => ({}),
 };
 
 export const TasksPage: StoryObj<typeof Tasks> = {
