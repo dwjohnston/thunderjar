@@ -29,14 +29,21 @@ import {
   percentAlong,
   type ResolvedComparison,
   resolveComparison,
+  type Scale,
   showValue,
   splitAxes,
   stackRows,
   taskHash,
+  varyingTitle,
   withViewSettings,
 } from "./groupings.ts";
 import { Pending, useLoaded } from "./loaded.tsx";
-import { AXIS_LABELS, AxisLabel, betterArrow, DotStrip, inDisplayOrder, Letter, metricLabel, Pill, rangeOf, TIME_AND_COST, useDismiss } from "./taskParts.tsx";
+import { AXIS_LABELS, AxisLabel, betterArrow, DotStrip, GroupingCard, inDisplayOrder, Letter, metricLabel, Pill, rangeOf, TIME_AND_COST, useDismiss } from "./taskParts.tsx";
+
+/** A grouping's hover card, by its index, with `extra` at its foot. */
+type CardOf = (index: number, extra?: React.ReactNode) => React.ReactNode;
+/** Each grouping's hover card, and what's read out in its place. */
+type Tips = { cardOf: CardOf; labels: readonly string[] };
 import type { TaskMetric } from "./taskRuns.ts";
 
 /** How many measurements "Top differences" picks, and the comparison shows when its link names none. */
@@ -48,11 +55,11 @@ export function ComparePage({ task, query }: { task: string; query: string }) {
   const parsed = useMemo(() => parseCompareQuery(query), [query]);
   return (
     <>
-      <p>
-        <a href={taskHash(task, mergesOfQuery(parsed))}>← Groupings</a>
+      <p className="crumb">
+        <a href={taskHash(task, mergesOfQuery(parsed))}>← {task}</a>
       </p>
       <h1>
-        Comparison <span className="muted">· {task}</span>
+        Comparison <span className="h1-sub">· {task}</span>
       </h1>
       <Pending loaded={loaded}>
         {(data) => {
@@ -136,6 +143,15 @@ export function Comparison({
   const { varying, same } = splitAxes(groupings);
   const shown = rows.filter((r) => chosen.has(r.metric.key));
   const total = groupings.reduce((n, g) => n + g.runs.length, 0);
+  /** Each grouping's hover card, by its index: its letter and the parameters it's compared on, then `extra`. */
+  const cardOf: CardOf = (i, extra) => (
+    <GroupingCard grouping={groupings[i]!} index={i} axes={inDisplayOrder(varying)}>
+      {extra}
+    </GroupingCard>
+  );
+  /** What's read out for each grouping's letter, by its index, in place of its card. */
+  const labels = groupings.map((g, i) => varyingTitle(g, inDisplayOrder(varying), `Grouping ${letter(i)}`));
+  const tips = { cardOf, labels };
   return (
     <>
       <section className="box">
@@ -180,7 +196,7 @@ export function Comparison({
                         setOff(next);
                       }}
                     />
-                    <Letter index={i} />
+                    <Letter index={i} tip={cardOf(i)} label={labels[i]} />
                   </label>
                 </td>
                 {inDisplayOrder(varying).map((axis) => (
@@ -198,9 +214,15 @@ export function Comparison({
         <div className="empty">{groupings.length < 2 ? "Tick at least two groupings on the task page to compare them." : "Tick at least two groupings above to compare them."}</div>
       ) : (
         <>
-          <TimeAndCost on={on} />
+          <TimeAndCost on={on} tips={tips} />
           <section className="box">
             <h3>Measurements</h3>
+            {metrics.length === 0 ? (
+              <div className="empty">
+                No measurements: none of this task's container runs have been scored. Score them with <code>thunderjar rescore</code>.
+              </div>
+            ) : (
+            <>
             <div className="controls-row">
               <MeasurementsMenu rows={rows} chosen={chosen} onChange={setChosen} />
               <span className="toggle">
@@ -215,9 +237,11 @@ export function Comparison({
             {shown.length === 0 ? (
               <p className="muted">No measurements chosen.</p>
             ) : view === "dots" ? (
-              shown.map((row) => <DotsRow key={row.metric.key} row={row} letters={on.map(({ i }) => i)} />)
+              shown.map((row) => <DotsRow key={row.metric.key} row={row} letters={on.map(({ i }) => i)} tips={tips} />)
             ) : (
-              <MeasurementsTable rows={shown} letters={on.map(({ i }) => i)} />
+              <MeasurementsTable rows={shown} letters={on.map(({ i }) => i)} tips={tips} />
+            )}
+            </>
             )}
           </section>
         </>
@@ -230,7 +254,8 @@ export function Comparison({
  * Each grouping's duration, tokens and cost: a dot per run, its median ticked, on an axis the groupings share.
  * Collapsed at first: the measurements are what a comparison is for.
  */
-function TimeAndCost({ on }: { on: { g: Grouping; i: number }[] }) {
+function TimeAndCost({ on, tips: { cardOf, labels } }: { on: { g: Grouping; i: number }[]; tips: Tips }) {
+  const [scales, setScales] = useState<Record<string, Scale>>({});
   return (
     <details className="box collapsible">
       <summary>
@@ -238,27 +263,55 @@ function TimeAndCost({ on }: { on: { g: Grouping; i: number }[] }) {
       </summary>
       <div className="three">
         {TIME_AND_COST.map((c) => {
-          const [lo, hi] = rangeOf(on.flatMap(({ g }) => g.runs.flatMap((r) => c.of(r) ?? [])));
+          const all = on.flatMap(({ g }) => g.runs.flatMap((r) => c.of(r) ?? []));
+          const [lo, hi] = rangeOf(all);
+          const positive = all.filter((v) => v > 0);
+          const floor = positive.length ? Math.min(...positive) : undefined;
+          const scale = scales[c.key] ?? "linear";
           return (
             <div key={c.key}>
-              <b className="small">{c.label}</b>
+              <div className="strip-head">
+                <b className="small">{c.label}</b>
+                <span className="toggle small-toggle" role="group" aria-label={`${c.label} scale`}>
+                  {(["linear", "log"] as const).map((s) => (
+                    <button key={s} type="button" aria-pressed={scale === s} onClick={() => setScales({ ...scales, [c.key]: s })}>
+                      {s === "linear" ? "Linear" : "Log"}
+                    </button>
+                  ))}
+                </span>
+              </div>
               {on.map(({ g, i }) => {
                 const values = g.runs.flatMap((r) => c.of(r) ?? []);
                 const middle = median(values);
                 return (
                   <div key={g.key} className="strip-row">
-                    <Letter index={i} />
+                    <Letter index={i} tip={cardOf(i)} label={labels[i]} />
                     {middle === undefined ? (
                       <span className="muted small strip-none">no data</span>
                     ) : (
-                      <DotStrip values={values} lo={lo} hi={hi} colour={groupingColour(i)} className="strip wide" />
+                      <DotStrip
+                        values={values}
+                        lo={lo}
+                        hi={hi}
+                        scale={scale}
+                        {...(floor === undefined ? {} : { floor })}
+                        colour={groupingColour(i)}
+                        className="strip wide"
+                        tip={cardOf(
+                          i,
+                          <>
+                            Median {c.label.toLowerCase()}: <b>{c.show(middle)}</b>
+                          </>,
+                        )}
+                        label={`${labels[i]}\nMedian ${c.label.toLowerCase()}: ${c.show(middle)}`}
+                      />
                     )}
                     <span className="strip-value">{middle === undefined ? "" : c.show(middle)}</span>
                   </div>
                 );
               })}
               <div className="strip-axis">
-                <span>{c.show(lo)}</span>
+                <span>{c.show(scale === "log" && floor !== undefined ? Math.max(lo, floor) : lo)}</span>
                 <span>{c.show(hi)}</span>
               </div>
             </div>
@@ -287,7 +340,7 @@ const LETTER_GAP = 4;
 const ROW_HEIGHT = 24;
 
 /** One measurement: each grouping's letter on the measurement's own axis, stacked where they'd overlap, and the best. */
-function DotsRow({ row, letters }: { row: MeasurementRow; letters: number[] }) {
+function DotsRow({ row, letters, tips: { cardOf, labels } }: { row: MeasurementRow; letters: number[]; tips: Tips }) {
   const positions = row.values.map((v) => (v === undefined ? undefined : percentAlong(v, row.lo, row.hi)));
   const stacked = stackRows(positions, LETTER_GAP);
   const rowsUsed = Math.max(0, ...stacked.filter((_, i) => positions[i] !== undefined)) + 1;
@@ -313,14 +366,25 @@ function DotsRow({ row, letters }: { row: MeasurementRow; letters: number[] }) {
               key={letters[i]}
               index={letters[i]!}
               hollow={row.covered[i]! < row.runs[i]!}
-              title={`${letter(letters[i]!)}: ${showValue(row.kind, v)}, from ${row.covered[i]} of ${row.runs[i]} runs`}
+              tip={cardOf(
+                letters[i]!,
+                <>
+                  {metricLabel(row.metric)}: <b>{showValue(row.kind, v)}</b>
+                  <span className="muted"> from {`${row.covered[i]} of ${row.runs[i]}`} runs</span>
+                </>,
+              )}
+              label={`${labels[letters[i]!]}\n${metricLabel(row.metric)}: ${showValue(row.kind, v)}, from ${row.covered[i]} of ${row.runs[i]} runs`}
               style={{ position: "absolute", left: `${positions[i]}%`, top: stacked[i]! * ROW_HEIGHT, marginLeft: -11 }}
             />
           ),
         )}
       </div>
       <span className="measurement-best">
-        {row.best !== undefined && `${letter(letters[row.best]!)} best`}
+        {row.best !== undefined && (
+          <span className="best-of">
+            <Letter index={letters[row.best]!} tip={cardOf(letters[row.best]!)} label={labels[letters[row.best]!]} /> best
+          </span>
+        )}
         {noData.length > 0 && <span className="muted no-data">{noData.join(", ")}: no data</span>}
       </span>
     </div>
@@ -328,7 +392,7 @@ function DotsRow({ row, letters }: { row: MeasurementRow; letters: number[] }) {
 }
 
 /** The measurements as a table: a column per grouping, its best value bold. */
-function MeasurementsTable({ rows, letters }: { rows: MeasurementRow[]; letters: number[] }) {
+function MeasurementsTable({ rows, letters, tips: { cardOf, labels } }: { rows: MeasurementRow[]; letters: number[]; tips: Tips }) {
   return (
     <div className="scroll">
       <table className="measurements">
@@ -337,7 +401,7 @@ function MeasurementsTable({ rows, letters }: { rows: MeasurementRow[]; letters:
             <th />
             {letters.map((i) => (
               <th key={i} className="num">
-                <Letter index={i} />
+                <Letter index={i} tip={cardOf(i)} label={labels[i]} />
               </th>
             ))}
           </tr>

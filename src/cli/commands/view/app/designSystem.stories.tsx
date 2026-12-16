@@ -15,7 +15,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 const meta: Meta = { title: "Design system" };
 export default meta;
 
-const TOKENS = ["--fg", "--muted", "--bg", "--line", "--hover", "--failed", "--complete", "--partial", "--running"];
+const TOKENS = ["--fg", "--muted", "--bg", "--surface", "--card", "--line", "--faint", "--hover", "--selected", "--accent", "--accent-fg", "--failed", "--complete", "--partial", "--running"];
 
 export const Colours: StoryObj = {
   render: () => (
@@ -99,6 +99,41 @@ export const Classes: StoryObj = {
           <tr>
             <td><code>button.link</code></td>
             <td><button type="button" className="link">Expand all</button></td>
+          </tr>
+          <tr>
+            <td><code>a.button</code></td>
+            <td>
+              <a href="#" className="button">Open →</a> <a href="#" className="button primary">Compare 2 →</a>
+            </td>
+          </tr>
+          <tr>
+            <td><code>.crumb</code></td>
+            <td>
+              <p className="crumb">
+                <a href="#">← Executions</a>
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td><code>.stats</code> · <code>.stat</code></td>
+            <td>
+              <div className="stats">
+                <div className="stat">
+                  <span className="stat-label">Duration</span>
+                  <span className="stat-value">12:09</span>
+                </div>
+                <div className="stat">
+                  <span className="stat-label">Cost</span>
+                  <span className="stat-value">$0.045</span>
+                </div>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td><code>.card</code></td>
+            <td>
+              <div className="card" style={{ padding: 16 }}>A surface with a border and a shadow, e.g. around a table.</div>
+            </td>
           </tr>
         </tbody>
       </table>

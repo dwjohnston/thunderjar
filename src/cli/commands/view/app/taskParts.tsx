@@ -10,28 +10,27 @@
 
 // Pieces the groupings page and the comparison page share: a parameter's pill, a grouping's
 // letter, and a strip of one dot per container run.
-import { useEffect } from "react";
+import { Fragment, type ReactNode, useEffect } from "react";
 import type { Axis } from "../../../../config/permutations.ts";
 import { dollars, duration, thousands } from "../../../format.ts";
 import type { TaskMetric, TaskRun } from "./taskRuns.ts";
-import { groupingColour, letter, median, percentAlong, pillText, type Variant } from "./groupings.ts";
+import { AXIS_LABELS, type Grouping, groupingColour, letter, median, percentOn, pillText, type Scale, type Variant } from "./groupings.ts";
+import { useHoverCard } from "./hoverCard.tsx";
+import { localMinute } from "./localTime.ts";
 
 /** The axes in the order the pages show them, each with its label and colour. */
 export const DISPLAY_AXES: Axis[] = ["baseImage", "codeState", "promptSet", "initialPrompt", "harnessModel"];
 
-export const AXIS_LABELS: Record<Axis, string> = {
-  baseImage: "Base image",
-  codeState: "Code state",
-  promptSet: "Prompt set",
-  initialPrompt: "Initial prompt",
-  harnessModel: "Harness · model",
-};
+export { AXIS_LABELS };
 
 /** The CSS of `axis`'s colour, for its pills and labels. */
 export const axisStyle = (axis: Axis) => ({ "--c": `var(--axis-${DISPLAY_AXES.indexOf(axis)})` }) as React.CSSProperties;
 
 /** `axes` in display order. */
 export const inDisplayOrder = (axes: readonly Axis[]) => DISPLAY_AXES.filter((axis) => axes.includes(axis));
+
+/** `iso` to the minute in the reader's time zone, with its offset, e.g. `2026-11-30 05:47+11:00`, on one line. */
+export const LocalTime = ({ iso }: { iso: string }) => <time dateTime={iso}>{localMinute(iso)}</time>;
 
 /** A parameter's label, in its colour. */
 export const AxisLabel = ({ axis }: { axis: Axis }) => (
@@ -55,25 +54,93 @@ export function Pill({ axis, variants }: { axis: Axis; variants: readonly Varian
   );
 }
 
-/** A grouping's letter, in its colour: hollow if worked out from only some of its runs. */
-export function Letter({ index, hollow, title, style }: { index: number; hollow?: boolean; title?: string; style?: React.CSSProperties }) {
+/**
+ * A grouping's letter, in its colour: hollow if worked out from only some of its runs. `tip` is
+ * shown in a hover card, and `label` read out in its place.
+ */
+export function Letter({ index, hollow, tip, label, style }: { index: number; hollow?: boolean; tip?: ReactNode; label?: string; style?: React.CSSProperties }) {
+  const { props, card } = useHoverCard(tip);
   return (
-    <span className={`letter${hollow ? " hollow" : ""}`} style={{ "--g": groupingColour(index), ...style } as React.CSSProperties} title={title}>
-      {letter(index)}
-    </span>
+    <>
+      <span
+        className={`letter${hollow ? " hollow" : ""}`}
+        style={{ "--g": groupingColour(index), ...style } as React.CSSProperties}
+        aria-label={label}
+        {...props}
+      >
+        {letter(index)}
+      </span>
+      {card}
+    </>
   );
 }
 
-/** A dot per value, on an axis from `lo` to `hi`, and a tick at their median. */
-export function DotStrip({ values, lo, hi, colour, className = "strip" }: { values: readonly number[]; lo: number; hi: number; colour?: string; className?: string }) {
-  const middle = median(values);
+/**
+ * A grouping's hover card: its letter, each of `axes` it's compared on as a pill, then `children`,
+ * e.g. the value under the pointer.
+ */
+export function GroupingCard({ grouping, index, axes, children }: { grouping: Grouping; index: number; axes: readonly Axis[]; children?: ReactNode }) {
   return (
-    <span className={className} style={colour === undefined ? undefined : ({ "--g": colour } as React.CSSProperties)}>
-      {values.map((v, i) => (
-        <i key={i} style={{ left: `${percentAlong(v, lo, hi)}%` }} />
-      ))}
-      {middle !== undefined && <b style={{ left: `${percentAlong(middle, lo, hi)}%` }} />}
-    </span>
+    <>
+      <div className="card-head">
+        <Letter index={index} /> Grouping {letter(index)}
+      </div>
+      {axes.length > 0 && (
+        <dl className="card-params">
+          {axes.map((axis) => (
+            <Fragment key={axis}>
+              <dt>
+                <AxisLabel axis={axis} />
+              </dt>
+              <dd>
+                <Pill axis={axis} variants={grouping.variants[axis]} />
+              </dd>
+            </Fragment>
+          ))}
+        </dl>
+      )}
+      {children !== undefined && <div className="card-foot">{children}</div>}
+    </>
+  );
+}
+
+/** A dot per value, on an axis from `lo` to `hi` on `scale`, and a tick at their median. */
+export function DotStrip({
+  values,
+  lo,
+  hi,
+  colour,
+  className = "strip",
+  scale = "linear",
+  floor,
+  tip,
+  label,
+}: {
+  values: readonly number[];
+  lo: number;
+  hi: number;
+  colour?: string;
+  className?: string;
+  scale?: Scale;
+  /** On a log axis, the smallest positive value shown. */
+  floor?: number;
+  /** Shown in a hover card, and `label` read out in its place. */
+  tip?: ReactNode;
+  label?: string;
+}) {
+  const middle = median(values);
+  const at = (v: number) => `${percentOn(scale, v, lo, hi, floor)}%`;
+  const { props, card } = useHoverCard(tip);
+  return (
+    <>
+      <span className={className} aria-label={label} style={colour === undefined ? undefined : ({ "--g": colour } as React.CSSProperties)} {...props}>
+        {values.map((v, i) => (
+          <i key={i} style={{ left: at(v) }} />
+        ))}
+        {middle !== undefined && <b style={{ left: at(middle) }} />}
+      </span>
+      {card}
+    </>
   );
 }
 

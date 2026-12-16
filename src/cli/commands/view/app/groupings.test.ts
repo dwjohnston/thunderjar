@@ -33,6 +33,9 @@ import {
   parseTaskQuery,
   parseTaskFilters,
   parseTaskSort,
+  percentOn,
+  varyingTitle,
+  extraModelId,
   setFilter,
   pillText,
   resolveComparison,
@@ -322,5 +325,39 @@ describe("filters", () => {
 
     expect(link).toBe("#/task/t?hide=promptSet:skill@bbbbbbbb");
     expect(filtersFromItems(runs, parseTaskFilters(link.split("?")[1]!))).toEqual(filters);
+  });
+});
+
+describe(percentOn, () => {
+  test("linear: as far along as the value is", () => {
+    expect(percentOn("linear", 5, 0, 10)).toBe(50);
+  });
+  test("log: equal ratios are equal steps", () => {
+    expect(percentOn("log", 10, 1, 100)).toBeCloseTo(50);
+    expect(percentOn("log", 100, 1, 100)).toBeCloseTo(100);
+  });
+  test("log: zero and below sit at the start, from the smallest positive bound", () => {
+    expect(percentOn("log", 0, 0, 100)).toBe(0);
+    expect(percentOn("log", 1, 0, 100, 1)).toBe(0);
+  });
+  test("a range of one value puts it at the start", () => {
+    expect(percentOn("log", 3, 3, 3)).toBe(0);
+    expect(percentOn("linear", 3, 3, 3)).toBe(0);
+  });
+});
+
+describe(extraModelId, () => {
+  test("left out when the name already ends with it", () => {
+    expect(extraModelId("claude/opus", "opus")).toBeUndefined();
+  });
+  test("kept when it says more than the name", () => {
+    expect(extraModelId("claude/opus", "opus-1")).toBe("opus-1");
+  });
+});
+
+describe(varyingTitle, () => {
+  test("each varying parameter's label and name, a line each", () => {
+    const [a] = groupingsOf([run({ promptSet: ["agents-md", hash("b")] })], []);
+    expect(varyingTitle(a!, ["promptSet", "harnessModel"], "A")).toBe("A\nPrompt set: agents-md\nHarness · model: claude/opus");
   });
 });

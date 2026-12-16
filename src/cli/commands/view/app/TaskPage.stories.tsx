@@ -105,7 +105,7 @@ export const Variants: StoryObj = {
   render: () => <VariantsPopover axis="promptSet" runs={data.runs} merges={[]} style={{ position: "static" }} onMerges={() => {}} onClose={() => {}} />,
 };
 
-/** Every variant ticked with Select all, which then reads Clear. */
+/** Every variant ticked with Select all, which then reads Unselect all. */
 export const VariantsAllSelected: StoryObj = {
   render: Variants.render,
   play: async ({ canvasElement }) => {
