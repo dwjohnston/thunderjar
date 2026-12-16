@@ -11,7 +11,6 @@
 // Every container run of a task, whichever execution it came from, as the task page reads it: its
 // five parameters by name and hash, its time, tokens and cost, its final reply, and its scored
 // metric values. Plain data, so the server can send it as JSON, and the app can import it.
-import type { Reply } from "../../../../api/declarations.ts";
 import { AXES, type Axis } from "../../../../config/permutations.ts";
 import { containerRunId } from "../../../../execution/containerRunId.ts";
 import { agentEnd, endedCleanly, knownCost, totalTokens } from "../../../../execution/runFacts.ts";
@@ -39,7 +38,6 @@ export type TaskRun = {
   /** How its agent ended, e.g. `done` or `exited 1`. */
   end: string;
   clean: boolean;
-  reply?: Reply;
   /** Its scored values, by metric key. A metric it has no value for, or one scored under another metric hash, is absent. */
   values: Record<string, number>;
 };
@@ -94,7 +92,6 @@ export function taskRunsOf(task: string, description: string | undefined, runs: 
         ...(costUsd === undefined ? {} : { costUsd }),
         end: agentEnd(run.execution, run.harnessResult),
         clean: endedCleanly(run.execution, run.harnessResult),
-        ...(run.reply === undefined ? {} : { reply: run.reply }),
         values,
       };
     }),

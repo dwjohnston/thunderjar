@@ -28,6 +28,7 @@ const projectsSource = (projects: string[], error?: string): ViewDataSource => (
   },
   getTask: async (task) => ({ task }),
   getTaskRuns: async (task) => ({ task, metrics: [], runs: [] }),
+  getReply: async () => ({}),
 });
 
 type Args = { current?: string; projects: string[]; error?: string };

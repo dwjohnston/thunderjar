@@ -115,6 +115,23 @@ describe("0203 recorded executions", () => {
     expect(body.containerRuns.slice(0, 6).map(({ permutation, iteration }) => `${permutation}-${iteration}`)).toEqual(["1-1", "1-2", "1-3", "1-4", "1-5", "2-1"]);
   });
 
+  test("/api/executions/:id/runs/:run/reply: one container run's final reply, which the task's runs leave out", async () => {
+    const { runs } = (await (await serve()("/api/tasks/is-prime/runs")).json()) as TaskRuns;
+    const run = runs.find((r) => r.executionId === "01m430hgt00w0g80g80m3g2102")!;
+
+    const body = await (await serve()(`/api/executions/${run.executionId}/runs/${run.containerRunId}/reply`)).json();
+
+    expect(run).not.toHaveProperty("reply");
+    expect(body).toHaveProperty("reply.outcome");
+  });
+
+  test("/api/executions/:id/runs/:run/reply of a run not recorded is a 404", async () => {
+    const res = await serve()("/api/executions/01m3vf68s54p5eyn5s3t1ygkdj/runs/nope/reply");
+
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: "No container run nope recorded." });
+  });
+
   test("/api/executions/:id of an execution not recorded is a 404", async () => {
     const res = await serve()("/api/executions/nope");
 

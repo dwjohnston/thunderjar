@@ -1,3 +1,4 @@
+import { RESULT_LEFT_OUT, withoutResultText } from "./resultLeftOut.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import type { ContainerRunRecord, ExecutionRecord } from "../../../../services/RunDataStore/RunDataStore.ts";
 import { containerRunRows, executionRow } from "../../../../services/RunDataStore/relational/rows.ts";
@@ -75,7 +76,12 @@ describe(supabaseDataSource, () => {
     globalThis.fetch = (async (url: string, init: RequestInit) => {
       asked.push({ url, headers: init.headers as Record<string, string> });
       const { pathname, searchParams } = new URL(url);
-      const all = rows[pathname.split("/").at(-1)!] ?? [];
+      // The filters the source uses besides equality: `not.is.null`, and `in.(…)` of quoted values.
+      const kept = (row: Record<string, unknown>) =>
+        [...searchParams].every(([column, filter]) =>
+          filter === "not.is.null" ? row[column] !== null && row[column] !== undefined : filter.startsWith("in.(") ? filter.slice(4, -1).split(",").includes(JSON.stringify(row[column])) : true,
+        );
+      const all = ((rows[pathname.split("/").at(-1)!] ?? []) as Record<string, unknown>[]).filter(kept);
       const offset = Number(searchParams.get("offset") ?? 0);
       const found = all.slice(offset, offset + Number(searchParams.get("limit") ?? all.length));
       return Response.json(found, { headers: { "Content-Range": `${offset}-${offset + found.length - 1}/${all.length}` } });
@@ -159,14 +165,63 @@ describe(supabaseDataSource, () => {
     ]);
   });
 
-  test("gets an execution's container runs put together from their rows, as recorded", async () => {
+  test("gets an execution's container runs put together from their rows, as recorded, but for what the viewer reads later", async () => {
     const runs = (Object.values(richRuns) as ContainerRunRecord[]).sort((a, b) => a.permutation - b.permutation || a.iteration - b.iteration);
     serveRows({ executions: [executionRowOf(execution!)], ...viewsOf(runs) });
 
     const page = await supabaseDataSource(config).getExecution(execution!.executionId);
 
-    expect(page.containerRuns).toEqual(runs);
+    // Result files' text, stderr and replies are read only when they're shown.
+    const listed = (run: ContainerRunRecord) => {
+      const { reply: _, ...rest } = withoutResultText(run);
+      return { ...rest, ...(run.harnessStderr !== undefined && { harnessStderr: null }), ...(rest.turns && { turns: rest.turns.map(({ reply: _r, ...t }) => ({ ...t, harnessStderr: null })) }) };
+    };
+    expect(page.containerRuns.map(listed)).toEqual(runs.map(listed));
     expect(page.summary.execution).toEqual(execution!);
+  });
+
+  test("reads no result file's text for runs that ended cleanly, only whether there's one", async () => {
+    const clean = { ...richRuns.plain, harnessResult: "a long event stream" };
+    const asked = serveRows({ executions: [executionRowOf(execution!)], ...viewsOf([clean]) });
+
+    const { containerRuns } = await supabaseDataSource(config).getExecution(execution!.executionId);
+
+    expect(containerRuns[0]!.harnessResult).toBe(RESULT_LEFT_OUT);
+    expect(asked.filter(({ url }) => url.includes("harness_result") && !url.includes("harness_result=not.is.null"))).toEqual([]);
+  });
+
+  test("reads a run's reply on its own, its last turn's", async () => {
+    const asked = serveRows({ turns: [{ execution_id: "01K", container_run_id: "01K-h1-i00", turn: 2, reply: JSON.stringify({ outcome: "collected", text: "done" }) }] });
+
+    expect(await supabaseDataSource(config).getReply("01K", "01K-h1-i00")).toEqual({ reply: { outcome: "collected", text: "done" } });
+    expect(new URL(asked[0]!.url).search).toBe("?select=reply::text&execution_id=eq.01K&container_run_id=eq.01K-h1-i00&order=turn.desc&limit=1");
+  });
+
+  test("lists runs without reading any reply or stderr", async () => {
+    const asked = serveRows({ executions: [executionRowOf(execution!)], ...viewsOf([richRuns.plain]) });
+
+    await supabaseDataSource(config).getExecution(execution!.executionId);
+
+    expect(asked.filter(({ url }) => url.includes("/turns?") && /reply|harness_stderr/.test(url))).toEqual([]);
+  });
+
+  test("reads the stderr of a run that didn't end cleanly, for its failure hint", async () => {
+    const failed = { ...richRuns.plain, execution: { ...richRuns.plain.execution, exitCode: 1 }, harnessStderr: "disk full\n" };
+    serveRows({ executions: [executionRowOf(execution!)], ...viewsOf([failed]) });
+
+    const { summary } = await supabaseDataSource(config).getExecution(execution!.executionId);
+
+    expect(summary.permutations[0]!.unclean[0]!.why).toBe("disk full");
+  });
+
+  test("reads the result file of a run that didn't end cleanly, for its failure hint", async () => {
+    const failed = { ...richRuns.plain, execution: { ...richRuns.plain.execution, exitCode: 1 }, harnessResult: "boom: out of memory", harnessStderr: null };
+    serveRows({ executions: [executionRowOf(execution!)], ...viewsOf([failed]) });
+
+    const { summary, containerRuns } = await supabaseDataSource(config).getExecution(execution!.executionId);
+
+    expect(summary.permutations[0]!.unclean[0]!.why).toBe("boom: out of memory");
+    expect(containerRuns[0]!.harnessResult).toBe(RESULT_LEFT_OUT);
   });
 
   test("works out the summary from the store's metric views: the task's description, the newest group, its metrics, and each run's values; with no project code", async () => {
@@ -257,6 +312,7 @@ describe(cachedDataSource, () => {
       listTasks: async () => [],
       getExecution: async () => ({}) as never,
       getTaskRuns: async (task) => ({ task, metrics: [], runs: [] }),
+      getReply: async () => ({}),
       getTask: async (task) => {
         asked.push(task);
         if (fail) throw new Error("down");

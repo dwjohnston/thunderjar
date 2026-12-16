@@ -696,6 +696,9 @@ export function VariantsPopover({
 /** A container run's details: its full ID, its five parameters as recorded, its time and cost, and its final reply. */
 export function RunDetail({ run, onClose }: { run: TaskRun; onClose: () => void }) {
   const [copied, setCopied] = useState<string | undefined>();
+  // Read only now: a task's replies together can be MBs.
+  const loaded = useLoaded((source) => source.getReply(run.executionId, run.containerRunId), `reply:${run.containerRunId}`);
+  const reply = loaded.state === "loaded" ? loaded.data.reply : undefined;
   const ref = useRef<HTMLElement>(null);
   useDismiss(ref, true, onClose);
   const copy = (text: string, what: string) =>
@@ -740,19 +743,23 @@ export function RunDetail({ run, onClose }: { run: TaskRun; onClose: () => void 
         </p>
         <div className="drawer-head">
           <h3>Final reply</h3>
-          {run.reply?.outcome === "collected" && (
-            <button type="button" className="small-button" onClick={() => run.reply?.outcome === "collected" && copy(run.reply.text, "reply")}>
+          {reply?.outcome === "collected" && (
+            <button type="button" className="small-button" onClick={() => copy(reply.text, "reply")}>
               {copied === "reply" ? "Copied" : "Copy"}
             </button>
           )}
         </div>
-        {run.reply === undefined ? (
-          <p className="muted">Not recorded: the run predates final replies.</p>
-        ) : run.reply.outcome === "unavailable" ? (
-          <p className="muted">Not collected: {run.reply.reason}</p>
-        ) : (
-          <div className="reply">{run.reply.text}</div>
-        )}
+        <Pending loaded={loaded}>
+          {() =>
+            reply === undefined ? (
+              <p className="muted">Not recorded: the run predates final replies.</p>
+            ) : reply.outcome === "unavailable" ? (
+              <p className="muted">Not collected: {reply.reason}</p>
+            ) : (
+              <div className="reply">{reply.text}</div>
+            )
+          }
+        </Pending>
       </aside>
     </>
   );

@@ -113,8 +113,18 @@ export const VariantsAllSelected: StoryObj = {
   },
 };
 
-export const RunDetails: StoryObj = { render: () => <RunDetail run={data.runs[0]!} onClose={() => {}} /> };
+export const RunDetails: StoryObj = {
+  render: () => (
+    <DataSourceContext.Provider value={sampleTaskSource(data)}>
+      <RunDetail run={data.runs[0]!} onClose={() => {}} />
+    </DataSourceContext.Provider>
+  ),
+};
 
 export const RunWithoutAReply: StoryObj = {
-  render: () => <RunDetail run={{ ...data.runs[1]!, reply: { outcome: "unavailable", reason: "the harness left no result file" } }} onClose={() => {}} />,
+  render: () => (
+    <DataSourceContext.Provider value={{ ...sampleTaskSource(data), getReply: async () => ({ reply: { outcome: "unavailable", reason: "the harness left no result file" } }) }}>
+      <RunDetail run={data.runs[1]!} onClose={() => {}} />
+    </DataSourceContext.Provider>
+  ),
 };

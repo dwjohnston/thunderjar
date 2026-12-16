@@ -111,7 +111,6 @@ export function sampleTaskRuns({ gaps = true }: { gaps?: boolean } = {}): TaskRu
           ...(p.harnessModel === 2 ? {} : { costUsd: minutes * (p.harnessModel === 0 ? 0.18 : 0.07) }),
           end: random() < 0.08 ? "exited 1" : "done",
           clean: true,
-          reply: { outcome: "collected", text: replyOf(passed, iteration) },
           values,
         });
       }
@@ -132,5 +131,9 @@ export function sampleTaskSource(data: TaskRuns): ViewDataSource {
     },
     getTask: async (task) => ({ task }),
     getTaskRuns: async () => data,
+    getReply: async (_, id) => {
+      const run = data.runs.find((r) => r.containerRunId === id);
+      return run === undefined ? {} : { reply: { outcome: "collected", text: replyOf(run.values["isPrimeTests.passed"] === 1, Number(run.name.split("-")[1])) } };
+    },
   };
 }
