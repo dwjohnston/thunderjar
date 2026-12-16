@@ -49,9 +49,9 @@ describe("the diagnostic log", () => {
     expect(untimed(stdout)).toBe(untimed(quiet.stdout));
     expect(stdout).toContain("\n1 run: 1 completed\n");
     expect(messages(log as string)).toEqual([
+      "INFO: runNext: execution starting",
       "INFO: docker: building image",
       "INFO: docker: built image",
-      "INFO: runNext: execution starting",
       "INFO: runNext: container run starting",
       "INFO: docker: running container",
       "INFO: docker: container finished",

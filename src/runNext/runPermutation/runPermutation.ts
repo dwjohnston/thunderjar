@@ -10,6 +10,7 @@
  */
 
 // One run: start → secrets → agent → wait → commit, then measure and upload in parallel.
+// `startContainerRun` stops at the commit, and hands back the measuring and the upload for a scheduler to start.
 import type { Reply } from "../../api/declarations.ts";
 import { AXES, parsePair } from "../../config/permutations.ts";
 import { agentOutput, head, storedStderr } from "../../execution/agentOutput.ts";
@@ -27,6 +28,7 @@ import { runsFrom } from "../plan/plan.ts";
 import { timed } from "../timed/timed.ts";
 import type { Dependencies, Manifest, PlannedPermutation, PlannedRun, ResolvedPermutation, RunOutcome, RunRecord, TestCaseConfig } from "../types.ts";
 import type { UploadQueue } from "../uploadQueue/uploadQueue.ts";
+import type { MeasurementWork } from "../scheduleLoop/scheduleLoop.ts";
 
 const log = moduleLogger("runNext");
 
@@ -146,18 +148,59 @@ export async function runPermutation(
 ): Promise<RunRecord> {
   const attributes = { "thunderjar.run_id": run.runId, "thunderjar.permutation": run.permutation, "thunderjar.iteration": run.iteration };
   return deps.tracer.span("container run", { key: run.runId, attributes }, async () => {
-    const record = await runContainer(run, context, deps, uploads);
+    const done = await runContainer(run, context, deps);
+    // From the commit, the upload and the measurements go at once: both only read the postrun image.
+    if (done.committed?.reference !== undefined) uploads.enqueue({ runId: run.runId, image: done.committed.image, reference: done.committed.reference });
+    const record = done.measurement === undefined ? done.record : await done.measurement.start();
     deps.tracer.annotate(run.runId, { "thunderjar.outcome": record.outcome, "thunderjar.error": record.error });
     return record;
   });
+}
+
+/** What a container run leaves once it's committed and recorded. */
+export type ContainerRunPhase = {
+  record: RunRecord;
+  /** Its post-run image, and where to push it, if anywhere. Absent if nothing was committed. */
+  committed?: { image: string; reference?: string };
+  /** Measuring it: only if its agent completed and the task has measurements. */
+  measurement?: MeasurementWork;
+};
+
+/**
+ * Like `runPermutation`, but it stops once its agent has ended and it's committed and recorded,
+ * telling `progress` when it starts committing. Its upload and its measuring are left to the caller.
+ * Never throws.
+ */
+export async function startContainerRun(
+  run: PlannedRun,
+  context: RunContext,
+  deps: Pick<Dependencies, "runtimeDocker" | "runStore" | "env" | "clock" | "state" | "tracer" | "interrupts">,
+  progress: { committing(): void },
+): Promise<ContainerRunPhase> {
+  const attributes = { "thunderjar.run_id": run.runId, "thunderjar.permutation": run.permutation, "thunderjar.iteration": run.iteration };
+  const done = await deps.tracer.span("container run", { key: run.runId, attributes }, async () => {
+    const phase = await runContainer(run, context, deps, progress);
+    deps.tracer.annotate(run.runId, { "thunderjar.outcome": phase.record.outcome, "thunderjar.error": phase.record.error });
+    return phase;
+  });
+  const { measurement } = done;
+  if (measurement === undefined) return done;
+  // Its own span: the container run's has closed by the time it starts.
+  return {
+    ...done,
+    measurement: {
+      start: () => deps.tracer.span("measurement run", { key: run.runId, attributes }, () => measurement.start()),
+      abandon: measurement.abandon,
+    },
+  };
 }
 
 async function runContainer(
   run: PlannedRun,
   context: RunContext,
   deps: Pick<Dependencies, "runtimeDocker" | "runStore" | "env" | "clock" | "state" | "tracer" | "interrupts">,
-  uploads: UploadQueue,
-): Promise<RunRecord> {
+  progress: { committing(): void } = { committing: () => {} },
+): Promise<ContainerRunPhase> {
   const { runtimeDocker: docker, clock, state, env, tracer } = deps;
   const runStore = { recordContainerRun: (record: ContainerRunRecord) => tracer.span("record container run", { parent: run.runId }, () => deps.runStore.recordContainerRun(record)) };
   const { forceQuit } = deps.interrupts;
@@ -176,14 +219,13 @@ async function runContainer(
     ...(record !== undefined && { containerRun: record }),
     ...(error !== undefined && { error }),
   });
-  // Until its agent has stopped, `forceQuit` removes its container, which ends `docker.run`. While it's measuring, its measurement containers.
+  const ended = (error?: string): ContainerRunPhase => ({ record: result(error) });
+  // Until its agent has stopped, `forceQuit` removes its container, which ends `docker.run`.
   let pastAgent = false;
-  let measuring = false;
   const onForceQuit = () => {
     if (!pastAgent) void docker.removeContainer(run.container).catch(() => {});
-    if (measuring) void docker.removeContainersNamed(`${run.container}-measure-`).catch(() => {});
   };
-  if (forceQuit.aborted) return abandonRun(run, context, deps, "beforeStart");
+  if (forceQuit.aborted) return { record: await abandonRun(run, context, deps, "beforeStart") };
   forceQuit.addEventListener("abort", onForceQuit);
   try {
     const { planned, resolved } = permutationOf(run, context);
@@ -201,7 +243,7 @@ async function runContainer(
       }),
       run.runId,
     );
-    if (forceQuit.aborted) return await abandonRun(run, context, deps, "running", spawnedAt);
+    if (forceQuit.aborted) return { record: await abandonRun(run, context, deps, "running", spawnedAt) };
     pastAgent = true;
     if (stop.outcome === "notStarted") {
       const execution: Execution = {
@@ -216,7 +258,7 @@ async function runContainer(
       await runStore.recordContainerRun(record);
       log.warn({ ...at, reason: stop.reason }, "container didn't start");
       set({ status: "crashed", finishedAt: stop.gaveUpAt, record, error: `Its container didn't start: ${stop.reason}` });
-      return result();
+      return ended();
     }
     const killedAt = stop.outcome === "timedOut" ? stop.killedAt : undefined;
     const [execution, harnessResult, stderr] = await timed(deps, "collect", async () =>
@@ -228,6 +270,7 @@ async function runContainer(
       run.runId,
     );
     set({ status: "committing", startedAt: execution.startedAt, finishedAt: execution.finishedAt });
+    progress.committing();
     await timed(deps, "commit", () => docker.commit(run.container, run.postrunImage, prerunImage, planned.testCaseEnv), run.runId);
     // Before the postrun image is pushed: in the files it would push, for the values of the variables the agent was given by name.
     const secretNames = searchableSecrets([...planned.env, ...planned.secretEnv], env.variables);
@@ -249,52 +292,92 @@ async function runContainer(
       log.warn({ ...at, result: harnessResult && head(harnessResult, 500) }, "token costs unparseable from the result file");
     }
     set({ status: outcome === "completed" ? "committed" : outcome, record });
-    // From the commit, the upload and the measurements go at once: both only read the postrun image.
-    if (run.storedPostrunImage !== undefined) uploads.enqueue({ runId: run.runId, image: run.postrunImage, reference: run.storedPostrunImage });
-    if (outcome !== "completed" || config.measurements.length === 0) return result();
-
-    if (forceQuit.aborted) {
-      set({ error: MEASURING_CANCELLED });
-      return result(MEASURING_CANCELLED);
-    }
-    set({ measuring: "measuring" });
-    measuring = true;
-    try {
-      let opened = 0;
-      const reply = record.reply as Reply;
-      const recorded = { harnessResult: harnessResult ?? "", reply, replies: [reply], collectSkillsInvoked: resolved.harness.collectSkillsInvoked, collectToolCalls: resolved.harness.collectToolCalls };
-      // The variables the agent was given by name: its postrun image has them blank.
-      const secretEnv = [...new Set([...planned.env, ...planned.secretEnv])];
-      // In a throwaway container from the postrun image, so the image is exactly what the agent left.
-      const open = async (usesContainer: boolean) =>
-        usesContainer ? openMeasurementContext(run.postrunImage, `${run.container}-measure-${++opened}`, recorded, docker, secretEnv) : recordedContext(recorded);
-      const measures = await timed(deps, "measure", () => measureContainerRun(config.measurements, open, () => new Date(clock.now())), run.runId);
-      measuring = false;
-      // Its measurement containers were killed under it: what it measured since isn't to be trusted.
-      if (forceQuit.aborted) {
-        log.warn(at, "measuring cancelled by the force quit");
-        set({ measuring: undefined, error: MEASURING_CANCELLED });
-        return result(MEASURING_CANCELLED);
-      }
-      record = { ...record, result: withCollectorsVersion(measures, resolved.harness.collectorsVersion) };
-      await runStore.recordContainerRun(record);
-      log.info({ ...at, containers: opened, result: measures }, "measured");
-      set({ measuring: "measured", record });
-      return result();
-    } catch (error) {
-      measuring = false;
-      log.error({ ...at, err: error }, "measuring failed");
-      const why = forceQuit.aborted ? MEASURING_CANCELLED : `Measuring it failed: ${message(error)}`;
-      set({ measuring: undefined, error: why });
-      return result(why);
-    }
+    const committed = { image: run.postrunImage, ...(run.storedPostrunImage !== undefined && { reference: run.storedPostrunImage }) };
+    if (outcome !== "completed" || config.measurements.length === 0) return { record: result(), committed };
+    const measured = record;
+    return {
+      record: result(),
+      committed,
+      measurement: {
+        start: () => measure(run, context, deps, { planned, resolved, record: measured, harnessResult, outcome, spawnedAt }),
+        abandon: async () => {
+          set({ error: MEASURING_CANCELLED });
+          return { ...result(), error: MEASURING_CANCELLED };
+        },
+      },
+    };
   } catch (error) {
     log.error({ ...at, err: error }, "container run failed");
     outcome = "crashed";
     set({ status: "crashed", finishedAt: clock.now(), error: message(error) });
-    return result(message(error));
+    return ended(message(error));
   } finally {
     forceQuit.removeEventListener("abort", onForceQuit);
     await docker.removeContainer(run.container).catch(() => {});
+  }
+}
+
+/**
+ * Measures a committed, completed container run in throwaway containers from its post-run image,
+ * and records the measures. Never throws: a failure, or Ctrl+C, is its record's `error`, and it stays `completed`.
+ */
+async function measure(
+  run: PlannedRun,
+  context: RunContext,
+  deps: Pick<Dependencies, "runtimeDocker" | "runStore" | "env" | "clock" | "state" | "tracer" | "interrupts">,
+  committed: { planned: PlannedPermutation; resolved: ResolvedPermutation; record: ContainerRunRecord; harnessResult: string | null; outcome: RunOutcome; spawnedAt: number },
+): Promise<RunRecord> {
+  const { runtimeDocker: docker, clock, state, tracer } = deps;
+  const { forceQuit } = deps.interrupts;
+  const { config, manifest } = context;
+  const { planned, resolved, harnessResult, outcome, spawnedAt } = committed;
+  let record = committed.record;
+  const set = (progress: Partial<RunProgress>) => state.update(updateRun((s) => patchRun(s, run.runId, progress)));
+  const at = { executionId: manifest.executionId, runId: run.runId, permutation: run.permutation, iteration: run.iteration };
+  const result = (error?: string): RunRecord => ({
+    runId: run.runId,
+    outcome,
+    startedAt: record.execution.startedAt ?? spawnedAt,
+    finishedAt: record.execution.finishedAt ?? clock.now(),
+    ...(!record.execution.failedToStart && { postrunImage: record.postrunImage }),
+    containerRun: record,
+    ...(error !== undefined && { error }),
+  });
+  if (forceQuit.aborted) {
+    set({ error: MEASURING_CANCELLED });
+    return result(MEASURING_CANCELLED);
+  }
+  // While it's measuring, `forceQuit` removes its measurement containers.
+  const onForceQuit = () => void docker.removeContainersNamed(`${run.container}-measure-`).catch(() => {});
+  forceQuit.addEventListener("abort", onForceQuit);
+  set({ measuring: "measuring" });
+  try {
+    let opened = 0;
+    const reply = record.reply as Reply;
+    const recorded = { harnessResult: harnessResult ?? "", reply, replies: [reply], collectSkillsInvoked: resolved.harness.collectSkillsInvoked, collectToolCalls: resolved.harness.collectToolCalls };
+    // The variables the agent was given by name: its postrun image has them blank.
+    const secretEnv = [...new Set([...planned.env, ...planned.secretEnv])];
+    // In a throwaway container from the postrun image, so the image is exactly what the agent left.
+    const open = async (usesContainer: boolean) =>
+      usesContainer ? openMeasurementContext(run.postrunImage, `${run.container}-measure-${++opened}`, recorded, docker, secretEnv) : recordedContext(recorded);
+    const measures = await timed(deps, "measure", () => measureContainerRun(config.measurements, open, () => new Date(clock.now())), run.runId);
+    // Its measurement containers were killed under it: what it measured since isn't to be trusted.
+    if (forceQuit.aborted) {
+      log.warn(at, "measuring cancelled by the force quit");
+      set({ measuring: undefined, error: MEASURING_CANCELLED });
+      return result(MEASURING_CANCELLED);
+    }
+    record = { ...record, result: withCollectorsVersion(measures, resolved.harness.collectorsVersion) };
+    await tracer.span("record container run", { parent: run.runId }, () => deps.runStore.recordContainerRun(record));
+    log.info({ ...at, containers: opened, result: measures }, "measured");
+    set({ measuring: "measured", record });
+    return result();
+  } catch (error) {
+    log.error({ ...at, err: error }, "measuring failed");
+    const why = forceQuit.aborted ? MEASURING_CANCELLED : `Measuring it failed: ${message(error)}`;
+    set({ measuring: undefined, error: why });
+    return result(why);
+  } finally {
+    forceQuit.removeEventListener("abort", onForceQuit);
   }
 }

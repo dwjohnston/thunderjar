@@ -36,6 +36,22 @@ export {
   type ProviderAndModels,
   type WireApi,
 } from "./harnessOptions.ts";
+export { declareScheduler, pipelinedScheduler } from "./scheduler.ts";
+export type {
+  BuiltInSchedulerActions,
+  BuiltInSchedulerState,
+  ContainerRunStatus,
+  ExtraActionsDeclaration,
+  ExtraStateDeclaration,
+  PipelinedSchedulerOptions,
+  PrerunImageStatus,
+  SchedulerAction,
+  SchedulerActions,
+  SchedulerContainerRun,
+  SchedulerDeclaration,
+  SchedulerPrerunImage,
+  SchedulerState,
+} from "./scheduler.ts";
 export {
   declareBaseImage,
   declareCodeState,

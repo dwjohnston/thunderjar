@@ -75,15 +75,18 @@ describe(runManifest, () => {
             uploadBacklog: 0,
         });
 
-        // history() is the state after every update. There are 16 here:
+        // history() is the state after every update. There are 24 here:
         //   0      the empty state, before anything happens
         //   1      every run queued, in one update
         //   2      the execution recorded as running
-        //   3-8    run 1: running → container run timed → output collected → committing → commit timed → committed, with its record
-        //   9-14   run 2: the same 6 steps
-        //   15     the execution recorded as complete
-        // So each run is 6 updates: 3 status changes, and 3 timings (container run, collect, commit).
-        expect(deps.state.history()).toHaveLength(16);
+        //   3-7    images: both checked, then image 1 building → build timed → ready
+        //   8-14   run 1, as soon as its image is ready: running → (image 2 building) → container run timed → output collected → committing → commit timed → committed, with its record
+        //   15-16  image 2: build timed → ready
+        //   17-22  run 2: the same 6 steps
+        //   23     the execution recorded as complete
+        // So each image is 4 updates (checking, building, build timed, ready), and each run is 6: 3 status changes, and 3 timings (container run, collect, commit).
+        // Run 1 doesn't wait for image 2: the scheduler starts each run once its own image is ready.
+        expect(deps.state.history()).toHaveLength(24);
 
 
         // 0: the empty state, before anything happens
@@ -98,66 +101,41 @@ describe(runManifest, () => {
         // 2: the execution recorded as running
         expect(deps.state.history().at(2)!.run.execution?.status).toBe("running");
 
-        // 3-8: run 1 goes running → committing → committed, while run 2 waits
-        expect(deps.state.history().at(3)!.run.runs["01exec-oooooooo-i1"]?.status).toBe("running");
-        expect(deps.state.history().at(3)!.run.runs["01exec-xxxxxxxx-i1"]?.status).toBe("queued");
+        // 3-7: each image is checked, then image 1 is built, before anything runs
+        expect(deps.state.history().at(4)!.run.images["thunderjar-prerun:i1000000"]).toBe("checking");
+        expect(deps.state.history().at(4)!.run.images["thunderjar-prerun:i2000000"]).toBe("checking");
+        expect(deps.state.history().at(5)!.run.images["thunderjar-prerun:i1000000"]).toBe("building");
+        expect(deps.state.history().at(7)!.run.images["thunderjar-prerun:i1000000"]).toBe("ready");
+        expect(deps.state.history().at(7)!.run.runs["01exec-oooooooo-i1"]?.status).toBe("queued");
 
-        expect(deps.state.history().at(4)!.run.runs["01exec-oooooooo-i1"]?.status).toBe("running");
-        expect(deps.state.history().at(4)!.run.runs["01exec-xxxxxxxx-i1"]?.status).toBe("queued");
-
-        expect(deps.state.history().at(5)!.run.runs["01exec-oooooooo-i1"]?.status).toBe("running");
-        expect(deps.state.history().at(5)!.run.runs["01exec-xxxxxxxx-i1"]?.status).toBe("queued");
-
-        expect(deps.state.history().at(6)!.run.runs["01exec-oooooooo-i1"]?.status).toBe("committing");
-        expect(deps.state.history().at(6)!.run.runs["01exec-xxxxxxxx-i1"]?.status).toBe("queued");
-
-        expect(deps.state.history().at(7)!.run.runs["01exec-oooooooo-i1"]?.status).toBe("committing");
-        expect(deps.state.history().at(7)!.run.runs["01exec-xxxxxxxx-i1"]?.status).toBe("queued");
-
-        expect(deps.state.history().at(8)!.run.runs["01exec-oooooooo-i1"]?.status).toBe("committed");
+        // 8-14: run 1 goes running → committing → committed, while run 2 waits
+        expect(deps.state.history().at(8)!.run.runs["01exec-oooooooo-i1"]?.status).toBe("running");
         expect(deps.state.history().at(8)!.run.runs["01exec-xxxxxxxx-i1"]?.status).toBe("queued");
 
-        // By the time it's committed, run 1's container run, collect and commit steps have each been timed.
-        expect(deps.state.history().at(8)!.run.timings).toMatchInlineSnapshot(`
-          {
-            "agent": {
-              "count": 1,
-              "maxMs": 0,
-              "totalMs": 0,
-            },
-            "collect": {
-              "count": 1,
-              "maxMs": 0,
-              "totalMs": 0,
-            },
-            "commit": {
-              "count": 1,
-              "maxMs": 0,
-              "totalMs": 0,
-            },
-          }
-        `)
-        // 9-14: then run 2 does the same
-        expect(deps.state.history().at(9)!.run.runs["01exec-oooooooo-i1"]?.status).toBe("committed");
-        expect(deps.state.history().at(9)!.run.runs["01exec-xxxxxxxx-i1"]?.status).toBe("running");
+        expect(deps.state.history().at(10)!.run.runs["01exec-oooooooo-i1"]?.status).toBe("running");
+        expect(deps.state.history().at(10)!.run.runs["01exec-xxxxxxxx-i1"]?.status).toBe("queued");
 
-        expect(deps.state.history().at(10)!.run.runs["01exec-oooooooo-i1"]?.status).toBe("committed");
-        expect(deps.state.history().at(10)!.run.runs["01exec-xxxxxxxx-i1"]?.status).toBe("running");
+        expect(deps.state.history().at(11)!.run.runs["01exec-oooooooo-i1"]?.status).toBe("running");
+        expect(deps.state.history().at(11)!.run.runs["01exec-xxxxxxxx-i1"]?.status).toBe("queued");
 
-        expect(deps.state.history().at(11)!.run.runs["01exec-oooooooo-i1"]?.status).toBe("committed");
-        expect(deps.state.history().at(11)!.run.runs["01exec-xxxxxxxx-i1"]?.status).toBe("running");
+        expect(deps.state.history().at(12)!.run.runs["01exec-oooooooo-i1"]?.status).toBe("committing");
+        expect(deps.state.history().at(12)!.run.runs["01exec-xxxxxxxx-i1"]?.status).toBe("queued");
 
-        expect(deps.state.history().at(12)!.run.runs["01exec-oooooooo-i1"]?.status).toBe("committed");
-        expect(deps.state.history().at(12)!.run.runs["01exec-xxxxxxxx-i1"]?.status).toBe("committing");
-
-        expect(deps.state.history().at(13)!.run.runs["01exec-oooooooo-i1"]?.status).toBe("committed");
-        expect(deps.state.history().at(13)!.run.runs["01exec-xxxxxxxx-i1"]?.status).toBe("committing");
+        expect(deps.state.history().at(13)!.run.runs["01exec-oooooooo-i1"]?.status).toBe("committing");
+        expect(deps.state.history().at(13)!.run.runs["01exec-xxxxxxxx-i1"]?.status).toBe("queued");
 
         expect(deps.state.history().at(14)!.run.runs["01exec-oooooooo-i1"]?.status).toBe("committed");
-        expect(deps.state.history().at(14)!.run.runs["01exec-xxxxxxxx-i1"]?.status).toBe("committed");
-        expect(deps.state.history().at(8)!.run.timings).toMatchInlineSnapshot(`
+        expect(deps.state.history().at(14)!.run.runs["01exec-xxxxxxxx-i1"]?.status).toBe("queued");
+
+        // By the time it's committed, run 1's container run, collect and commit steps have each been timed.
+        expect(deps.state.history().at(14)!.run.timings).toMatchInlineSnapshot(`
           {
             "agent": {
+              "count": 1,
+              "maxMs": 0,
+              "totalMs": 0,
+            },
+            "build": {
               "count": 1,
               "maxMs": 0,
               "totalMs": 0,
@@ -174,8 +152,53 @@ describe(runManifest, () => {
             },
           }
         `)
-        // 15: the execution recorded as complete
-        expect(deps.state.history().at(15)!.run.execution?.status).toBe("complete");
+        // 15-16: image 2, which began building at 9, is ready once run 1 is committed
+        expect(deps.state.history().at(16)!.run.images["thunderjar-prerun:i2000000"]).toBe("ready");
+
+        // 17-22: then run 2 does the same
+        expect(deps.state.history().at(17)!.run.runs["01exec-oooooooo-i1"]?.status).toBe("committed");
+        expect(deps.state.history().at(17)!.run.runs["01exec-xxxxxxxx-i1"]?.status).toBe("running");
+
+        expect(deps.state.history().at(18)!.run.runs["01exec-oooooooo-i1"]?.status).toBe("committed");
+        expect(deps.state.history().at(18)!.run.runs["01exec-xxxxxxxx-i1"]?.status).toBe("running");
+
+        expect(deps.state.history().at(19)!.run.runs["01exec-oooooooo-i1"]?.status).toBe("committed");
+        expect(deps.state.history().at(19)!.run.runs["01exec-xxxxxxxx-i1"]?.status).toBe("running");
+
+        expect(deps.state.history().at(20)!.run.runs["01exec-oooooooo-i1"]?.status).toBe("committed");
+        expect(deps.state.history().at(20)!.run.runs["01exec-xxxxxxxx-i1"]?.status).toBe("committing");
+
+        expect(deps.state.history().at(21)!.run.runs["01exec-oooooooo-i1"]?.status).toBe("committed");
+        expect(deps.state.history().at(21)!.run.runs["01exec-xxxxxxxx-i1"]?.status).toBe("committing");
+
+        expect(deps.state.history().at(22)!.run.runs["01exec-oooooooo-i1"]?.status).toBe("committed");
+        expect(deps.state.history().at(22)!.run.runs["01exec-xxxxxxxx-i1"]?.status).toBe("committed");
+        expect(deps.state.history().at(14)!.run.timings).toMatchInlineSnapshot(`
+          {
+            "agent": {
+              "count": 1,
+              "maxMs": 0,
+              "totalMs": 0,
+            },
+            "build": {
+              "count": 1,
+              "maxMs": 0,
+              "totalMs": 0,
+            },
+            "collect": {
+              "count": 1,
+              "maxMs": 0,
+              "totalMs": 0,
+            },
+            "commit": {
+              "count": 1,
+              "maxMs": 0,
+              "totalMs": 0,
+            },
+          }
+        `)
+        // 23: the execution recorded as complete
+        expect(deps.state.history().at(23)!.run.execution?.status).toBe("complete");
 
 
         // The run data store has the execution, complete, and a record of each run.
@@ -236,11 +259,11 @@ describe(runManifest, () => {
             uploadBacklog: 0,
         });
 
-        // 40 updates: the empty state, all queued, running, 6 for each of the 6 runs, then complete.
-        expect(deps.state.history()).toHaveLength(1 + 1 + 1 + 6 * 6 + 1);
+        // 48 updates: the empty state, all queued, running, 4 for each of the 2 images, 6 for each of the 6 runs, then complete.
+        expect(deps.state.history()).toHaveLength(1 + 1 + 1 + 4 * 2 + 6 * 6 + 1);
 
-        // Halfway, at update 24: permutation o's 3 runs are committed, x's first is committing, and the rest wait.
-        const halfway = deps.state.history().at(24)!.run;
+        // Halfway, at update 32: permutation o's 3 runs are committed, x's first is committing, and the rest wait.
+        const halfway = deps.state.history().at(32)!.run;
 
 
         // 🙋‍♂️ Four container runs have finished
@@ -250,6 +273,11 @@ describe(runManifest, () => {
           {
             "agent": {
               "count": 4,
+              "maxMs": 0,
+              "totalMs": 0,
+            },
+            "build": {
+              "count": 2,
               "maxMs": 0,
               "totalMs": 0,
             },

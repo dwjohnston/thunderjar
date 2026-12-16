@@ -11,6 +11,7 @@
 
 // The shapes `runNext` passes between its levels. See project-md/human-safe-space/refactor-work/architecture-plan.md.
 import type { BuildOptions, ImageStore, TestCaseDeclaration } from "../api/declarations.ts";
+import type { AnySchedulerDeclaration } from "../api/scheduler.ts";
 import type { Measurement } from "../config/measurements.ts";
 import type { Overrides } from "../config/overrides.ts";
 import type { Axis } from "../config/permutations.ts";
@@ -63,6 +64,10 @@ export type TestCaseConfig = TestCaseDeclaration & {
   /** Where images are pushed, or null to keep them in the daemon they're built in. */
   imageStore: ImageStore | null;
   build: Required<BuildOptions>;
+  /** The config's scheduler. Absent for the built-in one: every image first, then `concurrency` container runs at a time. */
+  scheduler?: AnySchedulerDeclaration;
+  /** How long `scheduler` sleeps between calls when it returns no `sleep`. */
+  schedulerSleepMs: number;
   /** The runtime's commands to run around the execution. */
   hooks: { beforeExecution?: string[]; afterExecution?: string[] };
   /** In plan's order. */

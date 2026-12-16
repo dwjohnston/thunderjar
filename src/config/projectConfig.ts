@@ -1,6 +1,7 @@
 // Loads `.thunderjar/thunderjar.config.ts`: where images are pushed, if anywhere, and what prerun
 // builds are given beside their build context.
 import type { BuildOptions, ConfigDeclaration, ImageStore, RuntimeConfig } from "../api/declarations.ts";
+import { type AnySchedulerDeclaration, BUILT_IN_ACTION_KEYS, BUILT_IN_STATE_KEYS } from "../api/scheduler.ts";
 import { ConfigError, loadDeclaration, type Problem, problemsError } from "./loader.ts";
 import { ENV_NAME } from "./envName.ts";
 
@@ -121,6 +122,43 @@ export function runtimeProblem(runtime: unknown, imageStore: unknown): string | 
   return undefined;
 }
 
+/** How long the scheduler sleeps between calls when it returns no `sleep`, unless the config says. */
+export const DEFAULT_SCHEDULER_SLEEP_MS = 1_000;
+
+const isWholeMs = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 1;
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** Why `scheduler`, as loaded, isn't a scheduler, or undefined if it is or isn't given. */
+export function schedulerProblem(scheduler: unknown): string | undefined {
+  if (scheduler === undefined) return undefined;
+  if (!isRecord(scheduler)) return `must be declareScheduler({ schedule }), got ${show(scheduler)}`;
+  const { schedule, extraState, extraActions } = scheduler;
+  if (typeof schedule !== "function") return `schedule must be a function, got ${show(schedule)}`;
+  if (extraState !== undefined) {
+    if (!isRecord(extraState)) return `extraState must be an object of { every, read }, got ${show(extraState)}`;
+    for (const [key, entry] of Object.entries(extraState)) {
+      if (BUILT_IN_STATE_KEYS.includes(key)) return `extraState.${key} is built in: give it another name`;
+      const { every, read } = (isRecord(entry) ? entry : {}) as { every?: unknown; read?: unknown };
+      if (!isWholeMs(every)) return `extraState.${key}.every must be a whole number of ms, 1 or more, got ${show(every)}`;
+      if (typeof read !== "function") return `extraState.${key}.read must be a function, got ${show(read)}`;
+    }
+  }
+  if (extraActions !== undefined) {
+    if (!isRecord(extraActions)) return `extraActions must be an object of functions, got ${show(extraActions)}`;
+    for (const [key, action] of Object.entries(extraActions)) {
+      if (BUILT_IN_ACTION_KEYS.includes(key)) return `extraActions.${key} is built in: give it another name`;
+      if (typeof action !== "function") return `extraActions.${key} must be a function, got ${show(action)}`;
+    }
+  }
+  return undefined;
+}
+
+/** Why `ms`, as loaded, isn't a default scheduler sleep, or undefined if it is or isn't given. */
+export function defaultSchedulerSleepMsProblem(ms: unknown): string | undefined {
+  if (ms === undefined || isWholeMs(ms)) return undefined;
+  return `must be a whole number of ms, 1 or more, got ${show(ms)}`;
+}
+
 /** A Postgres schema name that needs no quoting, e.g. `thunderjar`. */
 const SCHEMA_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
 
@@ -169,6 +207,10 @@ export type ProjectConfig = {
   runDataStore: { kind: "sqlite"; path: string } | { kind: "postgres"; urlEnv: string; schema: string; adminUrlEnv: string };
   /** What prerun builds are given, and how many build at once: no secrets, no SSH agent and 1, unless the config gives them. */
   build: Required<BuildOptions>;
+  /** What decides what `run` does next, or null for the built-in scheduler. */
+  scheduler: AnySchedulerDeclaration | null;
+  /** How long the scheduler sleeps between calls when it returns no `sleep`. */
+  defaultSchedulerSleepMs: number;
   /** A warning for each deprecated field the config gives, e.g. a runtime hook by its old name. */
   deprecations: string[];
 };
@@ -199,9 +241,13 @@ export async function loadProjectConfig(root: string): Promise<ProjectConfig> {
     if (runtime) problems.push({ file: CONFIG_FILE, field: "runtime", message: runtime });
     const storeProblem = runDataStoreProblem(config.runDataStore);
     if (storeProblem) problems.push({ file: CONFIG_FILE, field: "runDataStore", message: storeProblem });
+    const scheduler = schedulerProblem(config.scheduler);
+    if (scheduler) problems.push({ file: CONFIG_FILE, field: "scheduler", message: scheduler });
+    const sleep = defaultSchedulerSleepMsProblem(config.defaultSchedulerSleepMs);
+    if (sleep) problems.push({ file: CONFIG_FILE, field: "defaultSchedulerSleepMs", message: sleep });
   }
   if (problems.length > 0) throw problemsError(problems);
-  const { project, imageStore, build, runtime, runDataStore } = config as ConfigDeclaration;
+  const { project, imageStore, build, runtime, runDataStore, scheduler, defaultSchedulerSleepMs } = config as ConfigDeclaration;
   return {
     project,
     imageStore:
@@ -226,6 +272,8 @@ export async function loadProjectConfig(root: string): Promise<ProjectConfig> {
             ...hooksOf(runtime),
           },
     build: { secrets: (build?.secrets ?? []).map(({ id, env }) => ({ id, env })), ssh: build?.ssh ?? false, concurrency: build?.concurrency ?? 1 },
+    scheduler: scheduler ?? null,
+    defaultSchedulerSleepMs: defaultSchedulerSleepMs ?? DEFAULT_SCHEDULER_SLEEP_MS,
     deprecations: runtime === undefined ? [] : hookDeprecations(runtime),
   };
 }

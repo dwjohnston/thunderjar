@@ -33,6 +33,41 @@ export interface UploadQueue {
 /** Why an image the force quit stopped wasn't pushed. */
 export const CANCELLED = "cancelled: Thunderjar was force quit";
 
+/** Why a post-run image wasn't pushed, on its run in the state. */
+export const notPushed = (image: CommittedImage, reason: string) => `Its postrun image wasn't pushed to ${image.reference}: ${reason}`;
+
+/**
+ * Pushes one committed post-run image, and shows it on its run in the state: `uploading`, then
+ * `uploaded`, or why not as its `error`. Why it wasn't pushed, or undefined if it was. Never rejects.
+ */
+export async function pushPostrunImage(
+  image: CommittedImage,
+  docker: Pick<DockerService, "push">,
+  deps: Pick<Dependencies, "state" | "clock" | "tracer">,
+  forceQuit?: AbortSignal,
+): Promise<string | undefined> {
+  const { state } = deps;
+  const statusOf = () => state.get().run.runs[image.runId]?.status;
+  const fail = (reason: string) => {
+    state.update(updateRun((run) => patchRun(run, image.runId, { error: notPushed(image, reason) })));
+    return reason;
+  };
+  if (forceQuit?.aborted) return fail(CANCELLED);
+  if (statusOf() === "committed") state.update(updateRun((run) => patchRun(run, image.runId, { status: "uploading" })));
+  try {
+    await timed(deps, "pushPostrun", () => docker.push(image.image, image.reference, forceQuit));
+    if (statusOf() === "uploading") state.update(updateRun((run) => patchRun(run, image.runId, { status: "uploaded" })));
+    return undefined;
+  } catch (error) {
+    if (forceQuit?.aborted) {
+      log.warn({ ...image }, "push cancelled");
+      return fail(CANCELLED);
+    }
+    log.error({ ...image, err: error }, "couldn't push a postrun image");
+    return fail(error instanceof Error ? error.message : String(error));
+  }
+}
+
 /**
  * Pushes with `docker`, up to `concurrency` at once, in the order enqueued. It writes the backlog,
  * and each run's `uploading` then `uploaded`, to the state. A run that crashed or timed out keeps
@@ -60,24 +95,13 @@ export function createUploadQueue(
       drained = undefined;
     }
   };
-  const statusOf = (runId: string) => state.get().run.runs[runId]?.status;
   const fail = (image: CommittedImage, reason: string) => {
     failed.push({ image, reason });
-    state.update(updateRun((run) => patchRun(run, image.runId, { error: `Its postrun image wasn't pushed to ${image.reference}: ${reason}` })));
+    state.update(updateRun((run) => patchRun(run, image.runId, { error: notPushed(image, reason) })));
   };
   const upload = async (image: CommittedImage) => {
-    if (statusOf(image.runId) === "committed") state.update(updateRun((run) => patchRun(run, image.runId, { status: "uploading" })));
-    try {
-      await timed(deps, "pushPostrun", () => docker.push(image.image, image.reference, forceQuit));
-      if (statusOf(image.runId) === "uploading") state.update(updateRun((run) => patchRun(run, image.runId, { status: "uploaded" })));
-    } catch (error) {
-      if (forceQuit?.aborted) {
-        log.warn({ ...image }, "push cancelled");
-        return fail(image, CANCELLED);
-      }
-      log.error({ ...image, err: error }, "couldn't push a postrun image");
-      fail(image, error instanceof Error ? error.message : String(error));
-    }
+    const reason = await pushPostrunImage(image, docker, deps, forceQuit);
+    if (reason !== undefined) failed.push({ image, reason });
   };
   forceQuit?.addEventListener(
     "abort",

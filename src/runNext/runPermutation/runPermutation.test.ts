@@ -14,7 +14,8 @@ import { plan } from "../plan/plan.ts";
 import { config, fakes, type Fakes, permutation } from "../testing/fixtures.ts";
 import type { CommittedImage, TestCaseConfig } from "../types.ts";
 import type { UploadQueue } from "../uploadQueue/uploadQueue.ts";
-import { runPermutation } from "./runPermutation.ts";
+import type { Measurement } from "../../config/measurements.ts";
+import { runPermutation, startContainerRun } from "./runPermutation.ts";
 
 const RUN_ID = "01exec-oooooooo-i1";
 const CONTAINER = "thunderjar-run-01exec-1-1";
@@ -155,5 +156,55 @@ describe(runPermutation, () => {
       timeoutSeconds: 90,
       startMarker: "thunderjar: run script started",
     });
+  });
+});
+
+/** A measurement taken in a container: a shell command that passes. */
+const PASSES: Measurement = {
+  name: "passes",
+  declaration: { instrument: "shell", config: { command: "true" }, metrics: {} },
+  config: { command: "true" },
+  contentHash: "h",
+};
+
+describe(startContainerRun, () => {
+  test("stops at the commit, and hands back its post-run image and its measuring, not yet started", async () => {
+    const { deps, context, run } = setup({ measurements: [PASSES] });
+    deps.runtimeDocker.onRun("-1-1", () => ({ files: { "/thunderjar/run.json": ranFor(31_000, 0) } }));
+    let committing = 0;
+
+    const done = await startContainerRun(run, context, deps, { committing: () => void committing++ });
+
+    expect(done.record).toMatchObject({ runId: RUN_ID, outcome: "completed" });
+    expect(done.committed).toEqual({ image: POSTRUN });
+    expect(committing).toBe(1);
+    expect(deps.runtimeDocker.calls.some((call) => call.startsWith("openShellSession"))).toBe(false);
+
+    const measured = await done.measurement?.start();
+
+    expect(measured?.containerRun?.result).not.toEqual({});
+    expect(deps.runtimeDocker.calls.some((call) => call.startsWith("openShellSession"))).toBe(true);
+  });
+
+  test("hands back no measuring for an agent that didn't complete", async () => {
+    const { deps, context, run } = setup({ measurements: [PASSES] });
+    deps.runtimeDocker.onRun("-1-1", () => ({ files: { "/thunderjar/run.json": ranFor(1_000, 1) } }));
+
+    const done = await startContainerRun(run, context, deps, { committing: () => {} });
+
+    expect(done.record.outcome).toBe("crashed");
+    expect(done.committed).toEqual({ image: POSTRUN });
+    expect(done.measurement).toBeUndefined();
+  });
+
+  test("its measuring, abandoned, is recorded as cancelled", async () => {
+    const { deps, context, run } = setup({ measurements: [PASSES] });
+    deps.runtimeDocker.onRun("-1-1", () => ({ files: { "/thunderjar/run.json": ranFor(1_000, 0) } }));
+
+    const done = await startContainerRun(run, context, deps, { committing: () => {} });
+    const abandoned = await done.measurement?.abandon();
+
+    expect(abandoned?.error).toContain("cancelled");
+    expect(deps.state.get().run.runs[RUN_ID]?.error).toContain("cancelled");
   });
 });

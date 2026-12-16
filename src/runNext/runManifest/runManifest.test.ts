@@ -133,7 +133,7 @@ describe(runManifest, () => {
 
     await runManifest(manifest, resolved, deps);
 
-    expect(deps.runtimeDocker.calls.filter((call) => call.startsWith("push"))).toEqual([
+    expect(deps.runtimeDocker.calls.filter((call) => call.startsWith("push thunderjar-postrun"))).toEqual([
       "push thunderjar-postrun:01exec-1-1 ghcr.io/acme/images:postrun-e01exec-hoooooooo-i00",
       "push thunderjar-postrun:01exec-2-1 ghcr.io/acme/images:postrun-e01exec-hxxxxxxxx-i00",
     ]);
@@ -144,7 +144,9 @@ describe(runManifest, () => {
   test("an upload that fails fails the execution", async () => {
     const deps = fakes();
     const { resolved, manifest } = planned({ imageStore: { repository: "ghcr.io/acme/images" } });
-    deps.runtimeDocker.failNext("push", new Error("denied"));
+    deps.runtimeDocker.onPush((reference) => {
+      if (reference.includes("postrun")) throw new Error("denied");
+    });
 
     await runManifest(manifest, resolved, deps);
 
@@ -193,7 +195,7 @@ describe(runManifest, () => {
 
       expect(record).toMatchObject({ outcome: "abandoned", containerRun: { execution: { abandoned: "running", exitCode: null } } });
       expect(record?.postrunImage).toBeUndefined();
-      expect(deps.runtimeDocker.calls.filter((call) => /^(commit|push) /.test(call))).toEqual([]);
+      expect(deps.runtimeDocker.calls.filter((call) => /^(commit |push thunderjar-postrun)/.test(call))).toEqual([]);
       expect(deps.state.get().run.runs["01exec-oooooooo-i1"]?.status).toBe("abandoned");
     });
 
@@ -213,7 +215,8 @@ describe(runManifest, () => {
 
     test("while in the upload queue: its push is cancelled", async () => {
       const deps = fakes();
-      deps.runtimeDocker.onPush(() => {
+      deps.runtimeDocker.onPush((reference) => {
+        if (!reference.includes("postrun")) return;
         deps.interrupts.press();
         return hangs();
       });
@@ -221,7 +224,7 @@ describe(runManifest, () => {
 
       await runManifest(manifest, resolved, deps);
 
-      expect(deps.runtimeDocker.registry.size).toBe(0);
+      expect([...deps.runtimeDocker.registry].filter((reference) => reference.includes("postrun"))).toEqual([]);
       expect(deps.state.get().run.runs["01exec-oooooooo-i1"]?.error).toEndWith(CANCELLED);
       expect(await deps.runStore.listExecutions()).toMatchObject([{ status: "failed" }]);
     });

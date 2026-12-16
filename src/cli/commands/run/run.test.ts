@@ -582,19 +582,22 @@ Recorded in <DATA>/runs.sqlite
     expect(await Bun.file(data).exists()).toBe(false);
   });
 
-  test("a failed build is an error, and nothing is run or written", async () => {
+  test("a failed build is an error: nothing is run, and its runs are recorded abandoned", async () => {
     await using docker = await fakeDocker({ failing: ["thunderjar-prerun:ded54607"] });
     const data = dataDir();
 
     const { stdout, stderr, exitCode } = await thunderjar(scenario("0202"), ["run", "example", "--data-dir", data], { env: { ...docker.env, ...KEY } });
 
-    expect(stdout).toBe("Execution <ULID>  example\n  1 permutation, 1 run, up to 1 at once\n\nImages\n  thunderjar-prerun:ded54607  failed\n");
+    // Other images' runs could have started, so the execution is recorded, and the run that couldn't start with it.
+    expect(stdout).toBe(
+      "Execution <ULID>  example\n  1 permutation, 1 run, up to 1 at once\n\nImages\n  thunderjar-prerun:ded54607  failed\n\nRuns\n  1.1  fake-harness-alpha/fake-model-small-001  abandoned before it started\n\n1 run: 1 abandoned\nRecorded in <REPO>/fixtures/.tmp/data-<UUID>/runs.sqlite\n",
+    );
     expect(stderr).toBe(
       'Error: Building thunderjar-prerun:ded54607 failed: ERROR: failed to build: process "/bin/sh -c exit 1" did not complete successfully: exit code: 1\n',
     );
     expect(exitCode).toBe(1);
     expect((await docker.commands()).filter((command) => command.startsWith("docker run"))).toEqual([]);
-    expect(await Bun.file(data).exists()).toBe(false);
+    expect(await Bun.file(`${data}/runs.sqlite`).exists()).toBe(true);
   });
 
   test("--build-only: builds the missing prerun images, and runs and records nothing", async () => {

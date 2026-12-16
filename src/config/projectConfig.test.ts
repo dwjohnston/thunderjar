@@ -2,7 +2,18 @@ import { describe, expect, test } from "bun:test";
 import { copyScenarioProject, thunderjar } from "../testing/cli.ts";
 import { scenario } from "../testing/scenario.ts";
 import { ConfigError, findThunderjarRoot } from "./loader.ts";
-import { buildOptionsProblem, checkBuildSecrets, imageStoreProblem, loadProjectConfig, registryHost, repositoryProblem, runDataStoreProblem, runtimeProblem } from "./projectConfig.ts";
+import {
+  buildOptionsProblem,
+  checkBuildSecrets,
+  defaultSchedulerSleepMsProblem,
+  imageStoreProblem,
+  loadProjectConfig,
+  registryHost,
+  repositoryProblem,
+  runDataStoreProblem,
+  runtimeProblem,
+  schedulerProblem,
+} from "./projectConfig.ts";
 
 describe("registryHost", () => {
   test.each([
@@ -81,6 +92,41 @@ describe("checkBuildSecrets", () => {
   });
 });
 
+describe("schedulerProblem", () => {
+  const schedule = () => [];
+
+  test.each([
+    ["left out", undefined],
+    ["a schedule", { schedule }],
+    ["extra state and actions", { schedule, extraState: { free: { every: 1_000, read: () => 1 } }, extraActions: { notify: () => {} } }],
+  ])("%s is a scheduler", (_name, scheduler: unknown) => {
+    expect(schedulerProblem(scheduler)).toBeUndefined();
+  });
+
+  test.each([
+    [[], "must be declareScheduler({ schedule }), got []"],
+    [{}, "schedule must be a function, got undefined"],
+    [{ schedule, extraState: [] }, "extraState must be an object of { every, read }, got []"],
+    [{ schedule, extraState: { free: { every: 0, read: () => 1 } } }, "extraState.free.every must be a whole number of ms, 1 or more, got 0"],
+    [{ schedule, extraState: { free: { every: 1_000 } } }, "extraState.free.read must be a function, got undefined"],
+    [{ schedule, extraState: { now: { every: 1_000, read: () => 1 } } }, "extraState.now is built in: give it another name"],
+    [{ schedule, extraActions: { notify: "hi" } }, 'extraActions.notify must be a function, got "hi"'],
+    [{ schedule, extraActions: { sleep: () => {} } }, "extraActions.sleep is built in: give it another name"],
+  ])("%p is not: %s", (scheduler: unknown, problem: string) => {
+    expect(schedulerProblem(scheduler)).toBe(problem);
+  });
+});
+
+describe("defaultSchedulerSleepMsProblem", () => {
+  test.each([undefined, 1, 1_000])("%p is a sleep", (ms) => {
+    expect(defaultSchedulerSleepMsProblem(ms)).toBeUndefined();
+  });
+
+  test.each([0, 1.5, "1000"])("%p is not", (ms) => {
+    expect(defaultSchedulerSleepMsProblem(ms)).toBe(`must be a whole number of ms, 1 or more, got ${JSON.stringify(ms)}`);
+  });
+});
+
 describe("loadProjectConfig", () => {
   test("0201's imageStore is null", async () => {
     expect(await loadProjectConfig(await findThunderjarRoot(scenario("0201")))).toEqual({
@@ -89,6 +135,8 @@ describe("loadProjectConfig", () => {
       runDataStore: { kind: "sqlite", path: "./.thunderjar/.data/runs.sqlite" },
       runtime: null,
       build: { secrets: [], ssh: false, concurrency: 1 },
+      scheduler: null,
+      defaultSchedulerSleepMs: 1_000,
       deprecations: [],
     });
   });
@@ -100,6 +148,8 @@ describe("loadProjectConfig", () => {
       runtime: null,
       runDataStore: { kind: "sqlite", path: "./.thunderjar/.data/runs.sqlite" },
       build: { secrets: [], ssh: false, concurrency: 1 },
+      scheduler: null,
+      defaultSchedulerSleepMs: 1_000,
       deprecations: [],
     });
   });

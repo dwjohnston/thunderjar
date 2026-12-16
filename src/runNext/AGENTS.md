@@ -12,8 +12,8 @@ flowchart TD
   cmd -->|"on action"| deps["dependencies(services): renames, picks: no new services"]
   deps -->|"Dependencies"| L1["runCommand(name, options, deps)"]
   L1 -->|"resolveTestCase, preflight"| L2["runTestCase(config, deps, mode)"]
-  L2 -->|"plan, ensureImages"| L3["runManifest(manifest, config, deps)"]
-  L3 -->|"scheduler"| run["runPermutation(run, context, deps, uploads)"]
+  L2 -->|"plan, inspect images (--build-only: scheduleLoop with no container runs)"| L3["runManifest(manifest, config, deps)"]
+  L3 -->|"scheduleLoop: builds, starts, pushes, measures"| run["startContainerRun(run, context, deps, progress)"]
 ```
 
 `dependencies()` only maps one shape onto the other:
@@ -33,19 +33,19 @@ Never build a service here or in the command: add it to `Services` and build it 
 - `runCommand/`
   - Level 1. Splits the options, resolves the test case, checks what must hold before anything is built, drives the displayer, and listens for Ctrl+C while it runs.
 - `runTestCase/`
-  - Level 2. Plans, then builds images, then runs, stopping early for `--dry-run` and `--build-only`. Runs the runtime's hooks around it.
+  - Level 2. Plans, then runs, stopping early for `--dry-run`. `--build-only` runs the schedule loop with only images in it. Runs the runtime's hooks around it.
 - `plan/`
   - Pure. Lays a resolved config out as a `Manifest`.
 - `ensureImages/`
-  - Pulls or builds each pre-run image the runtime lacks.
+  - `createImagePreparer`: pulls or builds a pre-run image the runtime lacks, when the scheduler's `buildImage` asks.
 - `runManifest/`
-  - Level 3. Records the execution, schedules the runs, drains the uploads.
-- `scheduler/`
-  - One worker per concurrency slot, prompt-cache warm-up, upload backpressure.
+  - Level 3. Records the execution, and has the scheduler build, run, push and measure.
+- `scheduleLoop/`
+  - Runs the scheduler: the config's `scheduler`, or else `pipelinedScheduler` (src/api/scheduler.ts) with the run's concurrency, cache warm-up and upload backlog cap. Calls its `schedule(state, actions)` and carries out the actions. Four lists: pre-run images and container runs (planned), then post-run images and measurement runs (listed as container runs produce them). A container run starts once its own image is ready.
 - `runPermutation/`
-  - One run: agent, commit, record, then upload and measure. Never throws.
+  - `startContainerRun`: agent, commit, record, and it hands back the measuring for the scheduler to start. `runPermutation`: the same, then upload and measure straight away. Neither throws.
 - `uploadQueue/`
-  - Pushes post-run images with its own concurrency.
+  - `pushPostrunImage`: pushes one post-run image, which the scheduler starts. The queue, with its own concurrency, is what `runPermutation` uses.
 - `hooks/`, `timed/`
   - The runtime's hooks, once each per execution; phase timings into the state.
 
@@ -74,7 +74,7 @@ Lower levels never print. They write to the run state, and the displayer draws i
 - `TestCaseConfig` carries everything read from the project.
   - Each permutation hashed, with its harness's functions, and the task's measurements.
   - So `plan` is pure, and nothing below level 1 reads the project, except to build an image.
-- `ensureImages` and `runManifest` take the config as well as the manifest.
+- `createImagePreparer` and `runManifest` take the config as well as the manifest.
   - The manifest is data only, so `--dry-run --json` can print it. The Dockerfiles and functions stay in the config.
 - `runPermutation` takes a `RunContext`: the manifest and the config.
 - `PlannedParameter` has no `apply` source: parameters aren't loaded that way yet.

@@ -80,6 +80,7 @@ export function config(overrides: Partial<TestCaseConfig> & { permutationCount?:
     concurrency: 1,
     imageStore: null,
     build: { secrets: [], ssh: false, concurrency: 1 },
+    schedulerSleepMs: 1_000,
     hooks: {},
     permutations,
     measurements: [],
