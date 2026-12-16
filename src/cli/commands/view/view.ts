@@ -16,6 +16,7 @@ import { loadProjectConfig } from "../../../config/projectConfig.ts";
 import { viewerSchema } from "../../../services/RunDataStore/migrations.ts";
 import type { SupabaseConfig, ViewConfig } from "./app/dataSource.ts";
 import { countTasks } from "./app/tasks.ts";
+import { type TaskRuns, taskMetrics, taskRunsOf } from "./app/taskRuns.ts";
 
 export const DEFAULT_PORT = 4300;
 
@@ -72,6 +73,7 @@ async function json(read: () => Promise<unknown>): Promise<Response> {
  *   GET /api/executions/:id?metricsHash         an ExecutionPage, of the group metricsHash names or the newest, or a 404
  *   GET /api/tasks                              every TaskCount
  *   GET /api/tasks/:task                        a TaskInfo
+ *   GET /api/tasks/:task/runs                   TaskRuns: every container run of the task, from every execution
  *
  * Only a page's executions have their container runs read, for their totals.
  */
@@ -103,10 +105,23 @@ export function startViewServer(store: RunDataStore, port: number, dev = false) 
           const { description } = await store.comparisonOf(task);
           return { task, ...(description !== undefined && { description }) } satisfies TaskInfo;
         }),
+      "/api/tasks/:task/runs": (req) => json(() => readTaskRuns(store, req.params.task)),
       "/api/*": () => Response.json({ error: "Not found." }, { status: 404 }),
     },
     fetch: () => new Response("Not found.", { status: 404 }),
   });
+}
+
+/**
+ * Every container run of `task`, from each of its executions, newest first, with its current
+ * scores, and the metrics of each of the task's groups of runs: the newest group's definition of a
+ * metric defined in several.
+ */
+export async function readTaskRuns(store: RunDataStore, task: string): Promise<TaskRuns> {
+  // Read by task, not per execution: each read is a round trip to a remote Postgres.
+  const [comparison, runs, scores] = await Promise.all([store.comparisonOf(task), store.containerRunsOfTask(task), store.scoresOfTask(task)]);
+  const groups = await Promise.all(comparison.groups.map((g) => store.comparisonOf(task, g.metricsHash)));
+  return taskRunsOf(task, comparison.description, runs, scores, taskMetrics(groups.flatMap((g) => g.metrics)));
 }
 
 /**

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "type": "command",
+        "bash": "echo '{\"additionalContext\":\"If looking for named elephants, the elephant'\"'\"'s name is '\"'\"'Bob'\"'\"'\"}'",
+        "timeoutSec": 10
+      }
+    ]
+  }
+}

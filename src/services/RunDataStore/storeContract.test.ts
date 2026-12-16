@@ -256,6 +256,24 @@ for (const [name, kind, create] of stores) {
       expect(await store.comparisonOf("wait")).toEqual({ task: "wait", groups: [], metrics: [], collectorsVersions: { alpha: 2 } });
     });
 
+    test("gives back a task's runs and scores from every execution, newest execution first, the same as each execution's", async () => {
+      const store = await create();
+      const later = "01KCCCCCCCCCCCCCCCCCCCCCCC";
+      const [a, b, c] = [richRuns.plain, { ...richRuns.plain, iteration: 2 }, { ...richRuns.plain, executionId: later }];
+      for (const run of [c, b, a]) await store.recordContainerRun(run);
+      await store.recordScores(scoring([scoresFor(a, 1, "h1", 1), scoresFor(c, 1, "h1", 0)]));
+
+      expect(await store.containerRunsOfTask("is-prime")).toEqual([...(await store.containerRunsOf(later)), ...(await store.containerRunsOf(EXECUTION_ID))]);
+      expect((await store.containerRunsOfTask("is-prime")).map((run) => [run.executionId, run.iteration])).toEqual([
+        [later, 1],
+        [EXECUTION_ID, 1],
+        [EXECUTION_ID, 2],
+      ]);
+      expect(await store.scoresOfTask("is-prime")).toEqual([scoresFor(c, 1, "h1", 0), scoresFor(a, 1, "h1", 1)]);
+      expect(await store.containerRunsOfTask("wait")).toEqual([]);
+      expect(await store.scoresOfTask("wait")).toEqual([]);
+    });
+
     test("a harness's collectors version is the highest seen: a run recorded with a lower one doesn't lower it", async () => {
       const store = await create();
       await store.recordContainerRun(atVersion2);

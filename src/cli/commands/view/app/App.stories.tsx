@@ -78,6 +78,7 @@ const fakeSource: ViewDataSource = {
     throw new Error(`No execution ${id} in this story`);
   },
   getTask: async (task) => (task === "write-a-todo-app" ? { task, description: "Build a small todo list app with add, done and delete." } : { task }),
+  getTaskRuns: async (task) => ({ task, metrics: [], runs: [] }),
 };
 
 export const TasksPage: StoryObj<typeof Tasks> = {
