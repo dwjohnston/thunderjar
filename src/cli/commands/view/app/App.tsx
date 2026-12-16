@@ -16,10 +16,9 @@ import { parseTasksQuery, tasksHash, type TasksState } from "./tasks.ts";
 import { TaskPage } from "./TaskPage.tsx";
 import { ComparePage } from "./ComparePage.tsx";
 import { ProjectSelector } from "./ProjectSelector.tsx";
-import { localMinute } from "./localTime.ts";
 import { matrixShape } from "./matrixShape.ts";
 import { type SortColumn, useSortable } from "./sortable.tsx";
-import { AXIS_LABELS, axisStyle, DISPLAY_AXES, inDisplayOrder, Pill } from "./taskParts.tsx";
+import { AXIS_LABELS, axisStyle, DISPLAY_AXES, inDisplayOrder, LocalTime, Pill } from "./taskParts.tsx";
 import { type Variant, variantKey } from "./groupings.ts";
 
 /** How many executions a page lists. */
@@ -202,7 +201,9 @@ function ExecutionsTable({ executions }: { executions: ExecutionListItem[] }) {
             </td>
             <td>{e.testCase}</td>
             <td>{e.task}</td>
-            <td>{localMinute(e.startedAt)}</td>
+            <td>
+              <LocalTime iso={e.startedAt} />
+            </td>
             <td>
               <Matrix matrix={e.matrix} />
             </td>
@@ -628,7 +629,9 @@ export function Execution({ id }: { id: string }) {
                 {execution.testCase} <Status status={execution.status} />
               </h1>
               <p className="page-meta">
-                <span>Started {localMinute(execution.startedAt)}</span>
+                <span>
+                  Started <LocalTime iso={execution.startedAt} />
+                </span>
                 <span>
                   Task <a href={`#/task/${encodeURIComponent(execution.task)}`}>{execution.task}</a>
                 </span>
@@ -677,7 +680,9 @@ function TaskExecutionsTable({ executions }: { executions: ExecutionListItem[] }
             <td>
               <ExecutionLink id={e.executionId} />
             </td>
-            <td>{localMinute(e.startedAt)}</td>
+            <td>
+              <LocalTime iso={e.startedAt} />
+            </td>
             <td>
               <Status status={e.status} />
             </td>

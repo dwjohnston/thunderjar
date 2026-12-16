@@ -15,6 +15,7 @@ import type { Axis } from "../../../../config/permutations.ts";
 import { dollars, duration, thousands } from "../../../format.ts";
 import type { TaskMetric, TaskRun } from "./taskRuns.ts";
 import { AXIS_LABELS, groupingColour, letter, median, percentOn, pillText, type Scale, type Variant } from "./groupings.ts";
+import { localMinute } from "./localTime.ts";
 
 /** The axes in the order the pages show them, each with its label and colour. */
 export const DISPLAY_AXES: Axis[] = ["baseImage", "codeState", "promptSet", "initialPrompt", "harnessModel"];
@@ -26,6 +27,9 @@ export const axisStyle = (axis: Axis) => ({ "--c": `var(--axis-${DISPLAY_AXES.in
 
 /** `axes` in display order. */
 export const inDisplayOrder = (axes: readonly Axis[]) => DISPLAY_AXES.filter((axis) => axes.includes(axis));
+
+/** `iso` to the minute in the reader's time zone, with its offset, e.g. `2026-11-30 05:47+11:00`, on one line. */
+export const LocalTime = ({ iso }: { iso: string }) => <time dateTime={iso}>{localMinute(iso)}</time>;
 
 /** A parameter's label, in its colour. */
 export const AxisLabel = ({ axis }: { axis: Axis }) => (

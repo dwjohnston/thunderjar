@@ -72,7 +72,10 @@ const pages: Record<string, { hash: string; act?: (page: Page) => Promise<void> 
 };
 
 await $`rm -rf ${out}`;
-const browser = await chromium.launch(opts.chromium === undefined ? {} : { executablePath: opts.chromium });
+// Rasterised on one thread, a tile at a time, so the same page gives the same pixels every run:
+// with several raster threads, blended colours could come out a level apart now and then.
+const args = ["--num-raster-threads=1", "--disable-partial-raster", "--disable-gpu", "--force-color-profile=srgb"];
+const browser = await chromium.launch(opts.chromium === undefined ? { args } : { args, executablePath: opts.chromium });
 const written: string[] = [];
 try {
   for (const theme of ["light", "dark"] as const) {

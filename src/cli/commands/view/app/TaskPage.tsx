@@ -729,7 +729,8 @@ export function RunDetail({ run, onClose }: { run: TaskRun; onClose: () => void 
             {duration(run.durationMs)}
             {run.tokens !== undefined && ` · ${run.tokens.toLocaleString("en-US")} tokens`}
             {run.costUsd !== undefined && ` · ${dollars(run.costUsd)}`}
-            {` · ${ranAtLabel(run.ranAt)}`}
+            {" · "}
+            <time dateTime={run.ranAt}>{ranAtLabel(run.ranAt)}</time>
           </span>
         </p>
         <p className="pills">
