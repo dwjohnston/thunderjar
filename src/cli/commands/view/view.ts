@@ -15,6 +15,7 @@ import { print } from "../../output.ts";
 import { loadProjectConfig } from "../../../config/projectConfig.ts";
 import { viewerSchema } from "../../../services/RunDataStore/migrations.ts";
 import type { SupabaseConfig, ViewConfig } from "./app/dataSource.ts";
+import { withoutResultText } from "./app/resultLeftOut.ts";
 import { countTasks } from "./app/tasks.ts";
 import { type TaskRuns, taskMetrics, taskRunsOf } from "./app/taskRuns.ts";
 
@@ -122,7 +123,7 @@ export function startViewServer(ownStore: RunDataStore, port: number, dev = fals
           if (execution === undefined) return Response.json({ error: `No execution ${id} recorded.` }, { status: 404 });
           const containerRuns = await store.containerRunsOf(id);
           const stored = await storedScoresOf(store, execution, new URL(req.url).searchParams.get("metricsHash") ?? undefined);
-          const page: ExecutionPage = { summary: summariseExecution(execution, containerRuns, stored), containerRuns };
+          const page: ExecutionPage = { summary: summariseExecution(execution, containerRuns, stored), containerRuns: containerRuns.map(withoutResultText) };
           return page;
         }),
       "/api/tasks/:task": (req) =>

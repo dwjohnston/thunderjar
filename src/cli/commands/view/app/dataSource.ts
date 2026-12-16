@@ -16,7 +16,10 @@ import * as T from "../../../../services/RunDataStore/relational/tables.ts";
 import { shownGroup, sortedGroups, sortedMetrics } from "../../../../services/RunDataStore/comparison.ts";
 import type { ContainerRunRecord, MetricDefinition, MetricValue, RunScores, TaskComparison } from "../../../../services/RunDataStore/RunDataStore.ts";
 import { summariseExecution } from "../../../../execution/executionSummary.ts";
+import { containerRunId } from "../../../../execution/containerRunId.ts";
+import { endedCleanly } from "../../../../execution/runFacts.ts";
 import type { RunTotals } from "../../../format.ts";
+import { RESULT_LEFT_OUT } from "./resultLeftOut.ts";
 import { countTasks } from "./tasks.ts";
 import { type TaskRuns, taskMetrics, taskRunsOf } from "./taskRuns.ts";
 import type { ExecutionPage, ExecutionsQuery, ExecutionSummary, Page, TaskCount, TaskInfo } from "../view.ts";
@@ -77,9 +80,13 @@ export type SupabaseConfig = { url: string; anonKey: string; schema: string; pro
 /** How many rows the Data API gives at most per request, by default: longer lists are read in pages of this. */
 export const SUPABASE_PAGE = 1000;
 
-/** The `select` of a view over `table`, its JSON columns as text, so JSON's null and SQL's NULL differ, as the store reads them. */
-const selectOf = (table: T.Table) =>
+/**
+ * The `select` of a view over `table`, its JSON columns as text, so JSON's null and SQL's NULL
+ * differ, as the store reads them; without the columns `leftOut`.
+ */
+const selectOf = (table: T.Table, leftOut: readonly string[] = []) =>
   Object.keys(table.columns)
+    .filter((c) => !leftOut.includes(c))
     .map((c) => (T.typeOf(table, c) === "json" ? `${c}::text` : c))
     .join(",");
 
@@ -144,14 +151,44 @@ export function supabaseDataSource({ url, anonKey, schema, project }: SupabaseCo
       collectorsVersions: Object.fromEntries(harnesses.flatMap((h) => (h.collectors_version === null ? [] : [[h.harness, Number(h.collectors_version)]]))),
     };
   };
-  /** Every row of `table`'s view of execution `id`, decoded, read a page at a time. */
-  const rowsOf = async <R>(table: T.Table, view: string, id: string, order: string): Promise<R[]> => {
-    const all: T.Row[] = [];
+  /** Every row of `view` that `filter` picks, read a page at a time. */
+  const paged = async <R>(view: string, select: string, filter: string, order: string): Promise<R[]> => {
+    const all: R[] = [];
     for (let offset = 0; ; offset += SUPABASE_PAGE) {
-      const page = await rows<T.Row>(view, `select=${selectOf(table)}&execution_id=eq.${encodeURIComponent(id)}&order=${order}&offset=${offset}&limit=${SUPABASE_PAGE}`);
+      const page = await rows<R>(view, `select=${select}&${filter}&order=${order}&offset=${offset}&limit=${SUPABASE_PAGE}`);
       all.push(...page);
-      if (page.length < SUPABASE_PAGE) return all.map((row) => T.decode(table, row) as R);
+      if (page.length < SUPABASE_PAGE) return all;
     }
+  };
+  const ofExecution = (id: string) => `execution_id=eq.${encodeURIComponent(id)}`;
+  /** Every row of `table`'s view of execution `id`, decoded. */
+  const rowsOf = async <R>(table: T.Table, view: string, id: string, order: string): Promise<R[]> =>
+    (await paged<T.Row>(view, selectOf(table), ofExecution(id), order)).map((row) => T.decode(table, row) as R);
+  /** Execution `id`'s turns, each result file as RESULT_LEFT_OUT, or null if there's none. */
+  const turnsOf = async (id: string): Promise<TurnRow[]> => {
+    const order = "container_run_id,turn";
+    const [turns, withResult] = await Promise.all([
+      paged<T.Row>("turns", selectOf(T.turns, ["harness_result"]), ofExecution(id), order),
+      paged<{ container_run_id: string; turn: number }>("turns", "container_run_id,turn", `${ofExecution(id)}&harness_result=not.is.null`, order),
+    ]);
+    const present = new Set(withResult.map((t) => `${t.container_run_id}/${t.turn}`));
+    return turns.map((row) => ({ ...(T.decode(T.turns, row) as TurnRow), harness_result: present.has(`${row.container_run_id}/${row.turn}`) ? RESULT_LEFT_OUT : null }));
+  };
+  /** `runs` with their result files' text, for those that didn't end cleanly: their failure hints need it. */
+  const withUncleanResults = async (runs: ContainerRunRecord[]): Promise<ContainerRunRecord[]> => {
+    const unclean = runs.filter((run) => !endedCleanly(run.execution, run.harnessResult) && run.harnessResult !== null).map(containerRunId);
+    if (unclean.length === 0) return runs;
+    const found = await paged<{ container_run_id: string; turn: number; harness_result: string }>(
+      "turns",
+      "container_run_id,turn,harness_result",
+      `container_run_id=in.(${unclean.map((id) => encodeURIComponent(`"${id}"`)).join(",")})&harness_result=not.is.null`,
+      "container_run_id,turn",
+    );
+    const last = new Map(found.map((t) => [t.container_run_id, t.harness_result]));
+    return runs.map((run) => {
+      const text = last.get(containerRunId(run));
+      return text === undefined ? run : { ...run, harnessResult: text };
+    });
   };
   /** Execution `id`'s container runs, put together from their rows as the store does, and their current scores. */
   const runsAndScoresOf = async (id: string): Promise<{ containerRuns: ContainerRunRecord[]; scores: RunScores[] }> => {
@@ -159,7 +196,7 @@ export function supabaseDataSource({ url, anonKey, schema, project }: SupabaseCo
       rowsOf<ContainerRunRow>(T.containerRuns, "container_runs", id, "permutation,iteration"),
       rowsOf<PermutationRow>(T.permutations, "permutations", id, "permutation"),
       rowsOf<ParameterRow>(T.permutationParameters, "permutation_parameters", id, "permutation,axis"),
-      rowsOf<TurnRow>(T.turns, "turns", id, "container_run_id,turn"),
+      turnsOf(id),
       rowsOf<TokenCostRow>(T.tokenCosts, "token_costs", id, "container_run_id,model"),
       rowsOf<MeasureRow>(T.measures, "measures", id, "container_run_id,pass,measurement"),
       rowsOf<MetricValueRow>(T.metricValues, "metric_values", id, "container_run_id,measurement,metric"),
@@ -199,8 +236,8 @@ export function supabaseDataSource({ url, anonKey, schema, project }: SupabaseCo
       const [row] = executions;
       if (row === undefined) throw new Error(`No execution ${id} recorded.`);
       const execution = executionFromRow(T.decode(T.executions, row) as ExecutionRow);
-      const comparison = await comparisonOf(execution.task, metricsHash);
-      return { summary: summariseExecution(execution, containerRuns, { comparison, scores }), containerRuns };
+      const [comparison, withHints] = await Promise.all([comparisonOf(execution.task, metricsHash), withUncleanResults(containerRuns)]);
+      return { summary: summariseExecution(execution, withHints, { comparison, scores }), containerRuns };
     },
     async getTaskRuns(task) {
       const [executions, comparison] = await Promise.all([
