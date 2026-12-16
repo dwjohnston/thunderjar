@@ -20,6 +20,18 @@ import { type TaskRuns, taskMetrics, taskRunsOf } from "./app/taskRuns.ts";
 
 export const DEFAULT_PORT = 4300;
 
+/** The environment variable that, set to `1`, has the viewer show every project in the store, with a selector, not only the config's. */
+export const VIEW_ALL_PROJECTS_ENV = "THUNDERJAR_VIEW_ALL_PROJECTS";
+
+/** Whether `env` asks the viewer to show every project. */
+export const viewsAllProjects = (env: Record<string, string | undefined>) => env[VIEW_ALL_PROJECTS_ENV] === "1";
+
+/**
+ * How the viewer shows projects: with `all`, every project in the store, picked by a selector, the
+ * store's own `project` first; without, only the store's own.
+ */
+export type ViewProjects = { all: boolean; project?: string };
+
 /** An execution as the list shows it: its record, and its container runs' tokens and cost. */
 export type ExecutionSummary = ExecutionRecord & { totals: RunTotals };
 
@@ -74,24 +86,38 @@ async function json(read: () => Promise<unknown>): Promise<Response> {
  *   GET /api/tasks                              every TaskCount
  *   GET /api/tasks/:task                        a TaskInfo
  *   GET /api/tasks/:task/runs                   TaskRuns: every container run of the task, from every execution
+ *   GET /api/projects                           every project in the store, by name, with `projects.all`; else a 404
  *
- * Only a page's executions have their container runs read, for their totals.
+ * With `projects.all`, each `/api/` route but `/api/projects` reads the project its `?project=`
+ * names, or else the store's own. Without, `?project=` is ignored. Only a page's executions have
+ * their container runs read, for their totals.
  */
-export function startViewServer(store: RunDataStore, port: number, dev = false) {
+export function startViewServer(ownStore: RunDataStore, port: number, dev = false, projects: ViewProjects = { all: false }) {
+  /** The store of the project `req` asks for, if every project may be shown, else the store's own. */
+  const storeFor = (req: Request) => {
+    const project = projects.all ? new URL(req.url).searchParams.get("project") : null;
+    return project ? ownStore.forProject(project) : ownStore;
+  };
+  const config: ViewConfig = { source: "api", ...(projects.all && { allProjects: true }), ...(projects.project !== undefined && { project: projects.project }) };
   return Bun.serve({
     port,
     development: dev && { hmr: true },
     routes: {
       "/": app,
-      "/view-config.json": Response.json({ source: "api" } satisfies ViewConfig),
+      "/view-config.json": Response.json(config),
+      "/api/projects": () =>
+        projects.all
+          ? json(async () => projectsList(await ownStore.listProjects(), projects.project))
+          : Response.json({ error: `Only this project's runs are shown: set ${VIEW_ALL_PROJECTS_ENV}=1 to show every project's.` }, { status: 404 }),
       "/api/executions": (req) =>
         json(async (): Promise<Page<ExecutionSummary>> => {
-          return store.executionsPage(executionsQuery(new URL(req.url)));
+          return storeFor(req).executionsPage(executionsQuery(new URL(req.url)));
         }),
-      "/api/tasks": () => json(async () => countTasks(await store.listExecutions())),
+      "/api/tasks": (req) => json(async () => countTasks(await storeFor(req).listExecutions())),
       "/api/executions/:id": (req) =>
         json(async () => {
           const { id } = req.params;
+          const store = storeFor(req);
           const execution = await store.getExecution(id);
           if (execution === undefined) return Response.json({ error: `No execution ${id} recorded.` }, { status: 404 });
           const containerRuns = await store.containerRunsOf(id);
@@ -102,15 +128,18 @@ export function startViewServer(store: RunDataStore, port: number, dev = false) 
       "/api/tasks/:task": (req) =>
         json(async () => {
           const { task } = req.params;
-          const { description } = await store.comparisonOf(task);
+          const { description } = await storeFor(req).comparisonOf(task);
           return { task, ...(description !== undefined && { description }) } satisfies TaskInfo;
         }),
-      "/api/tasks/:task/runs": (req) => json(() => readTaskRuns(store, req.params.task)),
+      "/api/tasks/:task/runs": (req) => json(() => readTaskRuns(storeFor(req), req.params.task)),
       "/api/*": () => Response.json({ error: "Not found." }, { status: 404 }),
     },
     fetch: () => new Response("Not found.", { status: 404 }),
   });
 }
+
+/** The projects to pick from: those in the store, and `own`, the config's, though it has no runs yet, by name. */
+export const projectsList = (inStore: string[], own?: string): string[] => [...new Set([...inStore, ...(own === undefined ? [] : [own])])].sort();
 
 /**
  * Every container run of `task`, from each of its executions, newest first, with its current
@@ -141,7 +170,7 @@ export function startSupabaseViewServer(config: SupabaseConfig, port: number, de
 }
 
 /** The Supabase project the page reads, from SUPABASE_URL and SUPABASE_ANON_KEY, and the project's postgresStore's viewer schema. */
-async function supabaseConfig(root: string): Promise<SupabaseConfig> {
+async function supabaseConfig(root: string, allProjects: boolean): Promise<SupabaseConfig> {
   const { project, runDataStore } = await loadProjectConfig(root);
   if (runDataStore.kind !== "postgres") throw new ConfigError("view --supabase reads a postgresStore's viewer schema, but the run data store is a SQLite file.");
   const url = Bun.env.SUPABASE_URL;
@@ -149,7 +178,7 @@ async function supabaseConfig(root: string): Promise<SupabaseConfig> {
   if (!url || !anonKey) {
     throw new ConfigError("view --supabase needs SUPABASE_URL and SUPABASE_ANON_KEY: the project's URL and its anon (publishable) key, from its API settings in Supabase.");
   }
-  return { url, anonKey, schema: viewerSchema(runDataStore.schema), project };
+  return { url, anonKey, schema: viewerSchema(runDataStore.schema), project, ...(allProjects && { allProjects: true }) };
 }
 
 /**
@@ -157,30 +186,32 @@ async function supabaseConfig(root: string): Promise<SupabaseConfig> {
  * for its config, unless given `dataDir`.
  * With `dev`, Bun rebuilds the app when its files change and reloads the page.
  */
-async function view(cwd: string, port: number, dataDir?: string, supabase = false, dev = false): Promise<void> {
+async function view(cwd: string, port: number, dataDir?: string, supabase = false, dev = false, allProjects = false): Promise<void> {
   const root = supabase || dataDir === undefined ? await findThunderjarRoot(cwd) : undefined;
   if (supabase) {
-    const config = await supabaseConfig(root!);
+    const config = await supabaseConfig(root!, allProjects);
     process.chdir(import.meta.dir); // as below
     const server = startSupabaseViewServer(config, port, dev);
     const paint = painter();
-    print(`${paint.dim("Viewing")} ${paint.cyan(`the ${config.schema} schema at ${config.url}`)}`);
+    print(`${paint.dim("Viewing")} ${paint.cyan(`the ${config.schema} schema at ${config.url}`)}${allProjects ? paint.dim(", every project") : ""}`);
     print(`${paint.dim("Open")} ${paint.bold(paint.cyan(String(server.url)))}`);
     return;
   }
-  const { store, where } = await openStore(cwd, dataDir, root);
+  const { store, where, project } = await openStore(cwd, dataDir, root);
   // Built into dist/, Bun finds the app's files relative to the working directory rather than to
   // the bundle, on every request. So serve from the bundle's folder. The store's path is absolute.
   process.chdir(import.meta.dir);
-  const server = startViewServer(store, port, dev);
+  const server = startViewServer(store, port, dev, { all: allProjects, ...(project !== undefined && { project }) });
   const paint = painter();
-  print(`${paint.dim("Viewing")} ${paint.cyan(where)}`);
+  print(`${paint.dim("Viewing")} ${paint.cyan(where)}${allProjects ? paint.dim(", every project") : ""}`);
   print(`${paint.dim("Open")} ${paint.bold(paint.cyan(String(server.url)))}`);
 }
 
 export function createViewCommand(): Command {
   return new Command("view")
-    .description("Start a local web page for browsing the executions and container runs in the run data store. Runs until stopped.")
+    .description(
+      `Start a local web page for browsing the executions and container runs in the run data store. Runs until stopped. Set ${VIEW_ALL_PROJECTS_ENV}=1 to show every project in the store, with a selector.`,
+    )
     .addOption(dataDirOption())
     .addOption(
       new Option(
@@ -197,7 +228,8 @@ export function createViewCommand(): Command {
     }))
     .action(
       reportingConfigErrors(async (options: { dataDir?: string; port: number; supabase?: boolean; dev?: boolean }) => {
-        await view(process.cwd(), options.port, options.dataDir, options.supabase, options.dev);
+        // The command's composition root: the only place the viewer reads the environment for it.
+        await view(process.cwd(), options.port, options.dataDir, options.supabase, options.dev, viewsAllProjects(Bun.env));
       }),
     );
 }

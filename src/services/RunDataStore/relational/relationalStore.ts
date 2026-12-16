@@ -463,6 +463,10 @@ function operations(d: Dialect, summaries: string) {
         );
       }
     },
+    async listProjects(db: Db) {
+      const rows = await db.all(T.executions, `SELECT DISTINCT project FROM ${name(d, T.executions)} ORDER BY project`, []);
+      return rows.map((row) => String(row.project));
+    },
     async listExecutions(db: Db) {
       // ULIDs sort by time.
       const rows = await db.all(T.executions, `${selectFrom(d, T.executions)} WHERE ${ofProject()} ORDER BY execution_id DESC`, [projectParam(d)]);
@@ -589,7 +593,6 @@ export function relationalSqliteStore(path: string, { onDeleted, project }: Sqli
       for (const file of [path, `${path}-wal`, `${path}-shm`, `${path}-journal`]) if (await Bun.file(file).exists()) await Bun.file(file).delete();
       onDeleted?.(path);
     })());
-  const ops = operations(d, "execution_summaries");
   let writer: Database | undefined;
   // One transaction at a time on the one connection: calls that overlap wait their turn.
   let queue: Promise<unknown> = Promise.resolve();
@@ -655,34 +658,41 @@ export function relationalSqliteStore(path: string, { onDeleted, project }: Sqli
     }
   };
 
-  return {
-    recordExecution: (record) => write((db) => ops.recordExecution(db, record)),
-    recordContainerRun: (record) => write((db) => ops.writeRun(db, record)),
-    recordSummary: (executionId, saved) => write((db) => ops.recordSummary(db, executionId, saved)),
-    listExecutions: () => read((db) => ops.listExecutions(db), []),
-    getExecution: (executionId) => read((db) => ops.getExecution(db, executionId), undefined),
-    executionsPage: (query) => read((db) => ops.executionsPage(db, query), { items: [], total: 0 }),
-    containerRunsOf: (executionId) => read((db) => ops.runsOf(db, executionId), []),
-    containerRunsOfTask: (task) => read((db) => ops.runsOfTask(db, task), []),
-    async markPostrunsPurged(executionId, purge, runs) {
-      await deleteOld();
-      // No file is no runs to mark: don't create one.
-      if (!writer && !(await Bun.file(path).exists())) return [];
-      return write((db) => ops.markPurged(db, executionId, purge, runs));
-    },
-    async recordScores(scoring) {
-      await deleteOld();
-      // No file is no runs to score: don't create one.
-      if (!writer && !(await Bun.file(path).exists())) return;
-      return write((db) => ops.recordScores(db, scoring));
-    },
-    scoresOf: (executionId) => read((db) => ops.scoresOf(db, executionId), []),
-    scoresOfTask: (task) => read((db) => ops.scoresOfTask(db, task), []),
-    comparisonOf: (task, metricsHash) => read((db) => ops.comparisonOf(db, task, metricsHash), { task, groups: [], metrics: [], collectorsVersions: {} }),
-    async check() {
-      await read((db) => db.all(T.executions, `SELECT 1 AS one FROM ${T.executions.name} LIMIT 1`, []), []);
-    },
+  /** The store of `of`'s runs, on the same file and connection. */
+  const storeOf = (of: string | undefined): RunDataStore => {
+    const ops = operations({ ...d, project: of }, "execution_summaries");
+    return {
+      recordExecution: (record) => write((db) => ops.recordExecution(db, record)),
+      recordContainerRun: (record) => write((db) => ops.writeRun(db, record)),
+      recordSummary: (executionId, saved) => write((db) => ops.recordSummary(db, executionId, saved)),
+      listProjects: () => read((db) => ops.listProjects(db), []),
+      forProject: (other) => storeOf(other),
+      listExecutions: () => read((db) => ops.listExecutions(db), []),
+      getExecution: (executionId) => read((db) => ops.getExecution(db, executionId), undefined),
+      executionsPage: (query) => read((db) => ops.executionsPage(db, query), { items: [], total: 0 }),
+      containerRunsOf: (executionId) => read((db) => ops.runsOf(db, executionId), []),
+      containerRunsOfTask: (task) => read((db) => ops.runsOfTask(db, task), []),
+      async markPostrunsPurged(executionId, purge, runs) {
+        await deleteOld();
+        // No file is no runs to mark: don't create one.
+        if (!writer && !(await Bun.file(path).exists())) return [];
+        return write((db) => ops.markPurged(db, executionId, purge, runs));
+      },
+      async recordScores(scoring) {
+        await deleteOld();
+        // No file is no runs to score: don't create one.
+        if (!writer && !(await Bun.file(path).exists())) return;
+        return write((db) => ops.recordScores(db, scoring));
+      },
+      scoresOf: (executionId) => read((db) => ops.scoresOf(db, executionId), []),
+      scoresOfTask: (task) => read((db) => ops.scoresOfTask(db, task), []),
+      comparisonOf: (task, metricsHash) => read((db) => ops.comparisonOf(db, task, metricsHash), { task, groups: [], metrics: [], collectorsVersions: {} }),
+      async check() {
+        await read((db) => db.all(T.executions, `SELECT 1 AS one FROM ${T.executions.name} LIMIT 1`, []), []);
+      },
+    };
   };
+  return storeOf(project);
 }
 
 /** `sql`, or a transaction of it, as a Db. */
@@ -720,31 +730,37 @@ export function relationalPostgresStore(url: string, label: string, options: Pos
   // A short idle timeout, so a command's process can exit once its queries are done.
   const sql = new SQL(url, { max: 4, idleTimeout: 1 });
   const d: Dialect = { dialect: "postgres", schema: options.schema, project: options.project, label };
-  const ops = operations(d, options.schema === undefined ? "thunderjar_execution_summaries" : `${options.schema}.thunderjar_execution_summaries`);
   const run = postgresRunner(sql, label, options);
   const write = <R>(write: (db: Db) => Promise<R>) => run(() => sql.begin((tx) => write(postgresDb(tx))) as Promise<R>);
   const read = <R>(read: (db: Db) => Promise<R>) => run(() => read(postgresDb(sql)));
 
-  return {
-    recordExecution: (record) => write((db) => ops.recordExecution(db, record)),
-    recordContainerRun: (record) => write((db) => ops.writeRun(db, record)),
-    recordSummary: (executionId, saved) => write((db) => ops.recordSummary(db, executionId, saved)),
-    listExecutions: () => read((db) => ops.listExecutions(db)),
-    getExecution: (executionId) => read((db) => ops.getExecution(db, executionId)),
-    // One transaction, so its count and its page agree.
-    executionsPage: (query) => write((db) => ops.executionsPage(db, query)),
-    containerRunsOf: (executionId) => read((db) => ops.runsOf(db, executionId)),
-    containerRunsOfTask: (task) => read((db) => ops.runsOfTask(db, task)),
-    markPostrunsPurged: (executionId, purge, runs) =>
-      write(async (db) => {
-        // Locked, so a run recorded meanwhile isn't overwritten.
-        await db.run(`SELECT 1 FROM ${name(d, T.containerRuns)} WHERE execution_id = ? FOR UPDATE`, [executionId]);
-        return ops.markPurged(db, executionId, purge, runs);
-      }),
-    recordScores: (scoring) => write((db) => ops.recordScores(db, scoring)),
-    scoresOf: (executionId) => read((db) => ops.scoresOf(db, executionId)),
-    scoresOfTask: (task) => read((db) => ops.scoresOfTask(db, task)),
-    comparisonOf: (task, metricsHash) => read((db) => ops.comparisonOf(db, task, metricsHash)),
-    check: () => run(async () => {}),
+  /** The store of `of`'s runs, on the same connections. */
+  const storeOf = (of: string | undefined): RunDataStore => {
+    const ops = operations({ ...d, project: of }, options.schema === undefined ? "thunderjar_execution_summaries" : `${options.schema}.thunderjar_execution_summaries`);
+    return {
+      recordExecution: (record) => write((db) => ops.recordExecution(db, record)),
+      recordContainerRun: (record) => write((db) => ops.writeRun(db, record)),
+      recordSummary: (executionId, saved) => write((db) => ops.recordSummary(db, executionId, saved)),
+      listProjects: () => read((db) => ops.listProjects(db)),
+      forProject: (other) => storeOf(other),
+      listExecutions: () => read((db) => ops.listExecutions(db)),
+      getExecution: (executionId) => read((db) => ops.getExecution(db, executionId)),
+      // One transaction, so its count and its page agree.
+      executionsPage: (query) => write((db) => ops.executionsPage(db, query)),
+      containerRunsOf: (executionId) => read((db) => ops.runsOf(db, executionId)),
+      containerRunsOfTask: (task) => read((db) => ops.runsOfTask(db, task)),
+      markPostrunsPurged: (executionId, purge, runs) =>
+        write(async (db) => {
+          // Locked, so a run recorded meanwhile isn't overwritten.
+          await db.run(`SELECT 1 FROM ${name(d, T.containerRuns)} WHERE execution_id = ? FOR UPDATE`, [executionId]);
+          return ops.markPurged(db, executionId, purge, runs);
+        }),
+      recordScores: (scoring) => write((db) => ops.recordScores(db, scoring)),
+      scoresOf: (executionId) => read((db) => ops.scoresOf(db, executionId)),
+      scoresOfTask: (task) => read((db) => ops.scoresOfTask(db, task)),
+      comparisonOf: (task, metricsHash) => read((db) => ops.comparisonOf(db, task, metricsHash)),
+      check: () => run(async () => {}),
+    };
   };
+  return storeOf(options.project);
 }

@@ -159,6 +159,24 @@ for (const [name, open] of databases) {
       expect(await shop.scoresOf(SHOP_EXECUTION.executionId)).toEqual([]);
     });
 
+    test("lists the projects with executions, and reads another project's runs through forProject", async () => {
+      const opener = await open();
+      const shop = opener("shop");
+      expect(await shop.listProjects()).toEqual([]);
+      await record(shop, SHOP_EXECUTION, SHOP_RUN, "h-shop", "Write isPrime, for the shop.");
+      await record(opener("garden"), GARDEN_EXECUTION, GARDEN_RUN, "h-garden", "Write isPrime, for the garden.");
+
+      expect(await shop.listProjects()).toEqual(["garden", "shop"]);
+      const garden = shop.forProject("garden");
+      expect(await garden.listExecutions()).toEqual([GARDEN_EXECUTION]);
+      expect(await garden.containerRunsOf(GARDEN_EXECUTION.executionId)).toEqual([GARDEN_RUN]);
+      expect((await garden.comparisonOf("is-prime")).description).toBe("Write isPrime, for the garden.");
+      expect(await shop.listExecutions()).toEqual([SHOP_EXECUTION]);
+      expect(await garden.containerRunsOfTask("is-prime")).toEqual([GARDEN_RUN]);
+      expect((await garden.scoresOfTask("is-prime")).map((r) => r.metricsHash)).toEqual(["h-garden"]);
+      expect((await shop.scoresOfTask("is-prime")).map((r) => r.metricsHash)).toEqual(["h-shop"]);
+    });
+
     test("a store with no project reads every project's executions, and refuses to write", async () => {
       const opener = await open();
       await opener("shop").recordExecution(SHOP_EXECUTION);

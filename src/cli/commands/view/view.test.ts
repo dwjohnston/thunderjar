@@ -7,7 +7,7 @@ import { sqliteStore, storeFileIn } from "../../../store/runDataStore.ts";
 import { scenario } from "../../../testing/scenario.ts";
 import { $ } from "bun";
 import { copyScenarioProject, TMP_DIR, thunderjar } from "../../../testing/cli.ts";
-import { type ExecutionPage, startViewServer } from "./view.ts";
+import { type ExecutionPage, projectsList, startViewServer, type ViewProjects, viewsAllProjects } from "./view.ts";
 import type { TaskRuns } from "./app/taskRuns.ts";
 
 const STORE = () => `${scenario("0203")}/.thunderjar/.data`;
@@ -15,8 +15,8 @@ const STORE = () => `${scenario("0203")}/.thunderjar/.data`;
 const servers: ReturnType<typeof startViewServer>[] = [];
 
 /** A viewer of `dataDir`'s store on a free port, stopped after the test. */
-function serve(dataDir = STORE()) {
-  const server = startViewServer(sqliteStore(storeFileIn(dataDir), { project: "fixture-0203" }), 0);
+function serve(dataDir = STORE(), projects?: ViewProjects) {
+  const server = startViewServer(sqliteStore(storeFileIn(dataDir), { project: "fixture-0203" }), 0, false, projects);
   servers.push(server);
   return (path: string) => fetch(new URL(path, server.url));
 }
@@ -194,5 +194,38 @@ describe("through the CLI", () => {
 
     expect(stderr).toContain("Invalid port: http");
     expect(exitCode).not.toBe(0);
+  });
+});
+
+describe("every project, with THUNDERJAR_VIEW_ALL_PROJECTS", () => {
+  test("is on only when the variable is 1", () => {
+    expect(viewsAllProjects({ THUNDERJAR_VIEW_ALL_PROJECTS: "1" })).toBe(true);
+    expect(viewsAllProjects({ THUNDERJAR_VIEW_ALL_PROJECTS: "0" })).toBe(false);
+    expect(viewsAllProjects({})).toBe(false);
+  });
+
+  test("the projects to pick from include the config's own, by name", () => {
+    expect(projectsList(["shop", "allotment"], "garden")).toEqual(["allotment", "garden", "shop"]);
+    expect(projectsList(["shop"], "shop")).toEqual(["shop"]);
+  });
+
+  test("/api/projects lists the store's projects, and the page's config says to show a selector", async () => {
+    const get = serve(STORE(), { all: true, project: "fixture-0203" });
+    expect(await (await get("/api/projects")).json()).toEqual(["fixture-0203"]);
+    expect(await (await get("/view-config.json")).json()).toEqual({ source: "api", allProjects: true, project: "fixture-0203" });
+  });
+
+  test("?project= reads that project's runs: another project has none here", async () => {
+    const get = serve(STORE(), { all: true, project: "fixture-0203" });
+    expect(((await (await get("/api/executions?project=garden")).json()) as { total: number }).total).toBe(0);
+    expect(((await (await get("/api/executions?project=fixture-0203")).json()) as { total: number }).total).toBe(4);
+    expect(await (await get("/api/tasks?project=garden")).json()).toEqual([]);
+  });
+
+  test("off, /api/projects is a 404 and ?project= is ignored", async () => {
+    const get = serve();
+    expect((await get("/api/projects")).status).toBe(404);
+    expect(((await (await get("/api/executions?project=garden")).json()) as { total: number }).total).toBe(4);
+    expect(await (await get("/view-config.json")).json()).toEqual({ source: "api" });
   });
 });

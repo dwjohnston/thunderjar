@@ -38,6 +38,13 @@ project: "widgets",
 - Every command reads and writes only this project's runs. Projects that share a run data store never see each other's runs, even with tasks of the same name.
 - So several repositories can share one Postgres schema, set up once.
 - Outside any project, `--data-dir` reads every project's runs in the file, and can't write.
+- `thunderjar view` shows every project in the store when `THUNDERJAR_VIEW_ALL_PROJECTS=1` is set, with a project selector at the top of the page.
+  - The config's project is shown first. Picking another puts it in the URL, e.g. `http://localhost:4300/?project=gadgets#/`, so links keep it.
+  - Unset, or any other value, the page shows only the config's project, as before.
+
+  ```sh
+  THUNDERJAR_VIEW_ALL_PROJECTS=1 thunderjar view
+  ```
 
 ✅ **Do** give each project its own name.
 
@@ -131,7 +138,7 @@ runDataStore: postgresStore({ urlEnv: "THUNDERJAR_DB_URL", schema: "evals", admi
 
 `thunderjar view --supabase` serves only the page. The browser reads the runs from Supabase's Data API, as the anon role, out of read-only views in the `<schema>_viewer` schema, e.g. `thunderjar_viewer`, which `db migrate` creates.
 
-- The page shows only the config's project's runs. The anon role can still read every project's rows in the views, so anyone with the page can query them all.
+- The page shows only the config's project's runs, unless `THUNDERJAR_VIEW_ALL_PROJECTS=1` is set, when it shows every project's, with a selector. Either way the anon role can read every project's rows in the views, so anyone with the page can query them all.
 
 - It needs `SUPABASE_URL` and `SUPABASE_ANON_KEY`, the project's URL and anon (publishable) key.
 - The views are the relational tables', e.g. `executions`, `container_runs`, `turns` and `measures`, so the page is put together from rows. A page built before migration 4 reads views that no longer exist: deploy the page again after `db migrate`.

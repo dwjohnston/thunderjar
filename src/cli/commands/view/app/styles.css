@@ -176,6 +176,23 @@ th.method {
   font-size: 0.85em;
   white-space: pre-wrap;
 }
+/* The project selector above the tabs, when every project in the store is shown. */
+.project-selector {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.project-selector label {
+  color: var(--muted);
+}
+.project-selector select {
+  font: inherit;
+  color: var(--fg);
+  background: transparent;
+  border: 1px solid var(--line);
+  padding: 2px 6px;
+}
 /* The tabs at the top of every page, e.g. Executions and Tasks. */
 .tabs {
   display: flex;

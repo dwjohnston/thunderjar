@@ -21,7 +21,8 @@ export function resolvePath(cwd: string, path: string): string {
 }
 
 /** An open run data store, and where it is: an absolute file path, or a description of a database. */
-export type OpenStore = { store: RunDataStore; where: string };
+/** The store, where it is, as messages name it, and the project whose runs it reads, if it has one. */
+export type OpenStore = { store: RunDataStore; where: string; project?: string };
 
 /** A SQLite store at `path`, of `project`'s runs, that says, in one line, when it deletes an old store's file. */
 const sqliteAt = (path: string, project: string | undefined) =>
@@ -59,7 +60,7 @@ export async function openStore(
   if (dataDir !== undefined) {
     const where = storeFileIn(resolvePath(cwd, dataDir));
     const project = root === undefined ? await projectAbove(cwd) : (await loadProjectConfig(root)).project;
-    return { store: sqliteAt(where, project), where };
+    return { store: sqliteAt(where, project), where, ...(project !== undefined && { project }) };
   }
   const thunderjarRoot = root ?? (await findThunderjarRoot(cwd));
   const { project, runDataStore } = await loadProjectConfig(thunderjarRoot);
@@ -71,10 +72,10 @@ export async function openStore(
       );
     }
     const where = `Postgres at $${runDataStore.urlEnv}`;
-    return { store: postgresStore(url, where, { project, schema: runDataStore.schema, adminUrlEnv: runDataStore.adminUrlEnv }), where };
+    return { store: postgresStore(url, where, { project, schema: runDataStore.schema, adminUrlEnv: runDataStore.adminUrlEnv }), where, project };
   }
   const where = resolvePath(resolvePath(thunderjarRoot, ".."), runDataStore.path);
-  return { store: sqliteAt(where, project), where };
+  return { store: sqliteAt(where, project), where, ...(project !== undefined && { project }) };
 }
 
 /** `path`, an absolute path, relative to `cwd` if it's inside it. */

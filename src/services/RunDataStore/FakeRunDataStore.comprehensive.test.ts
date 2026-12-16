@@ -128,6 +128,18 @@ describe(FakeRunDataStore, () => {
     expect(await store.containerRunsOf(A)).toEqual([containerRun(A, 1, 1)]);
   });
 
+  test("lists the projects with executions, and gives another project's store through forProject", async () => {
+    const store = new FakeRunDataStore({ project: "shop", executions: [execution(A)] });
+    const garden = store.forProject("garden");
+    expect(await store.listProjects()).toEqual(["shop"]);
+
+    await garden.recordExecution(execution(B));
+    expect(await store.listProjects()).toEqual(["garden", "shop"]);
+    expect(await garden.listExecutions()).toEqual([execution(B)]);
+    expect(await store.listExecutions()).toEqual([execution(A)]);
+    expect(garden.forProject("shop")).toBe(store);
+  });
+
   test("with a failure set, every call throws it", async () => {
     const store = new FakeRunDataStore();
     store.failure = new RunDataStoreError("Postgres at $THUNDERJAR_DB_URL", "connection refused");

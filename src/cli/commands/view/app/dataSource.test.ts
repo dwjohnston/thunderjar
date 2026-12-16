@@ -4,7 +4,7 @@ import { containerRunRows, executionRow } from "../../../../services/RunDataStor
 import { richExecutions, richRuns } from "../../../../services/RunDataStore/relational/samples.ts";
 import * as T from "../../../../services/RunDataStore/relational/tables.ts";
 import { containerRunId } from "../../../../execution/containerRunId.ts";
-import { apiDataSource, cachedDataSource, SUPABASE_PAGE, supabaseDataSource, type ViewDataSource } from "./dataSource.ts";
+import { apiDataSource, cachedDataSource, shownProject, SUPABASE_PAGE, supabaseDataSource, type ViewDataSource } from "./dataSource.ts";
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -31,6 +31,35 @@ test("apiDataSource reads the view server's routes, under its base", async () =>
     "http://host/api/tasks",
     "http://host/api/executions/a%2Fb",
   ]);
+});
+
+test("apiDataSource of a project asks for it on every route but the projects list", async () => {
+  const asked = serve(200, []);
+  const source = apiDataSource("http://host", "garden shed");
+  await source.listProjects();
+  await source.listExecutions({ offset: 0, limit: 25 });
+  await source.listTasks();
+  await source.getExecution("a", "h1");
+  await source.getTaskRuns("t");
+  expect(asked).toEqual([
+    "http://host/api/projects",
+    "http://host/api/executions?offset=0&limit=25&project=garden+shed",
+    "http://host/api/tasks?project=garden+shed",
+    "http://host/api/executions/a?metricsHash=h1&project=garden+shed",
+    "http://host/api/tasks/t/runs?project=garden+shed",
+  ]);
+});
+
+describe(shownProject, () => {
+  test("with every project allowed, the URL's project, else the config's", () => {
+    expect(shownProject({ source: "api", allProjects: true, project: "shop" }, "?project=garden")).toBe("garden");
+    expect(shownProject({ source: "api", allProjects: true, project: "shop" }, "")).toBe("shop");
+    expect(shownProject({ source: "api", allProjects: true }, "")).toBeUndefined();
+  });
+
+  test("without, the URL's project is ignored", () => {
+    expect(shownProject({ source: "api", project: "shop" }, "?project=garden")).toBe("shop");
+  });
 });
 
 test("apiDataSource rejects with the API's error message", async () => {
@@ -76,6 +105,19 @@ describe(supabaseDataSource, () => {
 
   const [execution] = richExecutions;
   const executionRowOf = (record: ExecutionRecord) => asSelected(T.executions, executionRow(record));
+
+  test("lists every project with executions, and its own, by name, a page at a time", async () => {
+    const projects = [...Array.from({ length: SUPABASE_PAGE }, () => ({ project: "garden" })), { project: "allotment" }];
+    const asked = serveRows({ executions: projects });
+    expect(await supabaseDataSource(config).listProjects()).toEqual(["allotment", "garden", "shop"]);
+    expect(asked.length).toBe(2);
+  });
+
+  test("reads only its project's executions", async () => {
+    const asked = serveRows({ executions: [] });
+    await supabaseDataSource({ ...config, project: "garden" }).listExecutions({ offset: 0, limit: 25 });
+    expect(asked[0]!.url).toContain("project=eq.garden");
+  });
 
   test("reads the schema's views as the anon role, JSON columns as text", async () => {
     const asked = serveRows({});
@@ -210,6 +252,7 @@ describe(cachedDataSource, () => {
     const asked: string[] = [];
     let fail = false;
     const source: ViewDataSource = {
+      listProjects: async () => [],
       listExecutions: async () => ({ items: [], total: 0 }),
       listTasks: async () => [],
       getExecution: async () => ({}) as never,

@@ -23,6 +23,8 @@ import { measuredPass } from "../../execution/scoreRuns.ts";
 export type FakeRunDataStoreSeed = {
   executions?: ExecutionRecord[];
   containerRuns?: ContainerRunRecord[];
+  /** Whose runs it holds; `default` if not given. */
+  project?: string;
 };
 
 const runKey = (executionId: string, permutation: number, iteration: number) => `${executionId}/${permutation}/${iteration}`;
@@ -41,7 +43,15 @@ export class FakeRunDataStore implements RunDataStore {
   /** Set it to make `check`, and every other call, throw it: a store that can't be reached. */
   failure: RunDataStoreError | undefined;
 
-  constructor({ executions = [], containerRuns = [] }: FakeRunDataStoreSeed = {}) {
+  /** Whose runs it holds. */
+  readonly project: string;
+  /** Every project's store, its own included, as if they shared one database. */
+  private readonly projects: Map<string, FakeRunDataStore>;
+
+  constructor({ executions = [], containerRuns = [], project = "default" }: FakeRunDataStoreSeed = {}, projects = new Map<string, FakeRunDataStore>()) {
+    this.project = project;
+    this.projects = projects;
+    projects.set(project, this);
     for (const record of executions) this.executions.set(record.executionId, copy(record));
     for (const record of containerRuns) this.containerRuns.set(runKey(record.executionId, record.permutation, record.iteration), copy(record));
   }
@@ -63,6 +73,16 @@ export class FakeRunDataStore implements RunDataStore {
   async recordSummary(executionId: string, saved: SavedSummary): Promise<void> {
     this.throwIfFailing();
     this.summaries.set(executionId, copy(saved));
+  }
+
+  async listProjects(): Promise<string[]> {
+    this.throwIfFailing();
+    return [...this.projects.values()].filter((store) => store.executions.size > 0).map((store) => store.project).sort();
+  }
+
+  /** `project`'s store, sharing this one's projects: seed it to give that project runs. */
+  forProject(project: string): FakeRunDataStore {
+    return this.projects.get(project) ?? new FakeRunDataStore({ project }, this.projects);
   }
 
   async listExecutions(): Promise<ExecutionRecord[]> {
