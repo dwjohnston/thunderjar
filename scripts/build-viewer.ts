@@ -13,6 +13,8 @@ const anonKey = Bun.env.SUPABASE_ANON_KEY;
 const schema = Bun.env.SUPABASE_VIEWER_SCHEMA;
 // The Thunderjar project whose runs it shows, as its config's `project`.
 const project = Bun.env.SUPABASE_VIEWER_PROJECT;
+// With THUNDERJAR_VIEW_ALL_PROJECTS=1, the page shows a selector of every project, opening on `project`.
+const allProjects = Bun.env.THUNDERJAR_VIEW_ALL_PROJECTS === "1";
 if (!url || !anonKey || !schema || !project) {
   console.error("Needs SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_VIEWER_SCHEMA (e.g. thunderjar_viewer) and SUPABASE_VIEWER_PROJECT (e.g. thunderjar).");
   process.exit(1);
@@ -24,5 +26,5 @@ if (!result.success) {
   process.exit(1);
 }
 
-await write(`${OUT_DIR}/view-config.json`, JSON.stringify({ source: "supabase", url, anonKey, schema, project } satisfies ViewConfig));
+await write(`${OUT_DIR}/view-config.json`, JSON.stringify({ source: "supabase", url, anonKey, schema, project, ...(allProjects && { allProjects: true }) } satisfies ViewConfig));
 console.log(`Viewer built to ${OUT_DIR}`);
