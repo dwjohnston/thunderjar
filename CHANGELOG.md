@@ -1,5 +1,11 @@
 # thunderjar
 
+## 0.8.2
+
+### Patch Changes
+
+- 7080dfb: `viewer:build` shows every project, with a selector, when `THUNDERJAR_VIEW_ALL_PROJECTS=1` is set.
+
 ## 0.8.1
 
 ### Patch Changes
